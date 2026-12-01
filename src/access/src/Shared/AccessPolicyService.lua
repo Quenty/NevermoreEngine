@@ -73,12 +73,8 @@ function AccessPolicyService.Init(self: AccessPolicyService, serviceBag: Service
 	self._tieRealmService = self._serviceBag:GetService(TieRealmService) :: any
 
 	self._accessDataService = self._serviceBag:GetService(AccessDataService) :: any
-	local policies = ObservableMap.new()
-	self._policies = policies :: any
-	self._maid:GiveTask(policies)
-	local enabled = ObservableMap.new()
-	self._enabled = enabled :: any
-	self._maid:GiveTask(enabled)
+	self._policies = self._maid:Add(ObservableMap.new()) :: any
+	self._enabled = self._maid:Add(ObservableMap.new()) :: any
 	self._playerMaids = {}
 	self._replicatedEnabled = {}
 	self._alive = true
@@ -114,15 +110,16 @@ function AccessPolicyService.Start(self: AccessPolicyService): ()
 		self:RemovePlayer(player)
 	end))
 
-	-- Branching on the tie realm rather than RunService, for the same reason _runsHere does.
+	-- Branching on the realm this bag was told it is rather than on RunService, which reports the server
+	-- for a client bag booted beside a server one.
 	if self._tieRealmService:GetTieRealm() == TieRealms.CLIENT then
 		self:_consumeReplicatedPolicyEnabled()
 	else
 		self:_replicatePolicyEnabled()
 	end
 
-	-- Same adornee as AccessDataServiceInterface: this is a singleton, and ReplicatedStorage is the one
-	-- instance both realms already agree on.
+	-- On ReplicatedStorage because this is a singleton, and ReplicatedStorage is the one instance both
+	-- realms already agree on.
 	self._maid:GiveTask(
 		AccessPolicyServiceInterface:Implement(ReplicatedStorage, self :: any, self._tieRealmService:GetTieRealm())
 	)
@@ -251,8 +248,8 @@ function AccessPolicyService.RegisterPolicy(self: AccessPolicyService, policy: A
 		remove()
 	end
 
-	-- A destroyed policy left registered would be applied to the next player who joined. See
-	-- AccessDataService.RegisterFact for why the object's own maid is the right hook.
+	-- A destroyed policy left registered would be applied to the next player who joined. BaseObject runs
+	-- the policy's own maid before nilling its metatable, so this unregisters it while it is still usable.
 	policy._maid:GiveTask(unregister)
 
 	return unregister

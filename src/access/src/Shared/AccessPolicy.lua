@@ -24,9 +24,9 @@
 	registered, named, declaring consumer whose inputs show up in a readout, not an anonymous `if`
 	somewhere in a UI file.
 
-	Policies are registered disabled unless built with `isEnabledByDefault = true`. Turning one on is a deliberate
-	act -- from a console command or a
-	test -- which is what makes a consequence as blunt as kicking safe to ship in the box.
+	Policies are registered disabled unless built with `isEnabledByDefault = true`. Turning one on is a
+	deliberate act -- from a console command or a test -- which is what makes a consequence as blunt as
+	kicking safe to ship in the box.
 
 	Registration happens in **both realms**, so a console on either side knows every policy name. An
 	[AccessPolicyRealm] decides where `apply` actually runs: kicking is server-side, showing a locked
@@ -83,8 +83,8 @@ export type AccessPolicy =
 		{} :: {
 			_policyName: string,
 			_factNames: { string },
-			-- Loosely typed for the same reason AccessDataService's fact layers are: an array of a
-			-- BaseObject-derived class does not unify with itself under the old solver.
+			-- Loosely typed: an array of a BaseObject-derived class does not unify with itself under the
+			-- old solver.
 			_features: any,
 			_apply: AccessPolicyApply,
 			_realm: string,
@@ -303,21 +303,20 @@ end
 	@return MaidTask?
 ]=]
 function AccessPolicy.Apply(self: AccessPolicy, context: AccessPolicyContext): MaidTaskUtils.MaidTask?
-	local task = self._apply(context)
-	if task == nil then
+	local appliedTask = self._apply(context)
+	if appliedTask == nil then
 		return nil
 	end
 
-	assert(MaidTaskUtils.isValidTask(task), "Bad task returned from an AccessPolicy apply")
+	assert(MaidTaskUtils.isValidTask(appliedTask), "Bad task returned from an AccessPolicy apply")
 
 	-- Held by the policy as well as the caller, so destroying a policy stops everything it started even
-	-- if whoever applied it forgets.
-	-- Keyed by the maid itself rather than Add'd: Maid.Add files a task under a numeric index, so the
-	-- disposal below could never find it again and every application left an empty maid behind -- one per
-	-- player-session per enabled policy, for the life of the server.
+	-- if whoever applied it forgets. Keyed by the maid itself rather than Add'd: Maid.Add files a task
+	-- under a numeric index, so the disposal below could not find it again and every application would
+	-- leave an empty maid behind for the life of the server.
 	local applicationMaid = Maid.new()
 	self._maid[applicationMaid] = applicationMaid
-	applicationMaid:GiveTask(task)
+	applicationMaid:GiveTask(appliedTask)
 
 	return function()
 		self._maid[applicationMaid] = nil

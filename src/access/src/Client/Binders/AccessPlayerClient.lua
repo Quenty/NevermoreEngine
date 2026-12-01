@@ -13,13 +13,14 @@
 
 local require = require(script.Parent.loader).load(script)
 
+local Players = game:GetService("Players")
+
 local AccessCommandUtils = require("AccessCommandUtils")
 local AccessPlayerBase = require("AccessPlayerBase")
 local AccessPlayerInterface = require("AccessPlayerInterface")
 local AccessPolicyService = require("AccessPolicyService")
 local Binder = require("Binder")
 local PlayerMock = require("PlayerMock")
-local Players = game:GetService("Players")
 local Remoting = require("Remoting")
 local ServiceBag = require("ServiceBag")
 
