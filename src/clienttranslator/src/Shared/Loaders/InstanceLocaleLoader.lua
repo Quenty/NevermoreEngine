@@ -36,7 +36,7 @@ local TranslatorService = require("TranslatorService")
 
 -- How long a locale file may go missing before saying so. Matches [TemplateProvider]'s own
 -- missing-template warning, which covers the leg after the file's name is known.
-local MISSING_FILE_WARNING_TIME = 5
+local MISSING_FILE_WARNING_TIME_SECONDS = 5
 
 local InstanceLocaleLoader = setmetatable({}, BaseObject)
 InstanceLocaleLoader.ClassName = "InstanceLocaleLoader"
@@ -353,7 +353,7 @@ function InstanceLocaleLoader._promiseFileName(self: InstanceLocaleLoader, fileL
 		return promise
 	end
 
-	self._maid:GiveTask(task.delay(MISSING_FILE_WARNING_TIME, function()
+	self._maid:GiveTask(task.delay(MISSING_FILE_WARNING_TIME_SECONDS, function()
 		if promise:IsPending() then
 			warn(string.format("[InstanceLocaleLoader.%s] - No locale file for %q", self._translatorName, fileLocale))
 		end

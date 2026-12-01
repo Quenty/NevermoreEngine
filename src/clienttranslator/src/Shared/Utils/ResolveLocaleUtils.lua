@@ -15,12 +15,18 @@ local require = require(script.Parent.loader).load(script)
 
 local Table = require("Table")
 
-local ResolveLocaleUtils = {}
-
 -- Chinese variant keys to prefer, in priority order, when routing to a caller's
 -- available locale table. Traditional first-choices vs Simplified first-choices.
 local TRADITIONAL_CHINESE_KEYS: { string } = Table.readonly({ "zh-tw", "zh-hant", "zh-hk", "zh-mo" })
 local SIMPLIFIED_CHINESE_KEYS: { string } = Table.readonly({ "zh-cn", "zh-hans", "zh-sg", "zh" })
+
+-- Regions written in Traditional Chinese. A `zh` locale that names one of these is
+-- Traditional even without an explicit `hant` script subtag (`zh-tw`, `zh-hk`, `zh-mo`).
+-- Frozen rather than Table.readonly: this is looked up with subtags that are usually not in
+-- it, and Table.readonly raises on a missing index.
+local TRADITIONAL_CHINESE_REGION_SET: { [string]: boolean } = table.freeze({ tw = true, hk = true, mo = true })
+
+local ResolveLocaleUtils = {}
 
 --[=[
 	Returns the lowercased primary language subtag, or nil when the input has no
@@ -51,33 +57,6 @@ function ResolveLocaleUtils.getLanguageSubtag(locale: string?): string?
 	return string.lower(languageSubtag)
 end
 
--- Regions written in Traditional Chinese. A `zh` locale that names one of these is
--- Traditional even without an explicit `hant` script subtag (`zh-tw`, `zh-hk`, `zh-mo`).
--- Frozen rather than Table.readonly: this is looked up with subtags that are usually not in
--- it, and Table.readonly raises on a missing index.
-local TRADITIONAL_CHINESE_REGIONS: { [string]: boolean } = table.freeze({ tw = true, hk = true, mo = true })
-
--- Splits a locale into its lowercased subtags, accepting either separator. Returns nil for
--- anything without a language subtag to lead it, so every function built on this agrees with
--- getLanguageSubtag on what counts as a locale at all -- `419-hant` has no language, so it has
--- no script either.
-local function getSubtags(locale: string?): { string }?
-	if type(locale) ~= "string" then
-		return nil
-	end
-
-	local subtags = {}
-	for subtag in string.gmatch(string.lower(locale), "[^-_]+") do
-		table.insert(subtags, subtag)
-	end
-
-	if not subtags[1] or not string.match(subtags[1], "^%a+$") then
-		return nil
-	end
-
-	return subtags
-end
-
 --[=[
 	Returns the script subtag, or nil when the locale does not carry one. A script subtag is
 	the four-letter subtag directly after the language (`zh-Hant`, `zh-Hant-TW`, `sr-Latn`);
@@ -93,7 +72,7 @@ end
 	@within ResolveLocaleUtils
 ]=]
 function ResolveLocaleUtils.getScriptSubtag(locale: string?): string?
-	local subtags = getSubtags(locale)
+	local subtags = ResolveLocaleUtils._getSubtags(locale)
 	if not subtags then
 		return nil
 	end
@@ -116,7 +95,7 @@ end
 	@within ResolveLocaleUtils
 ]=]
 function ResolveLocaleUtils.isTraditionalChinese(locale: string?): boolean
-	local subtags = getSubtags(locale)
+	local subtags = ResolveLocaleUtils._getSubtags(locale)
 	if not subtags then
 		return false
 	end
@@ -129,7 +108,7 @@ function ResolveLocaleUtils.isTraditionalChinese(locale: string?): boolean
 			return true
 		elseif subtag == "hans" then
 			return false
-		elseif TRADITIONAL_CHINESE_REGIONS[subtag] then
+		elseif TRADITIONAL_CHINESE_REGION_SET[subtag] then
 			return true
 		end
 	end
@@ -236,6 +215,27 @@ function ResolveLocaleUtils.resolveClosestKey<T>(locale: string?, availableLocal
 	end
 
 	return closest
+end
+
+-- Splits a locale into its lowercased subtags, accepting either separator. Returns nil for
+-- anything without a language subtag to lead it, so every function built on this agrees with
+-- getLanguageSubtag on what counts as a locale at all -- `419-hant` has no language, so it has
+-- no script either.
+function ResolveLocaleUtils._getSubtags(locale: string?): { string }?
+	if type(locale) ~= "string" then
+		return nil
+	end
+
+	local subtags = {}
+	for subtag in string.gmatch(string.lower(locale), "[^-_]+") do
+		table.insert(subtags, subtag)
+	end
+
+	if not subtags[1] or not string.match(subtags[1], "^%a+$") then
+		return nil
+	end
+
+	return subtags
 end
 
 return ResolveLocaleUtils
