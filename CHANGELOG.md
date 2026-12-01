@@ -1,3 +1,17 @@
+# (Tue Dec 01 2026)
+
+#### 🐛 Bug Fix
+
+- `@quenty/sounds@10.31.1`
+  - fix(sounds): Exclude SoundId from property assignment loop in SoundUtils.applyPropertiesFromId [#863](https://github.com/Quenty/NevermoreEngine/pull/863) ([@InvisibleWater](https://github.com/InvisibleWater) [@Quenty](https://github.com/Quenty))
+
+#### Authors: 2
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+- Matthew Miller ([@InvisibleWater](https://github.com/InvisibleWater))
+
+---
+
 # (Wed Nov 25 2026)
 
 #### 🚀 Enhancement

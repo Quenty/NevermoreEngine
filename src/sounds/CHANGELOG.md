@@ -1,3 +1,16 @@
+# v10.31.1 (Tue Dec 01 2026)
+
+#### 🐛 Bug Fix
+
+- fix(sounds): Exclude SoundId from property assignment loop in SoundUtils.applyPropertiesFromId [#863](https://github.com/Quenty/NevermoreEngine/pull/863) ([@InvisibleWater](https://github.com/InvisibleWater) [@Quenty](https://github.com/Quenty))
+
+#### Authors: 2
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+- Matthew Miller ([@InvisibleWater](https://github.com/InvisibleWater))
+
+---
+
 # Change Log
 
 All notable changes to this project will be documented in this file.
