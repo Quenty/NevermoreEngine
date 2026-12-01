@@ -241,6 +241,14 @@ that wasn't declared. The test fails if no matching error was logged before it f
 declaration is checked as well as allowed. Don't change production code to keep the error out of the
 log.
 
+:::tip
+This is an escape hatch, not a pattern to reach for. Every logged error adds a traceback to logs that
+cloud runs already truncate, and buries the errors you do need to see. Where the code under test
+handles a rejected promise or a failure value, inject that instead: it covers the same branch with
+no traceback. Keep `expectLoggedError` for error paths that can only be reached through a thrown
+engine call, and cover each one once.
+:::
+
 ### Standing in for a `Player`
 
 A real `Player` cannot be `Instance.new`'d, and no client joins a headless test place — `Players.LocalPlayer`
