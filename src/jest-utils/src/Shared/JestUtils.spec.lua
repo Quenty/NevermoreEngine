@@ -164,3 +164,41 @@ describe("JestUtils.afterThis() while unwinding", function()
 		expect(order).toEqual({ "top", "queued while unwinding", "bottom" })
 	end)
 end)
+
+describe("JestUtils.expectLoggedError()", function()
+	it("excuses an error a BindableFunction logs while its caller handles it", function()
+		JestUtils.expectLoggedError("JestUtilsSpec refused")
+
+		local bindableFunction = Instance.new("BindableFunction")
+		JestUtils.afterThis(bindableFunction)
+		bindableFunction.OnInvoke = function()
+			error("JestUtilsSpec refused", 0)
+		end
+
+		local ok, err = pcall(function()
+			return bindableFunction:Invoke()
+		end)
+
+		expect(ok).toBe(false)
+		expect(err).toBe("JestUtilsSpec refused")
+	end)
+
+	it("excuses every matching error until the test finishes", function()
+		JestUtils.expectLoggedError("JestUtilsSpec repeated")
+
+		local bindableFunction = Instance.new("BindableFunction")
+		JestUtils.afterThis(bindableFunction)
+		bindableFunction.OnInvoke = function()
+			error("JestUtilsSpec repeated", 0)
+		end
+
+		expect((pcall(bindableFunction.Invoke, bindableFunction))).toBe(false)
+		expect((pcall(bindableFunction.Invoke, bindableFunction))).toBe(false)
+	end)
+
+	it("rejects empty text", function()
+		expect(function()
+			JestUtils.expectLoggedError("")
+		end).toThrow()
+	end)
+end)

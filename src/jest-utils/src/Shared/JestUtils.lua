@@ -7,8 +7,12 @@
 
 local require = require(script.Parent.loader).load(script)
 
+local ScriptContext = game:GetService("ScriptContext")
+
 local Jest = require("Jest")
 local MaidTaskUtils = require("MaidTaskUtils")
+
+local EXPECTED_ERROR_MARKER = "[JestUtils] Expected error: "
 
 local JestUtils = {}
 
@@ -16,9 +20,16 @@ type QueuedTask = {
 	job: MaidTaskUtils.MaidTask,
 }
 
+type ExpectedError = {
+	text: string,
+	count: number,
+}
+
 local doTask: (MaidTaskUtils.MaidTask) -> ...any = MaidTaskUtils.doTask
 
 local stack: { QueuedTask } = {}
+local expectedErrors: { ExpectedError } = {}
+local errorConnection: RBXScriptConnection? = nil
 
 local function unwindStack()
 	local errors = {}
@@ -117,6 +128,88 @@ function JestUtils.useFakeTimers(): () -> ()
 	cancel = JestUtils.afterThis(restore)
 
 	return restore
+end
+
+--[=[
+	Declares that the current test will cause a logged error containing `text`, such as one thrown
+	inside a `BindableFunction` whose caller handles it. The engine logs those errors anyway, and a
+	logged error fails the test run, so a test of an error path declares the error here.
+
+	```lua
+	it("retries a refused read", function()
+		JestUtils.expectLoggedError("Throttled")
+
+		-- ...
+	end)
+	```
+
+	Every matching error is excused until the test finishes, and the test fails if none was logged.
+
+	@param text string -- Plain text the error message contains
+]=]
+function JestUtils.expectLoggedError(text: string): ()
+	assert(type(text) == "string" and text ~= "", "Bad text")
+
+	local expectedError: ExpectedError = {
+		text = text,
+		count = 0,
+	}
+
+	table.insert(expectedErrors, expectedError)
+	JestUtils._ensureErrorConnection()
+
+	JestUtils.afterThis(function()
+		JestUtils._removeExpectedError(expectedError)
+
+		if expectedError.count == 0 then
+			error(
+				string.format(
+					"[JestUtils.expectLoggedError] - Expected an error containing %q, but none was logged",
+					text
+				),
+				0
+			)
+		end
+	end)
+end
+
+function JestUtils._ensureErrorConnection(): ()
+	if errorConnection then
+		return
+	end
+
+	errorConnection = ScriptContext.Error:Connect(function(message: string)
+		JestUtils._handleLoggedError(message)
+	end)
+end
+
+function JestUtils._handleLoggedError(message: string): ()
+	for _, expectedError in expectedErrors do
+		if string.find(message, expectedError.text, 1, true) then
+			expectedError.count += 1
+			print(EXPECTED_ERROR_MARKER .. JestUtils._getLastLine(message))
+			return
+		end
+	end
+end
+
+function JestUtils._getLastLine(message: string): string
+	local trimmed = string.gsub(message, "%s+$", "")
+	local lastLine = string.match(trimmed, "[^\n]*$") or trimmed
+
+	return (string.gsub(lastLine, "^%s+", ""))
+end
+
+function JestUtils._removeExpectedError(expectedError: ExpectedError): ()
+	local index = table.find(expectedErrors, expectedError)
+	if index then
+		table.remove(expectedErrors, index)
+	end
+
+	if #expectedErrors == 0 and errorConnection then
+		errorConnection:Disconnect()
+		errorConnection = nil
+	end
 end
 
 return JestUtils
