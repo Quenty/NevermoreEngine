@@ -41,7 +41,7 @@ all_targets() { units_tsv | cut -f4 | tr ',' '\n' | sed '/^$/d'; }
 worker_prompt() { # model "rel1,rel2"
   local files; files="$(echo "$1" | tr ',' '\n' | sed "s#^#$PKG/src/#")"
   cat <<EOF
-Convert the following file(s) to --!strict following the project's strict-typing-luau skill: read
+Convert the following file(s) to --!strict following the project's nevermore-strict-typing-luau skill: read
 $SKILL first (and references/conventions.md, references/rx.md as needed).
 
 Files to convert (edit ONLY these):
