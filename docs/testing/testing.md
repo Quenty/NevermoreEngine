@@ -217,13 +217,34 @@ table (aggregators rejecting with an empty results table) is silent, because the
 could relay. So an unconsumed cancellation is not noise you need to `Catch` away — only a *valued*
 rejection warns.
 
-One case is untestable rather than fixable: an error raised inside a `BindableFunction`/`BindableEvent`
-handler is **always printed by the engine** (as a `Stack Begin` block), even when the invoker wraps the
-call in `pcall` and correctly converts it to a rejection. So a round-trip spec asserting "a bound
-callback that errors rejects the caller's promise" cannot pass in a cloud run — assert the two halves
-separately instead: the callback-side error with `expect(...).toThrow()` in the test's own thread, and
-the `pcall`→reject conversion at the utility layer (e.g. `RemoteFunctionUtils`). See the note at the
-end of `Remoting.spec.lua`'s fidelity describe for a worked example.
+#### Testing an error the engine logs anyway
+
+An error raised inside a `BindableFunction`/`BindableEvent` handler is **always printed by the engine**
+(as a `Stack Begin` block), even when the invoker wraps the call in `pcall` and handles it. A spec of an
+error path, such as a stand-in that refuses a call so the code under test retries, causes that
+traceback on purpose. Declare it with `JestUtils.expectLoggedError`:
+
+```luau
+it("retries a refused read", function()
+	JestUtils.expectLoggedError("Throttled")
+
+	PlayerMock.bindMethod(player, "Player.IsFriendsWithAsync", function()
+		error("Throttled", 0)
+	end)
+
+	-- ...
+end)
+```
+
+Each logged error containing the text is excused, and the CLI still fails the run on any traceback
+that wasn't declared. The test fails if no matching error was logged before it finished, so the
+declaration is checked as well as allowed. Don't change production code to keep the error out of the
+log.
+
+:::tip Use sparingly
+Logged errors bloat logs that cloud runs already truncate. Prefer injecting a rejection or failure
+value, and keep this for errors only a thrown engine call can reach.
+:::
 
 ### Standing in for a `Player`
 

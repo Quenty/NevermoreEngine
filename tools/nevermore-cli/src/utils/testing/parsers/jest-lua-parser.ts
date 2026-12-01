@@ -14,6 +14,7 @@ import { OutputHelper } from '@quenty/cli-output-helpers';
 import type { SourcemapResolver } from '../../sourcemap/index.js';
 import type { AnnotationWorkspace } from './annotation-workspace.js';
 import { tryResolveRobloxSourceFile } from './roblox-path-resolver.js';
+import { ExpectedErrorBudget } from './traceback-parser.js';
 
 /** `at ServerScriptService.pkg.Path.spec:45`, line optional */
 const AT_FRAME_PATTERN = /^\s+at\s+(\S+?)(?::(\d+))?\s*$/;
@@ -144,6 +145,7 @@ export function parseJestLuaOutput(
   const clean = OutputHelper.stripAnsi(raw);
   const lines = clean.split('\n');
   const repoRoot = options.repoRoot ?? process.cwd();
+  const expectedErrors = ExpectedErrorBudget.fromLines(lines);
 
   let state: State = State.IDLE;
   let failureCtx: FailureContext | undefined;
@@ -173,6 +175,10 @@ export function parseJestLuaOutput(
   }
 
   function _emitStack(ctx: StackContext): void {
+    if (expectedErrors.tryConsume(ctx.errorMessage)) {
+      return;
+    }
+
     const location = _resolveLocation(
       [...ctx.frames, ..._parseMessageLocations(ctx.errorMessage)],
       options

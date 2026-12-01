@@ -44,6 +44,41 @@ describe('evaluateTestOutcome', () => {
     expect(outcome.failureReasons.join()).toContain('traceback');
   });
 
+  it('passes a traceback the test declared it would cause', () => {
+    const logs = [
+      'Throttled',
+      'Stack Begin',
+      "Script 'ServerScriptService.friendutils.Shared.RxFriendUtils.spec', Line 180",
+      'Stack End',
+      '[JestUtils] Expected error: Throttled',
+      'Tests: 14 passed, 14 total',
+    ].join('\n');
+
+    const outcome = evaluateTestOutcome(logs, { requireTestReport: true });
+
+    expect(outcome.success).toBe(true);
+  });
+
+  it('still fails on a second copy of a declared error', () => {
+    const traceback = [
+      'Throttled',
+      'Stack Begin',
+      "Script 'ServerScriptService.friendutils.Shared.RxFriendUtils.spec', Line 180",
+      'Stack End',
+    ].join('\n');
+    const logs = [
+      traceback,
+      '[JestUtils] Expected error: Throttled',
+      traceback,
+      'Tests: 14 passed, 14 total',
+    ].join('\n');
+
+    const outcome = evaluateTestOutcome(logs, { requireTestReport: true });
+
+    expect(outcome.success).toBe(false);
+    expect(outcome.failureReasons.join()).toContain('1 Luau traceback');
+  });
+
   it('reports every reason a run failed, not just the first', () => {
     const logs = [
       'Tests: 19 failed, 470 passed, 516 total',

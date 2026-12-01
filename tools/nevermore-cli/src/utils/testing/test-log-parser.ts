@@ -1,4 +1,5 @@
 import { OutputHelper } from '@quenty/cli-output-helpers';
+import { ExpectedErrorBudget } from './parsers/traceback-parser.js';
 
 export interface ParsedTestCounts {
   passed: number;
@@ -80,12 +81,25 @@ export function hasTestReport(rawOutput: string): boolean {
   );
 }
 
-/** Count Luau tracebacks in output. */
+/** Count Luau tracebacks in output, except the ones a test declared it would cause. */
 export function countTracebacks(rawOutput: string): number {
   if (!rawOutput) {
     return 0;
   }
-  return OutputHelper.stripAnsi(rawOutput).match(/Stack Begin\s/g)?.length ?? 0;
+
+  const lines = OutputHelper.stripAnsi(rawOutput).split('\n');
+  const expectedErrors = ExpectedErrorBudget.fromLines(lines);
+
+  let count = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!/Stack Begin\s*$/.test(lines[i])) {
+      continue;
+    }
+    if (!expectedErrors.tryConsume((lines[i - 1] ?? '').trim())) {
+      count++;
+    }
+  }
+  return count;
 }
 
 /**
