@@ -5956,12 +5956,18 @@ importers:
 
   src/sounds:
     dependencies:
+      '@quenty/jestutils':
+        specifier: workspace:*
+        version: link:../jest-utils
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
       '@quenty/maid':
         specifier: workspace:*
         version: link:../maid
+      '@quenty/nevermore-test-runner':
+        specifier: workspace:*
+        version: link:../nevermore-test-runner
       '@quenty/promise':
         specifier: workspace:*
         version: link:../promise
@@ -5971,6 +5977,9 @@ importers:
       '@quenty/rbxasset':
         specifier: workspace:*
         version: link:../rbxasset
+      '@quentystudios/jest-lua':
+        specifier: 3.10.0-quenty.3
+        version: 3.10.0-quenty.3
 
   src/spawning:
     dependencies:
