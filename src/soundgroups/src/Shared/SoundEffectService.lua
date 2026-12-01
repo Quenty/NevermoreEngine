@@ -124,7 +124,7 @@ function SoundEffectService.GetSoundGroup(self: SoundEffectService, soundGroupPa
 			warn("[SoundEffectService] - Not initialized, cache not used")
 		end
 
-		-- This means our cache isn't goign to work but this fixes stories
+		-- This means our cache isn't going to work but this fixes stories
 		return SoundGroupPathUtils.findOrCreateSoundGroup(soundGroupPath)
 	end
 
@@ -146,7 +146,7 @@ function SoundEffectService.PushEffect(
 	self: SoundEffectService,
 	soundGroupPath: string,
 	effect: SoundEffectsList.SoundEffectApplier
-): ()
+): () -> ()
 	assert(SoundGroupPathUtils.isSoundGroupPath(soundGroupPath), "Bad soundGroupPath")
 	assert(type(effect) == "function", "Bad effect")
 

@@ -21,8 +21,8 @@ SoundGroupTracker.__index = SoundGroupTracker
 export type SoundGroupTracker =
 	typeof(setmetatable(
 		{} :: {
-			_pathToSoundGroupList: ObservableMapList.ObservableMapList<string, SoundGroup>,
-			_soundGroupToPath: ObservableMap.ObservableMap<SoundGroup, string>,
+			_soundGroupListByPath: ObservableMapList.ObservableMapList<string, SoundGroup>,
+			_pathBySoundGroup: ObservableMap.ObservableMap<SoundGroup, string>,
 		},
 		{} :: typeof({ __index = SoundGroupTracker })
 	))
@@ -32,8 +32,8 @@ function SoundGroupTracker.new(root): SoundGroupTracker
 	local self: SoundGroupTracker = setmetatable(BaseObject.new() :: any, SoundGroupTracker)
 
 	-- Handle edge case of multiple sound groups with the same name...
-	self._pathToSoundGroupList = self._maid:Add(ObservableMapList.new())
-	self._soundGroupToPath = self._maid:Add(ObservableMap.new())
+	self._soundGroupListByPath = self._maid:Add(ObservableMapList.new())
+	self._pathBySoundGroup = self._maid:Add(ObservableMap.new())
 
 	if root then
 		self:Track(root)
@@ -45,23 +45,23 @@ end
 function SoundGroupTracker.GetFirstSoundGroup(self: SoundGroupTracker, soundGroupPath)
 	assert(SoundGroupPathUtils.isSoundGroupPath(soundGroupPath), "Bad soundGroupPath")
 
-	return self._pathToSoundGroupList:GetAtListIndex(soundGroupPath, 1)
+	return self._soundGroupListByPath:GetAtListIndex(soundGroupPath, 1)
 end
 
 function SoundGroupTracker.ObserveSoundGroup(self: SoundGroupTracker, soundGroupPath)
 	assert(SoundGroupPathUtils.isSoundGroupPath(soundGroupPath), "Bad soundGroupPath")
 
-	return self._pathToSoundGroupList:ObserveAtListIndex(soundGroupPath, 1)
+	return self._soundGroupListByPath:ObserveAtListIndex(soundGroupPath, 1)
 end
 
 function SoundGroupTracker.ObserveSoundGroupBrio(self: SoundGroupTracker, soundGroupPath)
 	assert(SoundGroupPathUtils.isSoundGroupPath(soundGroupPath), "Bad soundGroupPath")
 
-	return self._pathToSoundGroupList:ObserveAtListIndexBrio(soundGroupPath, 1)
+	return self._soundGroupListByPath:ObserveAtListIndexBrio(soundGroupPath, 1)
 end
 
 function SoundGroupTracker.ObserveSoundGroupsBrio(self: SoundGroupTracker)
-	return self._soundGroupToPath:ObserveKeysBrio()
+	return self._pathBySoundGroup:ObserveKeysBrio()
 end
 
 function SoundGroupTracker.Track(self: SoundGroupTracker, parent)
@@ -71,7 +71,7 @@ end
 function SoundGroupTracker.ObserveSoundGroupPath(self: SoundGroupTracker, soundGroup)
 	assert(typeof(soundGroup) == "Instance" and soundGroup:IsA("SoundGroup"), "Bad soundGroup")
 
-	return self._soundGroupToPath:ObserveAtKey(soundGroup)
+	return self._pathBySoundGroup:ObserveAtKey(soundGroup)
 end
 
 function SoundGroupTracker._track(self: SoundGroupTracker, observeRootPath, parent)
@@ -103,9 +103,9 @@ function SoundGroupTracker._track(self: SoundGroupTracker, observeRootPath, pare
 		})
 
 		maid:Add(observePath:Subscribe(function(path)
-			maid._currentPath = self._soundGroupToPath:Set(soundGroup :: SoundGroup, path)
+			maid._currentPath = self._pathBySoundGroup:Set(soundGroup :: SoundGroup, path)
 		end))
-		maid:Add(self._pathToSoundGroupList:Push(observePath, soundGroup))
+		maid:Add(self._soundGroupListByPath:Push(observePath, soundGroup))
 
 		-- Track all nested descendants
 		maid:Add(self:_track(observePath, soundGroup))
