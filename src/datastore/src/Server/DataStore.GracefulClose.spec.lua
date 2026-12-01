@@ -1,12 +1,6 @@
 --!strict
 --[[
-	Covers the graceful session close handoff between two sequential "server sessions" over one
-	DataStoreMock: a session that ends cleanly must release its session lock, so the next server's
-	load is an immediate clean takeover (no graceful-close wait, no retry ladder). Also pins the
-	crash-safety semantics that must NOT change: a live holder still blocks, and a dead holder's
-	fresh lock is only stolen through the retry ladder -- without leaking uncaught rejections.
-
-	@class DataStoreGracefulClose.spec.lua
+	@class DataStore.GracefulClose.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
 

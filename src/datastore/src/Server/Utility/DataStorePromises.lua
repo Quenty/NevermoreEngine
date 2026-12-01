@@ -258,21 +258,6 @@ export type OrderedDataStoreEntry = {
 	value: any,
 }
 
-local function toMap(data: { OrderedDataStoreEntry })
-	local keys = {}
-	for _, item in data do
-		keys[item.key] = item.value
-	end
-	return keys
-end
-
-local function areEquivalentPageData(data: { OrderedDataStoreEntry }, otherData: { OrderedDataStoreEntry }): boolean
-	local map = toMap(data)
-	local otherMap = toMap(otherData)
-
-	return Table.deepEquivalent(map, otherMap)
-end
-
 --[=[
 	Returns a DataStorePages object. The sort order is determined by ascending,
 	the length of each page by pageSize, and minValue/maxValue are
@@ -331,7 +316,7 @@ function DataStorePromises.promiseOrderedEntries(
 					end
 
 					-- https://devforum.roblox.com/t/ordereddatastore-pages-object-is-never-isfinished-resulting-in-finite-loops-when-n-0/3558372
-					if pageData and areEquivalentPageData(lastPageData, pageData) then
+					if pageData and DataStorePromises._areEquivalentPageData(lastPageData, pageData) then
 						break
 					end
 				end
@@ -339,6 +324,21 @@ function DataStorePromises.promiseOrderedEntries(
 				return resolve(resultList)
 			end)
 		end)
+end
+
+function DataStorePromises._areEquivalentPageData(
+	data: { OrderedDataStoreEntry },
+	otherData: { OrderedDataStoreEntry }
+): boolean
+	return Table.deepEquivalent(DataStorePromises._toValueByKey(data), DataStorePromises._toValueByKey(otherData))
+end
+
+function DataStorePromises._toValueByKey(data: { OrderedDataStoreEntry }): { [string]: any }
+	local valueByKey = {}
+	for _, item in data do
+		valueByKey[item.key] = item.value
+	end
+	return valueByKey
 end
 
 return DataStorePromises

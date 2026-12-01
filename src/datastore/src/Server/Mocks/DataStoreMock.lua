@@ -27,22 +27,6 @@ local HttpService = game:GetService("HttpService")
 
 local Table = require("Table")
 
-local function deepCopy(value: any): any
-	if type(value) ~= "table" then
-		return value
-	end
-
-	return Table.deepCopy(value)
-end
-
--- Mirrors how Roblox reports a value that serializes past the per-key size ceiling.
-local function valueTooLargeMessage(maxValueLength: number): string
-	return string.format(
-		"105: The value provided exceeds the %d byte maximum size limit for a data store value",
-		maxValueLength
-	)
-end
-
 local DataStoreMock = {}
 DataStoreMock.ClassName = "DataStoreMock"
 DataStoreMock.__index = DataStoreMock
@@ -261,7 +245,7 @@ end
 function DataStoreMock.SetRaw(self: DataStoreMock, key: string, value: any): ()
 	assert(type(key) == "string", "Bad key")
 
-	self._store[key] = deepCopy(value)
+	self._store[key] = self:_copyValue(value)
 end
 
 --[=[
@@ -273,7 +257,7 @@ end
 function DataStoreMock.GetRaw(self: DataStoreMock, key: string): any
 	assert(type(key) == "string", "Bad key")
 
-	return deepCopy(self._store[key])
+	return self:_copyValue(self._store[key])
 end
 
 --[=[
@@ -374,7 +358,7 @@ function DataStoreMock._assertWithinSizeLimit(self: DataStoreMock, value: any): 
 	end
 
 	if #encoded > maxValueLength then
-		error(valueTooLargeMessage(maxValueLength), 0)
+		error(self:_getValueTooLargeMessage(maxValueLength), 0)
 	end
 end
 
@@ -407,7 +391,7 @@ function DataStoreMock.GetAsync(self: DataStoreMock, key: string): (any, any)
 
 	self:_beginRequest("GetAsync", key)
 
-	return deepCopy(self._store[key]), self:_makeKeyInfo(key)
+	return self:_copyValue(self._store[key]), self:_makeKeyInfo(key)
 end
 
 --[=[
@@ -431,7 +415,7 @@ function DataStoreMock.SetAsync(
 	self:_beginRequest("SetAsync", key)
 	self:_assertWithinSizeLimit(value)
 
-	self._store[key] = deepCopy(value)
+	self._store[key] = self:_copyValue(value)
 	self._userIds[key] = userIds and Table.deepCopy(userIds) or nil
 	if options and options.GetMetadata then
 		self._metadata[key] = options:GetMetadata()
@@ -460,7 +444,7 @@ function DataStoreMock.UpdateAsync(
 
 	self:_beginRequest("UpdateAsync", key)
 
-	local current = deepCopy(self._store[key])
+	local current = self:_copyValue(self._store[key])
 	local keyInfo = self:_makeKeyInfo(key)
 
 	local newValue, userIds, metadata = transformFunction(current, keyInfo)
@@ -471,12 +455,12 @@ function DataStoreMock.UpdateAsync(
 
 	self:_assertWithinSizeLimit(newValue)
 
-	self._store[key] = deepCopy(newValue)
+	self._store[key] = self:_copyValue(newValue)
 	self._userIds[key] = userIds and Table.deepCopy(userIds) or nil
 	self._metadata[key] = metadata and Table.deepCopy(metadata) or nil
 	self._versions[key] = (self._versions[key] or 0) + 1
 
-	return deepCopy(self._store[key]), self:_makeKeyInfo(key)
+	return self:_copyValue(self._store[key]), self:_makeKeyInfo(key)
 end
 
 --[=[
@@ -490,7 +474,7 @@ function DataStoreMock.RemoveAsync(self: DataStoreMock, key: string): (any, any)
 
 	self:_beginRequest("RemoveAsync", key)
 
-	local removed = deepCopy(self._store[key])
+	local removed = self:_copyValue(self._store[key])
 	local keyInfo = self:_makeKeyInfo(key)
 
 	self._store[key] = nil
@@ -520,6 +504,22 @@ function DataStoreMock.IncrementAsync(self: DataStoreMock, key: string, delta: n
 	self._versions[key] = (self._versions[key] or 0) + 1
 
 	return newValue
+end
+
+function DataStoreMock._copyValue(_self: DataStoreMock, value: any): any
+	if type(value) ~= "table" then
+		return value
+	end
+
+	return Table.deepCopy(value)
+end
+
+-- Mirrors how Roblox reports a value that serializes past the per-key size ceiling.
+function DataStoreMock._getValueTooLargeMessage(_self: DataStoreMock, maxValueLength: number): string
+	return string.format(
+		"105: The value provided exceeds the %d byte maximum size limit for a data store value",
+		maxValueLength
+	)
 end
 
 return DataStoreMock
