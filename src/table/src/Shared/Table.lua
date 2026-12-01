@@ -143,6 +143,17 @@ function Table.count(_table: Map<any, any>): number
 end
 
 --[=[
+	Returns whether `_table` is an array: every key is a consecutive integer starting at 1. An empty
+	table counts as an array.
+
+	@param _table table
+	@return boolean
+]=]
+function Table.isArray(_table: Map<any, any>): boolean
+	return Table.count(_table) == #_table
+end
+
+--[=[
 	Shallow copies a table from target into a new table
 
 	@function Table.copy
