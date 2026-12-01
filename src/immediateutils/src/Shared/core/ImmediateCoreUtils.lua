@@ -1,11 +1,10 @@
---!nonstrict
-
---[[
+--!strict
+--[=[
+	@class ImmediateCoreUtils
 
 	An immediate runtime is state. It starts off as a table with the bare essentials,
 	but can be extended with addons.
-
-]]
+]=]
 local require = require(script.Parent.loader).load(script)
 
 local Maid = require("Maid")
@@ -60,24 +59,34 @@ export type ImmediateRuntime<CustomBlackboardType = {}> = {
 	[any]: any,
 }
 
+--[=[
+	Creates a runtime with only the core fields. When no service bag is given, the runtime creates
+	and owns one.
+
+	@param serviceBag ServiceBag?
+	@param requireCallback (path: string) -> any
+	@param initialBlackboard CustomBlackboardType?
+	@param plugin Plugin?
+	@param isDebug boolean? -- Enables the scheduler's yield detection
+	@return ImmediateRuntime<CustomBlackboardType>
+]=]
 function ImmediateCoreUtils.createImmediateRuntime<CustomBlackboardType>(
-	serviceBag: ServiceBag.ServiceBag,
+	serviceBag: ServiceBag.ServiceBag?,
 	requireCallback: (path: string) -> any,
 	initialBlackboard: CustomBlackboardType?,
 	plugin: Plugin?,
-	DEBUG: boolean?
+	isDebug: boolean?
 ): ImmediateRuntime<CustomBlackboardType>
 	local maid = Maid.new()
 	local usingServiceBag = serviceBag or maid:Add(ServiceBag.new())
 
-	-- Create final runtime table
 	local runtime: ImmediateRuntime<CustomBlackboardType>
 	runtime = {
 		require = requireCallback,
 		serviceBag = usingServiceBag,
 		maid = maid,
 		blackboard = (initialBlackboard :: any) or {},
-		DEBUG = DEBUG or false,
+		DEBUG = isDebug or false,
 
 		errorlog = {
 			lastErrorShout = 0,
