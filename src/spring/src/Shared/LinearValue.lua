@@ -94,21 +94,21 @@ function LinearValue.ToBaseValue<T>(self: LinearValue<T>): T
 	return self._constructor(unpack(self._values))
 end
 
-local function operation(func: (number, number) -> number)
+function LinearValue._operation(func: (number, number) -> number)
 	return function(a: LinearValue<any>, b: LinearValue<any>)
 		if LinearValue.isLinear(a) and LinearValue.isLinear(b) then
 			assert(a._constructor == b._constructor, "a is not the same type of linearValue as b")
 
 			local values = {}
-			for i = 1, #a._values do
-				values[i] = func(a._values[i], b._values[i])
+			for index = 1, #a._values do
+				values[index] = func(a._values[index], b._values[index])
 			end
 			return LinearValue.new(a._constructor, values)
 		elseif LinearValue.isLinear(a) then
 			if type(b) == "number" then
 				local values = {}
-				for i = 1, #a._values do
-					values[i] = func(a._values[i], b)
+				for index = 1, #a._values do
+					values[index] = func(a._values[index], b)
 				end
 				return LinearValue.new(a._constructor, values)
 			else
@@ -117,8 +117,8 @@ local function operation(func: (number, number) -> number)
 		elseif LinearValue.isLinear(b) then
 			if type(a) == "number" then
 				local values = {}
-				for i = 1, #b._values do
-					values[i] = func(a, b._values[i])
+				for index = 1, #b._values do
+					values[index] = func(a, b._values[index])
 				end
 				return LinearValue.new(b._constructor, values)
 			else
@@ -137,9 +137,9 @@ end
 ]=]
 function LinearValue.GetMagnitude<T>(self: LinearValue<T>): number
 	local dot: number = 0
-	for i = 1, #self._values do
-		local value: number = self._values[i]
-		dot = dot + value * value
+	for index = 1, #self._values do
+		local value: number = self._values[index]
+		dot += value * value
 	end
 	return math.sqrt(dot)
 end
@@ -161,19 +161,19 @@ function LinearValue.__index<T>(self: LinearValue<T>, key: string): any
 	end
 end
 
-LinearValue.__add = operation(function(a, b)
+LinearValue.__add = LinearValue._operation(function(a, b)
 	return a + b
 end)
 
-LinearValue.__sub = operation(function(a, b)
+LinearValue.__sub = LinearValue._operation(function(a, b)
 	return a - b
 end)
 
-LinearValue.__mul = operation(function(a, b)
+LinearValue.__mul = LinearValue._operation(function(a, b)
 	return a * b
 end)
 
-LinearValue.__div = operation(function(a, b)
+LinearValue.__div = LinearValue._operation(function(a, b)
 	return a / b
 end)
 
@@ -183,8 +183,8 @@ function LinearValue.__eq<T>(a: LinearValue<T>, b: LinearValue<T>): boolean
 			return false
 		end
 
-		for i = 1, #a._values do
-			if a._values[i] ~= b._values[i] then
+		for index = 1, #a._values do
+			if a._values[index] ~= b._values[index] then
 				return false
 			end
 		end

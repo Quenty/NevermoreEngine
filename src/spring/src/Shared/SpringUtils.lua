@@ -9,9 +9,9 @@ local require = require(script.Parent.loader).load(script)
 local LinearValue = require("LinearValue")
 local Spring = require("Spring")
 
-local SpringUtils = {}
-
 local EPSILON = 1e-6
+
+local SpringUtils = {}
 
 --[=[
 	Utility function that returns whether or not a spring is animating based upon
@@ -25,18 +25,17 @@ local EPSILON = 1e-6
 function SpringUtils.animating<T>(spring: Spring.Spring<T>, epsilon: number?): (boolean, T)
 	local thisEpsilon = epsilon or EPSILON
 
-	local position = spring.Position
-	local target = spring.Target
+	local position: any = spring.Position
+	local target: any = spring.Target
+	local velocity: any = spring.Velocity
 
 	local animating
 	if type(target) == "number" then
-		animating = math.abs((spring :: any).Position - (spring :: any).Target) > thisEpsilon
-			or math.abs((spring :: any).Velocity) > thisEpsilon
+		animating = math.abs(position - target) > thisEpsilon or math.abs(velocity) > thisEpsilon
 	else
-		local rbxtype = typeof(target)
-		if rbxtype == "Vector3" or rbxtype == "Vector2" or LinearValue.isLinear(target) then
-			animating = ((spring :: any).Position - (spring :: any).Target).magnitude > thisEpsilon
-				or (spring :: any).Velocity.magnitude > thisEpsilon
+		local valueType = typeof(target)
+		if valueType == "Vector3" or valueType == "Vector2" or LinearValue.isLinear(target) then
+			animating = (position - target).magnitude > thisEpsilon or velocity.magnitude > thisEpsilon
 		else
 			error("Unknown type")
 		end
@@ -45,7 +44,7 @@ function SpringUtils.animating<T>(spring: Spring.Spring<T>, epsilon: number?): (
 	if animating then
 		return true, position
 	else
-		-- We need to return the target so we use the actual target value (i.e. pretend like the (spring :: any) is asleep)
+		-- Return the exact target, as if the spring were asleep, rather than a position epsilon away from it
 		return false, target
 	end
 end
