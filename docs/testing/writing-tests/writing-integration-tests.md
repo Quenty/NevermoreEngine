@@ -1,11 +1,11 @@
 ---
-title: Integration Testing
-sidebar_position: 2
+title: Writing Integration Tests
+sidebar_position: 4
 ---
 
-# Integration testing
+# Writing integration tests
 
-Per-package unit tests (see [Test Infrastructure](testing.md)) verify individual packages in isolation. Integration tests go further — they deploy a full game that depends on many packages, upload it to Roblox, and run a smoke test to confirm everything boots together. This catches problems that unit tests miss: incompatible package versions, missing dependencies, and broken service initialization order.
+Per-package unit tests (see [Testing](../index.md)) verify individual packages in isolation. Integration tests go further — they deploy a full game that depends on many packages, upload it to Roblox, and run a smoke test to confirm everything boots together. This catches problems that unit tests miss: incompatible package versions, missing dependencies, and broken service initialization order.
 
 ## When to use integration tests
 
@@ -219,7 +219,7 @@ Add `basePlace` to your deploy target:
 
 The `basePlace` place is the source of truth for Studio-authored content. The target `placeId` is where the merged result gets uploaded. These can be in the same universe or different ones.
 
-By default the CLI downloads the **latest published version** of the base place on every deploy. To make deploys reproducible — so a broken Studio edit can't leak into a deploy — pin a specific version with an optional `basePlace.version`, and bump it deliberately with `nevermore deploy version upgrade`. Setting it to `"published"` or `"saved"` instead keeps following the base place but pins down which kind of Studio change counts. See [Pinning base place versions](../deploy.md#pinning-base-place-versions).
+By default the CLI downloads the **latest published version** of the base place on every deploy. To make deploys reproducible — so a broken Studio edit can't leak into a deploy — pin a specific version with an optional `basePlace.version`, and bump it deliberately with `nevermore deploy version upgrade`. Setting it to `"published"` or `"saved"` instead keeps following the base place but pins down which kind of Studio change counts. See [Pinning base place versions](../../deploy.md#pinning-base-place-versions).
 
 ### How the merge works
 
@@ -232,7 +232,7 @@ This matches how `rojo serve` works: rojo owns the subtrees you point it at and 
 
 ### Credential requirements
 
-Downloading a base place uses the Roblox Asset Delivery API, which requires the `legacy-asset:manage` scope on your API key in addition to the standard `universe-places:write` scope. See [Credential resolution](testing.md#credential-resolution) for how the CLI finds your API key.
+Downloading a base place uses the Roblox Asset Delivery API, which requires the `legacy-asset:manage` scope on your API key in addition to the standard `universe-places:write` scope. See [Credential resolution](../running-tests/index.md#credential-resolution) for how the CLI finds your API key.
 
 ### Smoke testing
 
@@ -254,7 +254,7 @@ This creates or updates a PR comment with a table showing each game's deploy sta
 
 ### Deploys on PRs from forks
 
-A fork's `pull_request` run gets no secrets, so it cannot download the base place or upload to Open Cloud. It works the same way as [tests on PRs from forks](testing.md#tests-on-prs-from-forks), split between where the PR's code is built and where the API key lives:
+A fork's `pull_request` run gets no secrets, so it cannot download the base place or upload to Open Cloud. It works the same way as [tests on PRs from forks](../running-tests/running-tests-in-ci-cd.md#tests-on-prs-from-forks), split between where the PR's code is built and where the API key lives:
 
 1. **`integration.yml`, on `pull_request`.** For a same-repo PR this deploys, as before. For a fork the job is named `integration-build` and runs `nevermore batch bundle pr-<n>.nevermore.deploy.tar --deploy --target integration`, which rojo-builds each changed place without merging its base place, and uploads the file as the `pr-<n>.nevermore.deploy` artifact. Each place travels with its rojo project, so the merge grafts what the fork's project declares.
 2. **`integration-forks.yml`, on `workflow_run`.** It runs from `main`'s copy once `integration` completes, in the `integration` environment, and runs `nevermore batch deploy --target integration --publish --bundle <file>`. The bundle only names places: their place and universe ids and their base place come from `main`'s `deploy.nevermore.json`, so a place `main` has no target for fails rather than deploying where the fork says. The deploy is stamped with the PR's head commit and branch, as a same-repo PR's deploy is, rather than `main`'s or the synthetic merge commit. The run passes `--bundle-commit` with the PR head commit GitHub reports, so a bundle built from any other commit fails. Results are posted to the PR and reported as an `integration` check on the PR's commit.

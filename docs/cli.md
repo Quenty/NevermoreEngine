@@ -7,7 +7,7 @@ import TOCInline from '@theme/TOCInline';
 
 # The `nevermore` CLI
 
-`nevermore` is the command-line tool that drives the Nevermore workflow: scaffolding new games and packages, installing dependencies, running tests, and deploying places to Roblox via the [Open Cloud API](https://create.roblox.com/docs/cloud). This page is the command reference. For the two deep workflows it links out to their own guides — [Deploying with the CLI](deploy.md) and [Test Infrastructure](testing/testing.md).
+`nevermore` is the command-line tool that drives the Nevermore workflow: scaffolding new games and packages, installing dependencies, running tests, and deploying places to Roblox via the [Open Cloud API](https://create.roblox.com/docs/cloud). This page is the command reference. For the two deep workflows it links out to their own guides — [Deploying with the CLI](deploy.md) and [Test Infrastructure](testing/index.md).
 
 ## Installing the CLI
 
@@ -142,7 +142,7 @@ Credentials can also come from the `ROBLOX_OPEN_CLOUD_API_KEY` environment varia
 
 ### `nevermore test`
 
-Runs the test target for the package in the current directory. Reads the `test` target from `deploy.nevermore.json`. Runs locally by default; pass `--cloud` to run through Open Cloud. See [Test Infrastructure](testing/testing.md) for the full guide.
+Runs the test target for the package in the current directory. Reads the `test` target from `deploy.nevermore.json`. Runs locally by default; pass `--cloud` to run through Open Cloud. See [Test Infrastructure](testing/index.md) for the full guide.
 
 ```bash
 nevermore test                                        # run locally
@@ -232,7 +232,7 @@ nevermore deploy asset upload icon.png   # upload a file as an asset, print its 
 
 ### `nevermore batch`
 
-Runs `test` or `deploy` across many packages at once, using git change detection so PRs only touch what changed. Scans the pnpm workspace for packages with a matching deploy target. See [Test Infrastructure](testing/testing.md) and [Deploying](deploy.md) for how targets are configured.
+Runs `test` or `deploy` across many packages at once, using git change detection so PRs only touch what changed. Scans the pnpm workspace for packages with a matching deploy target. See [Test Infrastructure](testing/index.md) and [Deploying](deploy.md) for how targets are configured.
 
 ```bash
 nevermore batch test                       # test packages changed since origin/main
@@ -291,5 +291,5 @@ Internal tooling and CI utilities. You rarely run these by hand — they're wire
 
 - [Install](install.md) — Setting up Node, Rojo, the toolchain, and scaffolding your first project.
 - [Deploying with the CLI](deploy.md) — The full `deploy` / `login` workflow, config schema, and credentials.
-- [Test Infrastructure](testing/testing.md) — Configuring test targets, credentials, and CI.
+- [Test Infrastructure](testing/index.md) — Configuring test targets, credentials, and CI.
 - [TypeScript Conventions](conventions/typescript.md) — How the CLI itself is built (for contributors).
