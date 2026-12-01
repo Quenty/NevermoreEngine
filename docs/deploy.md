@@ -7,7 +7,7 @@ sidebar_position: 3
 
 `nevermore deploy` builds a Rojo project, uploads it to a Roblox place via the [Open Cloud API](https://create.roblox.com/docs/cloud), and (optionally) publishes the new version so players see it. `nevermore test` is built on the same pipeline, so everything that runs in a Roblox place goes through this command.
 
-This guide walks you from zero to your first uploaded place. For advanced features (merging with a Studio-authored base place, smoke tests, batch deploys, CI), see [Integration Testing](testing/integration-testing.md).
+This guide walks you from zero to your first uploaded place. For advanced features (merging with a Studio-authored base place, smoke tests, batch deploys, CI), see [Integration Testing](testing/writing-tests/writing-integration-tests.md).
 
 :::tip New to Nevermore?
 Start with the [Intro](intro.md) for an overview and [Install](install.md) for setting up Node, Rojo, and the Nevermore CLI itself. This guide assumes the CLI is already on your `PATH`.
@@ -21,7 +21,7 @@ You probably want `nevermore deploy` when:
 
 - Your code lives in a git repository and Studio is just where you preview it. Deploys should come from the same commit history that reviews and tests run against, not from whichever developer's Studio happens to be open.
 - More than one programmer ships to the same place. Studio's publish flow is last-writer-wins, and a CLI deploy from CI gives you one path from "merge to main" to "live in game", traceable to a specific commit.
-- You want one config to drive both tests and deploys. `nevermore deploy` and `nevermore test` both read `deploy.nevermore.json`, so the place you smoke-test against on every PR is configured exactly like the one you ship to. See [Test Infrastructure](testing/testing.md).
+- You want one config to drive both tests and deploys. `nevermore deploy` and `nevermore test` both read `deploy.nevermore.json`, so the place you smoke-test against on every PR is configured exactly like the one you ship to. See [Test Infrastructure](testing/index.md).
 - You want CI to gate releases. Batch deploys plug into PR checks, so a deploy only runs after lint, tests, and smoke tests pass, and shows up as a PR comment instead of an ad-hoc Studio session.
 
 If none of those apply, stick with Studio Publish. Come back when you outgrow it.
@@ -54,7 +54,7 @@ That's the whole pipeline. There are no deploy hooks or post-processing steps to
 | `universe-places:write` | Uploading new place versions |
 | `universe.place.luau-execution-session:write` | Running scripts (used by `nevermore test` and smoke tests) |
 | `universe.place.luau-execution-session:read` | Reading script execution results |
-| `legacy-asset:manage` | Downloading a [base place](testing/integration-testing.md#merging-with-an-existing-place-baseplace) (only needed if you use `basePlace`) |
+| `legacy-asset:manage` | Downloading a [base place](testing/writing-tests/writing-integration-tests.md#merging-with-an-existing-place-baseplace) (only needed if you use `basePlace`) |
 | `asset:read`, `asset:write` | [Uploading assets](#uploading-assets) (only needed for `deploy asset upload`) |
 
 Save the key to your machine once:
@@ -155,7 +155,7 @@ Other flags:
 | `targets.<name>.placeId` | yes | Roblox place ID. The build is uploaded here as a new version. |
 | `targets.<name>.project` | yes | Path to the Rojo project file, relative to the package directory. |
 | `targets.<name>.scriptTemplate` | no | Luau file `nevermore test` executes via Open Cloud after upload. Not used by `nevermore deploy` itself. |
-| `targets.<name>.basePlace` | no | Universe/place to download and merge with the rojo build before uploading. See [Merging with an existing place](testing/integration-testing.md#merging-with-an-existing-place-baseplace). |
+| `targets.<name>.basePlace` | no | Universe/place to download and merge with the rojo build before uploading. See [Merging with an existing place](testing/writing-tests/writing-integration-tests.md#merging-with-an-existing-place-baseplace). |
 | `targets.<name>.basePlace.version` | no | Pin the base place to an exact version number, or track its newest `"published"` / `"saved"` version, instead of pulling the latest. See [Pinning base place versions](#pinning-base-place-versions). |
 | `targets.<name>.watch` | no | Repo-relative path to the GitHub workflow that rebuilds this place, e.g. `.github/workflows/build.yml`. Makes the place eligible for `--watch`. See [Rebuilding when the base place changes](#rebuilding-when-the-base-place-changes). |
 
@@ -269,7 +269,7 @@ The `project` field in `deploy.nevermore.json` is ignored when `--place-file` is
 
 ## Pinning base place versions
 
-If a target uses a [`basePlace`](testing/integration-testing.md#merging-with-an-existing-place-baseplace), `nevermore deploy` downloads that place and merges your rojo build into it. By default it pulls **the latest published version** of the base place — so a broken Studio edit to the base place ships on the very next deploy, even when your code hasn't changed.
+If a target uses a [`basePlace`](testing/writing-tests/writing-integration-tests.md#merging-with-an-existing-place-baseplace), `nevermore deploy` downloads that place and merges your rojo build into it. By default it pulls **the latest published version** of the base place — so a broken Studio edit to the base place ships on the very next deploy, even when your code hasn't changed.
 
 To make deploys reproducible, pin the base place to a specific version with an optional `version` field:
 
@@ -812,7 +812,7 @@ A failed file has `"success": false` and an `error` instead of an id.
 
 If you want to deploy every game affected by a code change (for example, on every PR), use `nevermore batch deploy` instead. It scans the pnpm workspace for packages with a matching deploy target, uses `pnpm ls --filter` to figure out which ones changed since `origin/main`, and runs them in parallel.
 
-See [Integration Testing → Batch deploy](testing/integration-testing.md#batch-deploy) for the full flag list and CI usage.
+See [Integration Testing → Batch deploy](testing/writing-tests/writing-integration-tests.md#batch-deploy) for the full flag list and CI usage.
 
 ## Reading deploy metadata at runtime
 
@@ -875,7 +875,7 @@ nevermore deploy run                           # first upload, draft only
 nevermore deploy run --publish                 # publish when ready
 ```
 
-The wizard auto-detects the project file `nevermore init` creates, so you only answer prompts for universe and place. See [Install](install.md) for the full breakdown of what `nevermore init` produces, and [Integration Testing → Setting up a new integration game](testing/integration-testing.md#setting-up-a-new-integration-game) if you're building a game inside the Nevermore/Raven monorepo instead.
+The wizard auto-detects the project file `nevermore init` creates, so you only answer prompts for universe and place. See [Install](install.md) for the full breakdown of what `nevermore init` produces, and [Integration Testing → Setting up a new integration game](testing/writing-tests/writing-integration-tests.md#setting-up-a-new-integration-game) if you're building a game inside the Nevermore/Raven monorepo instead.
 
 ### Promoting a tested build to production
 
@@ -899,5 +899,5 @@ There is no separate "promote" command. You deploy the same code to whichever ta
 
 - [Intro](intro.md) — Why Nevermore, the major packages, and how the library is organized.
 - [Install](install.md) — Setting up Node, Rojo, the Nevermore CLI, and scaffolding a project with `nevermore init`.
-- [Integration Testing](testing/integration-testing.md) — `basePlace` merging, smoke tests, batch deploys, CI integration.
-- [Test Infrastructure](testing/testing.md) — How `nevermore test` reuses the deploy config to run Jest specs in Open Cloud.
+- [Integration Testing](testing/writing-tests/writing-integration-tests.md) — `basePlace` merging, smoke tests, batch deploys, CI integration.
+- [Test Infrastructure](testing/index.md) — How `nevermore test` reuses the deploy config to run Jest specs in Open Cloud.

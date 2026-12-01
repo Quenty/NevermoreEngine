@@ -56,7 +56,7 @@ Linters traverse symlinks infinitely if run repo-wide. They must run per-package
 2. `ROBLOX_OPEN_CLOUD_API_KEY` environment variable
 3. `.env` file in the package directory
 
-See `docs/testing/testing.md` for full credential documentation.
+See `docs/testing/running-tests/index.md` for full credential documentation.
 
 ### Tests pass locally but fail in CI
 
