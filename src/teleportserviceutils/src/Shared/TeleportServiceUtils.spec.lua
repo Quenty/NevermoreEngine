@@ -21,6 +21,20 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 local jest = Jest.Globals.jest
 
+-- Every result the engine can report, so a test over all of them cannot silently miss one.
+local ALL_RESULTS: { Enum.TeleportResult } = Enum.TeleportResult:GetEnumItems()
+
+local IN_FLIGHT: { Enum.TeleportResult } = {
+	Enum.TeleportResult.Success,
+	Enum.TeleportResult.IsTeleporting,
+}
+
+local TERMINAL: { Enum.TeleportResult } = {
+	Enum.TeleportResult.GameNotFound,
+	Enum.TeleportResult.Unauthorized,
+	Enum.TeleportResult.Flooded,
+}
+
 local realIsServer = TeleportServiceUtils._isServer
 local isServerSpy = jest.spyOn(TeleportServiceUtils, "_isServer")
 
@@ -53,11 +67,48 @@ local function setup()
 		maid:GiveTask(JestUtils.useFakeTimers())
 	end
 
-	local controller = {
+	local controller
+	controller = {
 		newMock = newMock,
 		newUnmockedPlayer = newUnmockedPlayer,
 		pretendClient = pretendClient,
 		useFakeTimers = useFakeTimers,
+		readHop = function(player: Player, placeId: number): any
+			return PlayerMock.readLookup(player, "TeleportService.Teleport", placeId)
+		end,
+		expectHop = function(player: Player, placeId: number): any
+			local hop = controller.readHop(player, placeId)
+			expect(hop).never.toBeNil()
+			return hop
+		end,
+		clearHop = function(player: Player, placeId: number): ()
+			PlayerMock.writeLookup(player, "TeleportService.Teleport", nil, placeId)
+		end,
+		report = function(player: Player, placeId: number, result: Enum.TeleportResult, message: string): ()
+			PlayerMock.fireServiceSignal(player, "TeleportService.TeleportInitFailed", player, result, message, placeId)
+		end,
+		-- The everyday transient refusal, for tests about retrying rather than about classification.
+		refuse = function(player: Player, placeId: number, message: string): ()
+			controller.report(player, placeId, Enum.TeleportResult.GameFull, message)
+		end,
+		-- TeleportServiceUtils.teleport yields until the teleport is settled, and a teleport that works
+		-- never settles -- the player leaves instead -- so the request is made off-thread and read back
+		-- through the mock's record.
+		requestTeleport = function(
+			placeId: number,
+			player: Player,
+			teleportData: { [string]: any }?
+		): () -> (boolean?, string?)
+			local ok, err = nil :: boolean?, nil :: string?
+
+			task.spawn(function()
+				ok, err = TeleportServiceUtils.teleport(placeId, player, teleportData)
+			end)
+
+			return function(): (boolean?, string?)
+				return ok, err
+			end
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
@@ -68,70 +119,15 @@ local function setup()
 	return controller
 end
 
-local function readHop(player: Player, placeId: number): any
-	return PlayerMock.readLookup(player, "TeleportService.Teleport", placeId)
-end
-
-local function clearHop(player: Player, placeId: number): ()
-	PlayerMock.writeLookup(player, "TeleportService.Teleport", nil, placeId)
-end
-
-local function report(player: Player, placeId: number, result: Enum.TeleportResult, message: string): ()
-	PlayerMock.fireServiceSignal(player, "TeleportService.TeleportInitFailed", player, result, message, placeId)
-end
-
--- The everyday transient refusal, for tests about retrying rather than about classification.
-local function refuse(player: Player, placeId: number, message: string): ()
-	report(player, placeId, Enum.TeleportResult.GameFull, message)
-end
-
--- Every result the engine can report, so a test over all of them cannot silently miss one.
-local ALL_RESULTS: { Enum.TeleportResult } = Enum.TeleportResult:GetEnumItems()
-
-local IN_FLIGHT: { Enum.TeleportResult } = {
-	Enum.TeleportResult.Success,
-	Enum.TeleportResult.IsTeleporting,
-}
-
-local TERMINAL: { Enum.TeleportResult } = {
-	Enum.TeleportResult.GameNotFound,
-	Enum.TeleportResult.Unauthorized,
-	Enum.TeleportResult.Flooded,
-}
-
-local function expectHop(player: Player, placeId: number): any
-	local hop = readHop(player, placeId)
-	expect(hop).never.toBeNil()
-	return hop
-end
-
 describe("TeleportServiceUtils.teleport", function()
-	-- It yields until the teleport is settled, and a teleport that works never settles -- the player
-	-- leaves instead -- so the request is made off-thread and read back through the mock's record.
-	local function requestTeleport(
-		placeId: number,
-		player: Player,
-		teleportData: { [string]: any }?
-	): () -> (boolean?, string?)
-		local ok, err = nil :: boolean?, nil :: string?
-
-		task.spawn(function()
-			ok, err = TeleportServiceUtils.teleport(placeId, player, teleportData)
-		end)
-
-		return function(): (boolean?, string?)
-			return ok, err
-		end
-	end
-
 	it("records the teleport with via=Teleport and its data on a mock", function()
 		local controller = setup()
 		controller.pretendClient()
 
 		local player = controller.newMock(880001)
-		requestTeleport(4567, player, { SlotId = "abc", Flag = true })
+		controller.requestTeleport(4567, player, { SlotId = "abc", Flag = true })
 
-		local hop = expectHop(player, 4567)
+		local hop = controller.expectHop(player, 4567)
 		expect(hop.via).toEqual("Teleport")
 		expect(hop.teleportData.SlotId).toEqual("abc")
 		expect(hop.teleportData.Flag).toEqual(true)
@@ -144,9 +140,9 @@ describe("TeleportServiceUtils.teleport", function()
 		controller.pretendClient()
 
 		local player = controller.newMock(880002)
-		requestTeleport(9999, player, nil)
+		controller.requestTeleport(9999, player, nil)
 
-		local hop = expectHop(player, 9999)
+		local hop = controller.expectHop(player, 9999)
 		expect(hop).never.toEqual(nil)
 		expect(hop.via).toEqual("Teleport")
 
@@ -158,9 +154,9 @@ describe("TeleportServiceUtils.teleport", function()
 		controller.pretendClient()
 
 		local player = controller.newMock(880003)
-		requestTeleport(1111, player, {})
+		controller.requestTeleport(1111, player, {})
 
-		expectHop(player, 1111)
+		controller.expectHop(player, 1111)
 		expect(PlayerMock.readLookup(player, "TeleportService.Teleport", 2222)).toEqual(nil)
 
 		controller:Destroy()
@@ -171,12 +167,12 @@ describe("TeleportServiceUtils.teleport", function()
 		controller.pretendClient()
 
 		local player = controller.newMock(880004)
-		requestTeleport(333, player, { SlotId = "first" })
-		expectHop(player, 333)
-		clearHop(player, 333)
-		requestTeleport(333, player, { SlotId = "second" })
+		controller.requestTeleport(333, player, { SlotId = "first" })
+		controller.expectHop(player, 333)
+		controller.clearHop(player, 333)
+		controller.requestTeleport(333, player, { SlotId = "second" })
 
-		expect(expectHop(player, 333).teleportData.SlotId).toEqual("second")
+		expect(controller.expectHop(player, 333).teleportData.SlotId).toEqual("second")
 
 		controller:Destroy()
 	end)
@@ -187,8 +183,8 @@ describe("TeleportServiceUtils.teleport", function()
 
 		local player = controller.newMock(880006)
 
-		local read = requestTeleport(444, player, {})
-		expectHop(player, 444)
+		local read = controller.requestTeleport(444, player, {})
+		controller.expectHop(player, 444)
 
 		expect(read()).toEqual(nil)
 
@@ -201,9 +197,9 @@ describe("TeleportServiceUtils.teleport", function()
 
 		local player = controller.newMock(880007)
 
-		local read = requestTeleport(555, player, {})
-		expectHop(player, 555)
-		report(player, 555, Enum.TeleportResult.Unauthorized, "not allowed")
+		local read = controller.requestTeleport(555, player, {})
+		controller.expectHop(player, 555)
+		controller.report(player, 555, Enum.TeleportResult.Unauthorized, "not allowed")
 
 		local ok, err = read()
 		expect(ok).toEqual(false)
@@ -340,7 +336,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 
 		TeleportServiceUtils.promiseTeleportClientOnce(820, player, { SlotId = "abc" })
 
-		local hop = readHop(player, 820)
+		local hop = controller.readHop(player, 820)
 		expect(hop.via).toEqual("Teleport")
 		expect(hop.teleportData.SlotId).toEqual("abc")
 
@@ -368,7 +364,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 		local player = controller.newMock(886003)
 
 		local promise = TeleportServiceUtils.promiseTeleportClientOnce(822, player)
-		report(player, 822, Enum.TeleportResult.Unauthorized, "not allowed")
+		controller.report(player, 822, Enum.TeleportResult.Unauthorized, "not allowed")
 
 		local outcome, rejected = PromiseTestUtils.awaitOutcome(promise)
 		expect(outcome).toEqual("rejected")
@@ -385,7 +381,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 		local player = controller.newMock(886004)
 
 		local promise = TeleportServiceUtils.promiseTeleportClientOnce(823, player)
-		report(player, 823, Enum.TeleportResult.GameFull, "server full")
+		controller.report(player, 823, Enum.TeleportResult.GameFull, "server full")
 
 		local _, rejected = PromiseTestUtils.awaitOutcome(promise)
 		expect(tostring(rejected)).toContain("823")
@@ -402,14 +398,14 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 			local player = controller.newMock(886100 + result.Value)
 
 			local promise = TeleportServiceUtils.promiseTeleportClientOnce(824, player)
-			expect(readHop(player, 824)).never.toEqual(nil)
+			expect(controller.readHop(player, 824)).never.toEqual(nil)
 
-			clearHop(player, 824)
-			report(player, 824, result, "whatever the engine says")
+			controller.clearHop(player, 824)
+			controller.report(player, 824, result, "whatever the engine says")
 
 			-- The request is out and Roblox cannot take it back, so nothing this reports may produce a
 			-- second one. Retrying is the caller's decision, made only after this has rejected.
-			expect({ result = result.Name, secondHop = readHop(player, 824) }).toEqual({
+			expect({ result = result.Name, secondHop = controller.readHop(player, 824) }).toEqual({
 				result = result.Name,
 				secondHop = nil,
 			})
@@ -427,7 +423,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 			local player = controller.newMock(886200 + result.Value)
 
 			local promise = TeleportServiceUtils.promiseTeleportClientOnce(825, player)
-			report(player, 825, result, "still going")
+			controller.report(player, 825, result, "still going")
 			StepUtils.deferWait()
 
 			expect({ result = result.Name, pending = promise:IsPending() }).toEqual({
@@ -463,7 +459,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 		local other = controller.newMock(886006)
 
 		local promise = TeleportServiceUtils.promiseTeleportClientOnce(827, player)
-		report(other, 827, Enum.TeleportResult.GameFull, "someone else's problem")
+		controller.report(other, 827, Enum.TeleportResult.GameFull, "someone else's problem")
 		StepUtils.deferWait()
 
 		expect(promise:IsPending()).toEqual(true)
@@ -479,7 +475,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 		local player = controller.newMock(886007)
 
 		local promise = TeleportServiceUtils.promiseTeleportClientOnce(828, player)
-		report(player, 999, Enum.TeleportResult.GameFull, "a different destination")
+		controller.report(player, 999, Enum.TeleportResult.GameFull, "a different destination")
 		StepUtils.deferWait()
 
 		expect(promise:IsPending()).toEqual(true)
@@ -519,7 +515,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 		promise:Destroy()
 
 		expect(function()
-			report(player, 830, Enum.TeleportResult.GameFull, "too late")
+			controller.report(player, 830, Enum.TeleportResult.GameFull, "too late")
 		end).never.toThrow()
 
 		controller:Destroy()
@@ -557,7 +553,7 @@ describe("TeleportServiceUtils.promiseTeleportClientOnce", function()
 
 		-- ...and still sends the one player it may.
 		local promise = TeleportServiceUtils.promiseTeleportClientOnce(832, localPlayer)
-		expect(readHop(localPlayer, 832).via).toEqual("Teleport")
+		expect(controller.readHop(localPlayer, 832).via).toEqual("Teleport")
 
 		promise:Destroy()
 		restoreLocalPlayer()
@@ -577,8 +573,8 @@ describe("TeleportServiceUtils.promiseTeleport (server)", function()
 		local result = PromiseTestUtils.awaitFulfilled(TeleportServiceUtils.promiseTeleport(840, { player }, options))
 
 		expect(result).toEqual(nil)
-		expect(readHop(player, 840).via).toEqual("TeleportAsync")
-		expect(readHop(player, 840).teleportData.SlotId).toEqual("batched")
+		expect(controller.readHop(player, 840).via).toEqual("TeleportAsync")
+		expect(controller.readHop(player, 840).teleportData.SlotId).toEqual("batched")
 
 		controller:Destroy()
 	end)
@@ -592,8 +588,8 @@ describe("TeleportServiceUtils.promiseTeleport (server)", function()
 			TeleportServiceUtils.promiseTeleport(841, { player }, { teleportData = { SlotId = "from-config" } })
 		)
 
-		expect(readHop(player, 841).via).toEqual("TeleportAsync")
-		expect(readHop(player, 841).teleportData.SlotId).toEqual("from-config")
+		expect(controller.readHop(player, 841).via).toEqual("TeleportAsync")
+		expect(controller.readHop(player, 841).teleportData.SlotId).toEqual("from-config")
 
 		controller:Destroy()
 	end)
@@ -632,8 +628,8 @@ describe("TeleportServiceUtils.promiseTeleport (server)", function()
 				initFailedGraceSeconds = 5,
 			})
 
-			expectHop(player, 844)
-			report(player, 844, Enum.TeleportResult.Unauthorized, "buy the game")
+			controller.expectHop(player, 844)
+			controller.report(player, 844, Enum.TeleportResult.Unauthorized, "buy the game")
 
 			local outcome, err = PromiseTestUtils.awaitOutcome(promise)
 			expect(outcome).toEqual("rejected")
@@ -672,8 +668,8 @@ describe("TeleportServiceUtils.promiseTeleport (server)", function()
 				initFailedGraceSeconds = 0.4,
 			})
 
-			expectHop(player, 846)
-			report(player, 846, Enum.TeleportResult.Success, "on your way")
+			controller.expectHop(player, 846)
+			controller.report(player, 846, Enum.TeleportResult.Success, "on your way")
 
 			PromiseTestUtils.awaitFulfilled(promise)
 
@@ -698,10 +694,10 @@ describe("TeleportServiceUtils.promiseTeleport (server)", function()
 			-- Each attempt writes its own hop record; clearing it is how the next one becomes visible.
 			for _ = 1, 2 do
 				jest.advanceTimersByTime(1)
-				expectHop(player, 847)
+				controller.expectHop(player, 847)
 				attempts += 1
-				clearHop(player, 847)
-				report(player, 847, Enum.TeleportResult.GameFull, `full {attempts}`)
+				controller.clearHop(player, 847)
+				controller.report(player, 847, Enum.TeleportResult.GameFull, `full {attempts}`)
 			end
 
 			local outcome = PromiseTestUtils.awaitOutcome(promise)
@@ -722,7 +718,7 @@ describe("TeleportServiceUtils.promiseTeleport (server)", function()
 
 			-- Reported afterwards and unheard, which is the behaviour a caller opts out of by leaving the
 			-- window unset rather than something this test wants.
-			report(player, 848, Enum.TeleportResult.Unauthorized, "too late to matter")
+			controller.report(player, 848, Enum.TeleportResult.Unauthorized, "too late to matter")
 			StepUtils.deferWait()
 
 			expect(promise:IsFulfilled()).toEqual(true)
@@ -741,7 +737,7 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleport(843, player, { teleportData = { SlotId = "direct" } })
 
-		local hop = readHop(player, 843)
+		local hop = controller.readHop(player, 843)
 		expect(hop.via).toEqual("Teleport")
 		expect(hop.teleportData.SlotId).toEqual("direct")
 
@@ -758,7 +754,7 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		TeleportServiceUtils.promiseTeleportClient(800, player, { teleportData = { SlotId = "abc" } })
 
-		local hop = readHop(player, 800)
+		local hop = controller.readHop(player, 800)
 		expect(hop.via).toEqual("Teleport")
 		expect(hop.teleportData.SlotId).toEqual("abc")
 
@@ -773,7 +769,7 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		TeleportServiceUtils.promiseTeleportClient(801, player)
 
-		expect(readHop(player, 801).via).toEqual("Teleport")
+		expect(controller.readHop(player, 801).via).toEqual("Teleport")
 
 		controller:Destroy()
 	end)
@@ -807,11 +803,11 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 			retryWait = 0,
 		})
 
-		clearHop(player, 803)
-		refuse(player, 803, "server full")
+		controller.clearHop(player, 803)
+		controller.refuse(player, 803, "server full")
 
 		jest.advanceTimersByTime(1)
-		expect(expectHop(player, 803).teleportData.SlotId).toEqual("retry-me")
+		expect(controller.expectHop(player, 803).teleportData.SlotId).toEqual("retry-me")
 		expect(promise:IsPending()).toEqual(true)
 
 		promise:Destroy()
@@ -829,15 +825,15 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(804, player, { maxAttempts = 3, retryWait = 0 })
 
-		refuse(player, 804, "refusal 1")
-		clearHop(player, 804)
+		controller.refuse(player, 804, "refusal 1")
+		controller.clearHop(player, 804)
 		jest.advanceTimersByTime(1)
-		expectHop(player, 804)
-		refuse(player, 804, "refusal 2")
-		clearHop(player, 804)
+		controller.expectHop(player, 804)
+		controller.refuse(player, 804, "refusal 2")
+		controller.clearHop(player, 804)
 		jest.advanceTimersByTime(1)
-		expectHop(player, 804)
-		refuse(player, 804, "refusal 3")
+		controller.expectHop(player, 804)
+		controller.refuse(player, 804, "refusal 3")
 
 		local outcome, err = PromiseTestUtils.awaitOutcome(promise)
 		expect(outcome).toEqual("rejected")
@@ -856,12 +852,12 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(805, player, { maxAttempts = 1, retryWait = 0 })
 
-		clearHop(player, 805)
-		refuse(player, 805, "nope")
+		controller.clearHop(player, 805)
+		controller.refuse(player, 805, "nope")
 
 		local outcome = PromiseTestUtils.awaitOutcome(promise)
 		expect(outcome).toEqual("rejected")
-		expect(readHop(player, 805)).toEqual(nil)
+		expect(controller.readHop(player, 805)).toEqual(nil)
 
 		controller:Destroy()
 	end)
@@ -876,14 +872,14 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(806, player, { retryWait = 0.5 })
 
-		clearHop(player, 806)
-		refuse(player, 806, "not yet")
+		controller.clearHop(player, 806)
+		controller.refuse(player, 806, "not yet")
 
 		jest.advanceTimersByTime(100)
-		expect(readHop(player, 806)).toEqual(nil)
+		expect(controller.readHop(player, 806)).toEqual(nil)
 
 		jest.runOnlyPendingTimers()
-		expect(readHop(player, 806).via).toEqual("Teleport")
+		expect(controller.readHop(player, 806).via).toEqual("Teleport")
 
 		promise:Destroy()
 
@@ -899,12 +895,12 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(807, player, { maxAttempts = 1, retryWait = 0 })
 
-		clearHop(player, 807)
-		refuse(other, 807, "someone else's problem")
+		controller.clearHop(player, 807)
+		controller.refuse(other, 807, "someone else's problem")
 		StepUtils.deferWait()
 
 		expect(promise:IsPending()).toEqual(true)
-		expect(readHop(player, 807)).toEqual(nil)
+		expect(controller.readHop(player, 807)).toEqual(nil)
 
 		promise:Destroy()
 
@@ -919,7 +915,7 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(808, player, { maxAttempts = 1, retryWait = 0 })
 
-		refuse(player, 999, "a different destination")
+		controller.refuse(player, 999, "a different destination")
 		StepUtils.deferWait()
 
 		expect(promise:IsPending()).toEqual(true)
@@ -961,13 +957,13 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(810, player, { retryWait = 0.1 })
 
-		refuse(player, 810, "will retry")
+		controller.refuse(player, 810, "will retry")
 		promise:Destroy()
-		clearHop(player, 810)
+		controller.clearHop(player, 810)
 
 		-- Well past the backoff.
 		jest.advanceTimersByTime(300)
-		expect(readHop(player, 810)).toEqual(nil)
+		expect(controller.readHop(player, 810)).toEqual(nil)
 
 		controller:Destroy()
 	end)
@@ -980,14 +976,14 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 		local promise = TeleportServiceUtils.promiseTeleportClient(811, player, { maxAttempts = 1, retryWait = 0 })
 
-		refuse(player, 811, "first")
+		controller.refuse(player, 811, "first")
 		local outcome = PromiseTestUtils.awaitOutcome(promise)
 		expect(outcome).toEqual("rejected")
 
-		clearHop(player, 811)
-		refuse(player, 811, "second")
+		controller.clearHop(player, 811)
+		controller.refuse(player, 811, "second")
 
-		expect(readHop(player, 811)).toEqual(nil)
+		expect(controller.readHop(player, 811)).toEqual(nil)
 
 		controller:Destroy()
 	end)
@@ -1039,8 +1035,8 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 				printWarning = false,
 			})
 
-			clearHop(player, 815)
-			report(player, 815, result, "will not change")
+			controller.clearHop(player, 815)
+			controller.report(player, 815, result, "will not change")
 
 			local outcome, rejected = PromiseTestUtils.awaitOutcome(promise)
 
@@ -1050,7 +1046,7 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 				result = result.Name,
 				outcome = outcome,
 				rejectedResult = rejected.result,
-				secondHop = readHop(player, 815),
+				secondHop = controller.readHop(player, 815),
 			}).toEqual({
 				result = result.Name,
 				outcome = "rejected",
@@ -1072,13 +1068,13 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 
 			local promise = TeleportServiceUtils.promiseTeleportClient(816, player, { retryWait = 0 })
 
-			clearHop(player, 816)
-			report(player, 816, result, "still going")
+			controller.clearHop(player, 816)
+			controller.report(player, 816, result, "still going")
 
 			jest.advanceTimersByTime(100)
 			expect({
 				result = result.Name,
-				secondHop = readHop(player, 816),
+				secondHop = controller.readHop(player, 816),
 				settled = promise:IsPending() == false,
 			}).toEqual({
 				result = result.Name,
@@ -1106,15 +1102,15 @@ describe("TeleportServiceUtils.promiseTeleportClient", function()
 			printWarning = false,
 		})
 
-		clearHop(player, 817)
-		refuse(player, 817, "attempt 1 refused")
+		controller.clearHop(player, 817)
+		controller.refuse(player, 817, "attempt 1 refused")
 
 		-- The refusal is in and the backoff is running, so for that whole window no request exists.
 		jest.advanceTimersByTime(100)
-		expect(readHop(player, 817)).toEqual(nil)
+		expect(controller.readHop(player, 817)).toEqual(nil)
 
 		jest.runOnlyPendingTimers()
-		expect(readHop(player, 817).via).toEqual("Teleport")
+		expect(controller.readHop(player, 817).via).toEqual("Teleport")
 
 		promise:Destroy()
 

@@ -41,6 +41,7 @@
     "@quenty/rx": "workspace:*",
     "@quenty/servicebag": "workspace:*",
     "@quenty/steputils": "workspace:*",
+    "@quenty/table": "workspace:*",
     "@quenty/valueobject": "workspace:*",
     "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },
