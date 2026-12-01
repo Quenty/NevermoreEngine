@@ -145,9 +145,8 @@ end
 
 	Every matching error is excused until the test finishes, and the test fails if none was logged.
 
-	:::tip
-	This is an escape hatch. Where the code under test handles a rejected promise or a failure value,
-	inject that instead, which covers the same branch without logging a traceback.
+	:::tip Use sparingly
+	Prefer injecting a rejection or failure value, which logs nothing.
 	:::
 
 	@param text string -- Plain text the error message contains
