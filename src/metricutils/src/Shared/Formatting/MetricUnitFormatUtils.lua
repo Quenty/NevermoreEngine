@@ -34,6 +34,7 @@ local MetricUnitKinds = require("MetricUnitKinds")
 local MetricUnitSystem = require("MetricUnitSystem")
 local NumberLocalizationUtils = require("NumberLocalizationUtils")
 local PluralCategoryUtils = require("PluralCategoryUtils")
+local String = require("String")
 local Time = require("Time")
 local TimeDurationUtils = require("TimeDurationUtils")
 local TimeLocalizationUtils = require("TimeLocalizationUtils")
@@ -891,14 +892,6 @@ function MetricUnitFormatUtils._joinNumberToUnitWithNoBreakSpace(text: string, n
 	return text
 end
 
-function MetricUnitFormatUtils._replaceFirst(text: string, plain: string, replacement: string): string
-	local start, finish = string.find(text, plain, 1, true)
-	if start and finish then
-		return string.sub(text, 1, start - 1) .. replacement .. string.sub(text, finish + 1)
-	end
-	return text
-end
-
 function MetricUnitFormatUtils._durationPhrase(field: string, amount: number, options: MetricUnitFormatOptions): string
 	local numberText, rounded, fraction = MetricUnitFormatUtils._formatNumber(amount, options)
 
@@ -911,7 +904,7 @@ function MetricUnitFormatUtils._durationPhrase(field: string, amount: number, op
 
 	if type(phrase) == "function" then
 		local textWithTostringNumber = phrase(rounded)
-		local text = MetricUnitFormatUtils._replaceFirst(textWithTostringNumber, tostring(rounded), numberText)
+		local text = String.replaceFirst(textWithTostringNumber, tostring(rounded), numberText)
 		return MetricUnitFormatUtils._joinNumberToUnitWithNoBreakSpace(text, numberText)
 	end
 

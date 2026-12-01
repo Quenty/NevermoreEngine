@@ -8,22 +8,11 @@ local require = require(script.Parent.loader).load(script)
 local Jest = require("Jest")
 local MetricUnit = require("MetricUnit")
 local MetricUnitDefinitions = require("MetricUnitDefinitions")
+local MetricUnitTestUtils = require("MetricUnitTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
-
-local function format(value: any, options: any?): string
-	return (string.gsub(MetricUnit.format(value, options), "\u{00A0}", " "))
-end
-
-local function parse(text: string, kind: any?): MetricUnit.MetricUnit
-	local value, err = MetricUnit.parse(text, kind)
-	if not value then
-		error(string.format("could not parse %q: %s", text, tostring(err)))
-	end
-	return value
-end
 
 describe("MetricUnit SI prefixes", function()
 	it("makes every SI prefix of a prefixable unit", function()
@@ -59,29 +48,39 @@ describe("MetricUnit SI prefixes", function()
 	end)
 
 	it("names prefixed units in English, eliding the vowel before ohm", function()
-		expect(format(MetricUnit.new(3, "nanometer" :: any), { unit = "nanometer", unitDisplay = "long" })).toBe(
-			"3 nanometers"
+		expect(
+			MetricUnitTestUtils.format(
+				MetricUnit.new(3, "nanometer" :: any),
+				{ unit = "nanometer", unitDisplay = "long" }
+			)
+		).toBe("3 nanometers")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(1, "kilohm"), { unit = "kilohm", unitDisplay = "long" })).toBe(
+			"1 kilohm"
 		)
-		expect(format(MetricUnit.new(1, "kilohm"), { unit = "kilohm", unitDisplay = "long" })).toBe("1 kilohm")
-		expect(format(MetricUnit.new(2, "megohm"), { unit = "megohm", unitDisplay = "long" })).toBe("2 megohms")
-		expect(format(MetricUnit.new(2, "millihenry"), { unit = "millihenry", unitDisplay = "long" })).toBe(
-			"2 millihenries"
+		expect(MetricUnitTestUtils.format(MetricUnit.new(2, "megohm"), { unit = "megohm", unitDisplay = "long" })).toBe(
+			"2 megohms"
 		)
-		expect(format(MetricUnit.new(2, "kilometer"), { unit = "kilometer", unitDisplay = "long", locale = "en-gb" })).toBe(
-			"2 kilometres"
-		)
+		expect(
+			MetricUnitTestUtils.format(MetricUnit.new(2, "millihenry"), { unit = "millihenry", unitDisplay = "long" })
+		).toBe("2 millihenries")
+		expect(
+			MetricUnitTestUtils.format(
+				MetricUnit.new(2, "kilometer"),
+				{ unit = "kilometer", unitDisplay = "long", locale = "en-gb" }
+			)
+		).toBe("2 kilometres")
 	end)
 
 	it("parses any prefix by symbol, name, or u for micro", function()
-		expect(parse("5 GHz"):In("hertz")).toBe(5e9)
-		expect(parse("3 nm"):In("nanometer" :: any)).toBeCloseTo(3, 9)
-		expect(parse("2 megawatts"):In("watt")).toBe(2e6)
-		expect(parse("10 us"):In("microsecond")).toBeCloseTo(10, 9)
-		expect(parse("4 uA"):In("microampere")).toBeCloseTo(4, 9)
-		expect(parse("250 ml"):In("liter")).toBeCloseTo(0.25, 9)
-		expect(parse("2 dL"):In("deciliter")).toBeCloseTo(2, 9)
-		expect(parse("3 milliamps"):In("ampere")).toBeCloseTo(0.003, 9)
-		expect(parse("5 M"):GetKind()).toBe("time")
+		expect(MetricUnitTestUtils.parse("5 GHz"):In("hertz")).toBe(5e9)
+		expect(MetricUnitTestUtils.parse("3 nm"):In("nanometer" :: any)).toBeCloseTo(3, 9)
+		expect(MetricUnitTestUtils.parse("2 megawatts"):In("watt")).toBe(2e6)
+		expect(MetricUnitTestUtils.parse("10 us"):In("microsecond")).toBeCloseTo(10, 9)
+		expect(MetricUnitTestUtils.parse("4 uA"):In("microampere")).toBeCloseTo(4, 9)
+		expect(MetricUnitTestUtils.parse("250 ml"):In("liter")).toBeCloseTo(0.25, 9)
+		expect(MetricUnitTestUtils.parse("2 dL"):In("deciliter")).toBeCloseTo(2, 9)
+		expect(MetricUnitTestUtils.parse("3 milliamps"):In("ampere")).toBeCloseTo(0.003, 9)
+		expect(MetricUnitTestUtils.parse("5 M"):GetKind()).toBe("time")
 	end)
 end)
 
@@ -101,7 +100,7 @@ describe("MetricUnit amount of substance and light", function()
 		local water = MetricUnit.new(1000, "kilogramPerCubicMeter")
 		local volume = MetricUnit.kilograms(2) / water
 		expect(volume:In("liter")).toBeCloseTo(2, 9)
-		expect(format(volume)).toBe("2 L")
+		expect(MetricUnitTestUtils.format(volume)).toBe("2 L")
 		expect((MetricUnit.new(330, "milliliter") * water):In("gram")).toBeCloseTo(330, 9)
 		expect(MetricUnit.new(1, "usGallon"):In("centiliter")).toBeCloseTo(378.5411784, 6)
 	end)
@@ -119,9 +118,9 @@ describe("MetricUnit amount of substance and light", function()
 	it("shares dimensions where SI does, showing the first unit unless asked", function()
 		local dose = MetricUnit.new(2, "joule") / MetricUnit.kilograms(1)
 		expect(dose:GetKind()).toBe("absorbedDose")
-		expect(format(dose)).toBe("2 Gy")
-		expect(format(dose:As("sievert"))).toBe("2 Sv")
+		expect(MetricUnitTestUtils.format(dose)).toBe("2 Gy")
+		expect(MetricUnitTestUtils.format(dose:As("sievert"))).toBe("2 Sv")
 		expect(MetricUnit.new(5, "becquerel"):In("hertz")).toBe(5)
-		expect(format(MetricUnit.new(3, "millisievert"))).toBe("3 mGy")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(3, "millisievert"))).toBe("3 mGy")
 	end)
 end)

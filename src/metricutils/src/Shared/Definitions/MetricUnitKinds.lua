@@ -82,43 +82,43 @@ MetricUnitKinds.CURRENT = table.freeze({ current = 1 }) :: Dimensions
 MetricUnitKinds.AMOUNT = table.freeze({ amount = 1 }) :: Dimensions
 MetricUnitKinds.LUMINOUS_INTENSITY = table.freeze({ luminousIntensity = 1 }) :: Dimensions
 
-local function times(a: Dimensions, b: Dimensions): Dimensions
+function MetricUnitKinds._times(a: Dimensions, b: Dimensions): Dimensions
 	return MetricUnitDimensionUtils.combine(a, b, 1)
 end
 
-local function per(a: Dimensions, b: Dimensions): Dimensions
+function MetricUnitKinds._per(a: Dimensions, b: Dimensions): Dimensions
 	return MetricUnitDimensionUtils.combine(a, b, -1)
 end
 
-MetricUnitKinds.AREA = times(MetricUnitKinds.LENGTH, MetricUnitKinds.LENGTH)
-MetricUnitKinds.VOLUME = times(MetricUnitKinds.AREA, MetricUnitKinds.LENGTH)
-MetricUnitKinds.RATE = per(MetricUnitDimensionUtils.NONE, MetricUnitKinds.TIME)
-MetricUnitKinds.SPEED = per(MetricUnitKinds.LENGTH, MetricUnitKinds.TIME)
-MetricUnitKinds.ACCELERATION = per(MetricUnitKinds.SPEED, MetricUnitKinds.TIME)
-MetricUnitKinds.FORCE = times(MetricUnitKinds.MASS, MetricUnitKinds.ACCELERATION)
-MetricUnitKinds.ENERGY = times(MetricUnitKinds.FORCE, MetricUnitKinds.LENGTH)
-MetricUnitKinds.POWER = per(MetricUnitKinds.ENERGY, MetricUnitKinds.TIME)
-MetricUnitKinds.PRESSURE = per(MetricUnitKinds.FORCE, MetricUnitKinds.AREA)
-MetricUnitKinds.DENSITY = per(MetricUnitKinds.MASS, MetricUnitKinds.VOLUME)
-MetricUnitKinds.DATA_RATE = per(MetricUnitKinds.MEMORY, MetricUnitKinds.TIME)
-MetricUnitKinds.ANGULAR_VELOCITY = per(MetricUnitKinds.ANGLE, MetricUnitKinds.TIME)
-MetricUnitKinds.ANGULAR_ACCELERATION = per(MetricUnitKinds.ANGULAR_VELOCITY, MetricUnitKinds.TIME)
-MetricUnitKinds.CHARGE = times(MetricUnitKinds.CURRENT, MetricUnitKinds.TIME)
-MetricUnitKinds.VOLTAGE = per(MetricUnitKinds.POWER, MetricUnitKinds.CURRENT)
-MetricUnitKinds.RESISTANCE = per(MetricUnitKinds.VOLTAGE, MetricUnitKinds.CURRENT)
-MetricUnitKinds.CONDUCTANCE = per(MetricUnitKinds.CURRENT, MetricUnitKinds.VOLTAGE)
-MetricUnitKinds.CAPACITANCE = per(MetricUnitKinds.CHARGE, MetricUnitKinds.VOLTAGE)
-MetricUnitKinds.MAGNETIC_FLUX = times(MetricUnitKinds.VOLTAGE, MetricUnitKinds.TIME)
-MetricUnitKinds.INDUCTANCE = per(MetricUnitKinds.MAGNETIC_FLUX, MetricUnitKinds.CURRENT)
-MetricUnitKinds.MAGNETIC_FLUX_DENSITY = per(MetricUnitKinds.MAGNETIC_FLUX, MetricUnitKinds.AREA)
-MetricUnitKinds.SOLID_ANGLE = times(MetricUnitKinds.ANGLE, MetricUnitKinds.ANGLE)
-MetricUnitKinds.LUMINOUS_FLUX = times(MetricUnitKinds.LUMINOUS_INTENSITY, MetricUnitKinds.SOLID_ANGLE)
-MetricUnitKinds.ILLUMINANCE = per(MetricUnitKinds.LUMINOUS_FLUX, MetricUnitKinds.AREA)
-MetricUnitKinds.ABSORBED_DOSE = per(MetricUnitKinds.ENERGY, MetricUnitKinds.MASS)
-MetricUnitKinds.CATALYTIC_ACTIVITY = per(MetricUnitKinds.AMOUNT, MetricUnitKinds.TIME)
-MetricUnitKinds.MOLAR_MASS = per(MetricUnitKinds.MASS, MetricUnitKinds.AMOUNT)
-MetricUnitKinds.MOLAR_CONCENTRATION = per(MetricUnitKinds.AMOUNT, MetricUnitKinds.VOLUME)
-MetricUnitKinds.FUEL_ECONOMY = per(MetricUnitKinds.LENGTH, MetricUnitKinds.VOLUME)
+MetricUnitKinds.AREA = MetricUnitKinds._times(MetricUnitKinds.LENGTH, MetricUnitKinds.LENGTH)
+MetricUnitKinds.VOLUME = MetricUnitKinds._times(MetricUnitKinds.AREA, MetricUnitKinds.LENGTH)
+MetricUnitKinds.RATE = MetricUnitKinds._per(MetricUnitDimensionUtils.NONE, MetricUnitKinds.TIME)
+MetricUnitKinds.SPEED = MetricUnitKinds._per(MetricUnitKinds.LENGTH, MetricUnitKinds.TIME)
+MetricUnitKinds.ACCELERATION = MetricUnitKinds._per(MetricUnitKinds.SPEED, MetricUnitKinds.TIME)
+MetricUnitKinds.FORCE = MetricUnitKinds._times(MetricUnitKinds.MASS, MetricUnitKinds.ACCELERATION)
+MetricUnitKinds.ENERGY = MetricUnitKinds._times(MetricUnitKinds.FORCE, MetricUnitKinds.LENGTH)
+MetricUnitKinds.POWER = MetricUnitKinds._per(MetricUnitKinds.ENERGY, MetricUnitKinds.TIME)
+MetricUnitKinds.PRESSURE = MetricUnitKinds._per(MetricUnitKinds.FORCE, MetricUnitKinds.AREA)
+MetricUnitKinds.DENSITY = MetricUnitKinds._per(MetricUnitKinds.MASS, MetricUnitKinds.VOLUME)
+MetricUnitKinds.DATA_RATE = MetricUnitKinds._per(MetricUnitKinds.MEMORY, MetricUnitKinds.TIME)
+MetricUnitKinds.ANGULAR_VELOCITY = MetricUnitKinds._per(MetricUnitKinds.ANGLE, MetricUnitKinds.TIME)
+MetricUnitKinds.ANGULAR_ACCELERATION = MetricUnitKinds._per(MetricUnitKinds.ANGULAR_VELOCITY, MetricUnitKinds.TIME)
+MetricUnitKinds.CHARGE = MetricUnitKinds._times(MetricUnitKinds.CURRENT, MetricUnitKinds.TIME)
+MetricUnitKinds.VOLTAGE = MetricUnitKinds._per(MetricUnitKinds.POWER, MetricUnitKinds.CURRENT)
+MetricUnitKinds.RESISTANCE = MetricUnitKinds._per(MetricUnitKinds.VOLTAGE, MetricUnitKinds.CURRENT)
+MetricUnitKinds.CONDUCTANCE = MetricUnitKinds._per(MetricUnitKinds.CURRENT, MetricUnitKinds.VOLTAGE)
+MetricUnitKinds.CAPACITANCE = MetricUnitKinds._per(MetricUnitKinds.CHARGE, MetricUnitKinds.VOLTAGE)
+MetricUnitKinds.MAGNETIC_FLUX = MetricUnitKinds._times(MetricUnitKinds.VOLTAGE, MetricUnitKinds.TIME)
+MetricUnitKinds.INDUCTANCE = MetricUnitKinds._per(MetricUnitKinds.MAGNETIC_FLUX, MetricUnitKinds.CURRENT)
+MetricUnitKinds.MAGNETIC_FLUX_DENSITY = MetricUnitKinds._per(MetricUnitKinds.MAGNETIC_FLUX, MetricUnitKinds.AREA)
+MetricUnitKinds.SOLID_ANGLE = MetricUnitKinds._times(MetricUnitKinds.ANGLE, MetricUnitKinds.ANGLE)
+MetricUnitKinds.LUMINOUS_FLUX = MetricUnitKinds._times(MetricUnitKinds.LUMINOUS_INTENSITY, MetricUnitKinds.SOLID_ANGLE)
+MetricUnitKinds.ILLUMINANCE = MetricUnitKinds._per(MetricUnitKinds.LUMINOUS_FLUX, MetricUnitKinds.AREA)
+MetricUnitKinds.ABSORBED_DOSE = MetricUnitKinds._per(MetricUnitKinds.ENERGY, MetricUnitKinds.MASS)
+MetricUnitKinds.CATALYTIC_ACTIVITY = MetricUnitKinds._per(MetricUnitKinds.AMOUNT, MetricUnitKinds.TIME)
+MetricUnitKinds.MOLAR_MASS = MetricUnitKinds._per(MetricUnitKinds.MASS, MetricUnitKinds.AMOUNT)
+MetricUnitKinds.MOLAR_CONCENTRATION = MetricUnitKinds._per(MetricUnitKinds.AMOUNT, MetricUnitKinds.VOLUME)
+MetricUnitKinds.FUEL_ECONOMY = MetricUnitKinds._per(MetricUnitKinds.LENGTH, MetricUnitKinds.VOLUME)
 
 type NamedKind = { name: KindName, dimensions: Dimensions, absolute: boolean }
 

@@ -37,6 +37,7 @@ local MetricUnitFallbackStrings = require("MetricUnitFallbackStrings")
 local MetricUnitFormatUtils = require("MetricUnitFormatUtils")
 local MetricUnitKinds = require("MetricUnitKinds")
 local MetricUnitSystem = require("MetricUnitSystem")
+local String = require("String")
 local TimeDurationUtils = require("TimeDurationUtils")
 
 local MetricUnitParseUtils = {}
@@ -92,71 +93,12 @@ type UnitIndex = {
 	fallback: UnitIndex?,
 }
 
-local function addMatch(matches: { [string]: { UnitMatch } }, text: string, unit: UnitDefinition, priority: number)
-	local found = matches[text]
-	if not found then
-		found = {}
-		matches[text] = found
-	end
-	for _, match in found do
-		if match.unit.id == unit.id then
-			match.priority = math.min(match.priority, priority)
-			return
-		end
-	end
-	table.insert(found, { unit = unit, priority = priority })
-end
-
-local function addSymbol(index: UnitIndex, symbol: string, unit: UnitDefinition, priority: number)
-	addMatch(index.exactText, symbol, unit, priority)
-end
-
-local function addName(index: UnitIndex, name: string, unit: UnitDefinition, priority: number)
-	addMatch(index.exactText, name, unit, priority)
-	addMatch(index.lowercaseNames, string.lower(name), unit, priority)
-end
-
-local function buildIndex(units: { UnitDefinition }, fallback: UnitIndex?): UnitIndex
-	local index: UnitIndex = { exactText = {}, lowercaseNames = {}, fallback = fallback }
-	for _, unit in units do
-		local isBareRate = unit.per ~= nil
-
-		addName(index, unit.id, unit, AliasPriority.ID_SYMBOL_OR_NAME)
-		if not isBareRate then
-			local symbolPriority = if index.exactText[unit.symbol]
-				then AliasPriority.SYMBOL_ANOTHER_UNIT_HAD_FIRST
-				else AliasPriority.ID_SYMBOL_OR_NAME
-			addSymbol(index, unit.symbol, unit, symbolPriority)
-		end
-		if unit.names then
-			for _, name in { unit.names.one, unit.names.other } do
-				addName(index, name, unit, AliasPriority.ID_SYMBOL_OR_NAME)
-				addName(
-					index,
-					MetricUnitFallbackStrings.toCommonwealthSpelling(name),
-					unit,
-					AliasPriority.ID_SYMBOL_OR_NAME
-				)
-			end
-		end
-		local aliases: { string } = unit.aliases or {}
-		for _, alias in aliases do
-			addName(index, alias, unit, AliasPriority.UNIT_ALIAS)
-		end
-	end
-	return index
-end
-
 type PrefixSpelling = { prefix: MetricUnitDefinitions.Prefix, text: string, isName: boolean }
 
 local wellKnownUnits: UnitIndex? = nil
 local prefixSpellingsLongestFirst: { PrefixSpelling }? = nil
 
 local INDEX_BY_SYSTEM: { [MetricUnitSystem.MetricUnitSystem]: UnitIndex } = setmetatable({} :: any, { __mode = "k" })
-
-local function trim(text: string): string
-	return string.match(text, "^%s*(.-)%s*$") :: string
-end
 
 --[=[
 	Reads `text` as a measurement. Returns the measurement as plain data, or nil and a message suitable to show a
@@ -223,7 +165,7 @@ function MetricUnitParseUtils._normalizeText(text: string): string
 	for _, pair in LOOKALIKE_SYMBOLS do
 		normalized = string.gsub(normalized, pair[1], pair[2])
 	end
-	normalized = trim(normalized)
+	normalized = String.trim(normalized)
 	return (string.gsub(normalized, MINUS_SIGN, "-"))
 end
 
@@ -438,9 +380,14 @@ function MetricUnitParseUtils._wellKnownIndex(): UnitIndex
 	if found then
 		return found
 	end
-	local index = buildIndex(MetricUnitDefinitions.getDeclaredUnits(), nil)
+	local index = MetricUnitParseUtils._buildIndex(MetricUnitDefinitions.getDeclaredUnits(), nil)
 	for timeAlias, id in MetricUnitDefinitions.getTimeAliases() do
-		addSymbol(index, timeAlias, assert(MetricUnitDefinitions.getUnit(id), id), AliasPriority.TIME_ALIAS)
+		MetricUnitParseUtils._addSymbol(
+			index,
+			timeAlias,
+			assert(MetricUnitDefinitions.getUnit(id), id),
+			AliasPriority.TIME_ALIAS
+		)
 	end
 	wellKnownUnits = index
 	return index
@@ -452,8 +399,69 @@ function MetricUnitParseUtils._indexFor(system: MetricUnitSystem.MetricUnitSyste
 	end
 	local index = INDEX_BY_SYSTEM[system]
 	if not index then
-		index = buildIndex(system:GetUnits(), MetricUnitParseUtils._indexFor(system:GetFallback()))
+		index =
+			MetricUnitParseUtils._buildIndex(system:GetUnits(), MetricUnitParseUtils._indexFor(system:GetFallback()))
 		INDEX_BY_SYSTEM[system] = index
+	end
+	return index
+end
+
+function MetricUnitParseUtils._addMatch(
+	matches: { [string]: { UnitMatch } },
+	text: string,
+	unit: UnitDefinition,
+	priority: number
+)
+	local found = matches[text]
+	if not found then
+		found = {}
+		matches[text] = found
+	end
+	for _, match in found do
+		if match.unit.id == unit.id then
+			match.priority = math.min(match.priority, priority)
+			return
+		end
+	end
+	table.insert(found, { unit = unit, priority = priority })
+end
+
+function MetricUnitParseUtils._addSymbol(index: UnitIndex, symbol: string, unit: UnitDefinition, priority: number)
+	MetricUnitParseUtils._addMatch(index.exactText, symbol, unit, priority)
+end
+
+function MetricUnitParseUtils._addName(index: UnitIndex, name: string, unit: UnitDefinition, priority: number)
+	MetricUnitParseUtils._addMatch(index.exactText, name, unit, priority)
+	MetricUnitParseUtils._addMatch(index.lowercaseNames, string.lower(name), unit, priority)
+end
+
+function MetricUnitParseUtils._buildIndex(units: { UnitDefinition }, fallback: UnitIndex?): UnitIndex
+	local index: UnitIndex = { exactText = {}, lowercaseNames = {}, fallback = fallback }
+	for _, unit in units do
+		local isBareRate = unit.per ~= nil
+
+		MetricUnitParseUtils._addName(index, unit.id, unit, AliasPriority.ID_SYMBOL_OR_NAME)
+		if not isBareRate then
+			local symbolPriority = if index.exactText[unit.symbol]
+				then AliasPriority.SYMBOL_ANOTHER_UNIT_HAD_FIRST
+				else AliasPriority.ID_SYMBOL_OR_NAME
+			MetricUnitParseUtils._addSymbol(index, unit.symbol, unit, symbolPriority)
+		end
+		if unit.names then
+			for _, name in { unit.names.one, unit.names.other } do
+				MetricUnitParseUtils._addName(index, name, unit, AliasPriority.ID_SYMBOL_OR_NAME)
+				MetricUnitParseUtils._addName(
+					index,
+					MetricUnitFallbackStrings.toCommonwealthSpelling(name),
+					unit,
+					AliasPriority.ID_SYMBOL_OR_NAME
+				)
+			end
+		end
+		local aliases: { string } = unit.aliases or {}
+		for _, alias in aliases do
+			MetricUnitParseUtils._addName(index, alias, unit, AliasPriority.UNIT_ALIAS)
+		end
 	end
 	return index
 end
@@ -551,7 +559,7 @@ end
 function MetricUnitParseUtils._splitFactors(text: string): { string }
 	local factors: { string } = {}
 	for _, factorText in string.split((string.gsub(text, "·", "*")), "*") do
-		local trimmed = trim(factorText)
+		local trimmed = String.trim(factorText)
 		if trimmed ~= "" then
 			table.insert(factors, trimmed)
 		end
@@ -569,7 +577,7 @@ function MetricUnitParseUtils._composeUnit(unitText: string, index: UnitIndex): 
 	for position, part in string.split(unitText, "/") do
 		local isNumerator = position == 1
 		local exponentSign = if isNumerator then 1 else -1
-		local trimmedPart = trim(part)
+		local trimmedPart = String.trim(part)
 		if trimmedPart == "" then
 			if isNumerator then
 				continue

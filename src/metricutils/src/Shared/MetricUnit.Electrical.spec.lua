@@ -7,22 +7,11 @@ local require = require(script.Parent.loader).load(script)
 
 local Jest = require("Jest")
 local MetricUnit = require("MetricUnit")
+local MetricUnitTestUtils = require("MetricUnitTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
-
-local function format(value: any): string
-	return (string.gsub(MetricUnit.format(value), "\u{00A0}", " "))
-end
-
-local function parse(text: string, kind: any?): MetricUnit.MetricUnit
-	local value, err = MetricUnit.parse(text, kind)
-	if not value then
-		error(string.format("could not parse %q: %s", text, tostring(err)))
-	end
-	return value
-end
 
 describe("MetricUnit circuits", function()
 	it("follows Ohm's law and the power law", function()
@@ -79,36 +68,36 @@ end)
 
 describe("MetricUnit electrical formatting", function()
 	it("picks the prefix a component is labelled with", function()
-		expect(format(MetricUnit.new(4700, "ohm"))).toBe("4.7 kΩ")
-		expect(format(MetricUnit.new(0.1, "microfarad"))).toBe("100 nF")
-		expect(format(MetricUnit.new(0.0015, "ampere"))).toBe("1.5 mA")
-		expect(format(MetricUnit.new(3.3, "volt"))).toBe("3.3 V")
-		expect(format(MetricUnit.new(2200, "microhenry"))).toBe("2.2 mH")
-		expect(format(MetricUnit.new(0.05, "tesla"))).toBe("50 mT")
-		expect(format(MetricUnit.new(2, "volt") / MetricUnit.seconds(1))).toBe("2 V/s")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(4700, "ohm"))).toBe("4.7 kΩ")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(0.1, "microfarad"))).toBe("100 nF")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(0.0015, "ampere"))).toBe("1.5 mA")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(3.3, "volt"))).toBe("3.3 V")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(2200, "microhenry"))).toBe("2.2 mH")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(0.05, "tesla"))).toBe("50 mT")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(2, "volt") / MetricUnit.seconds(1))).toBe("2 V/s")
 	end)
 end)
 
 describe("MetricUnit electrical parsing", function()
 	it("reads component values as they are written", function()
-		expect(parse("4.7kΩ"):In("ohm")).toBeCloseTo(4700, 9)
-		expect(parse("4.7 kilohms"):In("ohm")).toBeCloseTo(4700, 9)
-		expect(parse("100nF"):In("nanofarad")).toBeCloseTo(100, 9)
-		expect(parse("10 uF"):In("microfarad")).toBeCloseTo(10, 9)
-		expect(parse("10 µF"):In("microfarad")).toBeCloseTo(10, 9)
-		expect(parse("12 V"):In("volt")).toBe(12)
-		expect(parse("2 amps"):In("ampere")).toBe(2)
+		expect(MetricUnitTestUtils.parse("4.7kΩ"):In("ohm")).toBeCloseTo(4700, 9)
+		expect(MetricUnitTestUtils.parse("4.7 kilohms"):In("ohm")).toBeCloseTo(4700, 9)
+		expect(MetricUnitTestUtils.parse("100nF"):In("nanofarad")).toBeCloseTo(100, 9)
+		expect(MetricUnitTestUtils.parse("10 uF"):In("microfarad")).toBeCloseTo(10, 9)
+		expect(MetricUnitTestUtils.parse("10 µF"):In("microfarad")).toBeCloseTo(10, 9)
+		expect(MetricUnitTestUtils.parse("12 V"):In("volt")).toBe(12)
+		expect(MetricUnitTestUtils.parse("2 amps"):In("ampere")).toBe(2)
 	end)
 
 	it("reads the Greek mu and the ohm sign as the micro sign and omega", function()
-		expect(parse("10 \u{03BC}F"):In("microfarad")).toBeCloseTo(10, 9)
-		expect(parse("5 \u{2126}"):In("ohm")).toBe(5)
+		expect(MetricUnitTestUtils.parse("10 \u{03BC}F"):In("microfarad")).toBeCloseTo(10, 9)
+		expect(MetricUnitTestUtils.parse("5 \u{2126}"):In("ohm")).toBe(5)
 	end)
 
 	it("keeps C and F as temperatures unless a charge or capacitance is expected", function()
-		expect(parse("20 C"):GetKind()).toBe("temperature")
-		expect(parse("20 F"):GetKind()).toBe("temperature")
-		expect(parse("20 C", "charge"):In("coulomb")).toBe(20)
-		expect(parse("20 F", "capacitance"):In("farad")).toBe(20)
+		expect(MetricUnitTestUtils.parse("20 C"):GetKind()).toBe("temperature")
+		expect(MetricUnitTestUtils.parse("20 F"):GetKind()).toBe("temperature")
+		expect(MetricUnitTestUtils.parse("20 C", "charge"):In("coulomb")).toBe(20)
+		expect(MetricUnitTestUtils.parse("20 F", "capacitance"):In("farad")).toBe(20)
 	end)
 end)

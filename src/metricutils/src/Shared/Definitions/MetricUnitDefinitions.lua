@@ -29,6 +29,7 @@ local require = require(script.Parent.loader).load(script)
 
 local MetricUnitDimensionUtils = require("MetricUnitDimensionUtils")
 local MetricUnitKinds = require("MetricUnitKinds")
+local String = require("String")
 local Time = require("Time")
 
 local MetricUnitDefinitions = {}
@@ -449,77 +450,7 @@ local QUENTY_TIME_UNIT_ALIASES: { [string]: string } = table.freeze({
 	y = "year",
 }) :: any
 
-local function toDefinition(kind: MetricUnitKinds.KindName, system: UnitFamily?, row: UnitRow): UnitDefinition
-	local dimensions = MetricUnitKinds.fromName(kind)
-	local name = row.name
-	local short = row.short
-	return {
-		id = row.id,
-		dimensions = dimensions,
-		factor = row.factor,
-		symbol = row.symbol,
-		system = system,
-		names = if name then { one = name, other = row.plural or name .. "s" } else nil,
-		shortTemplates = if type(short) == "string" then { one = short, other = short } else short,
-		aliases = row.aliases,
-		zero = row.zero,
-		per = row.per,
-		duration = if MetricUnitDimensionUtils.equal(dimensions, MetricUnitKinds.TIME) then true else nil,
-	}
-end
-
-local function withPrefix(prefix: Prefix, word: string, elidesPrefixVowel: boolean?): string
-	local lastLetter = string.sub(prefix.name, -1)
-	if elidesPrefixVowel and (lastLetter == "a" or lastLetter == "o") then
-		return string.sub(prefix.name, 1, -2) .. word
-	end
-	return prefix.name .. word
-end
-
-local function prefixedAliases(prefix: Prefix, base: UnitDefinition): { string }?
-	local aliases: { string } = {}
-	if prefix.name == "micro" then
-		table.insert(aliases, "u" .. base.symbol)
-	end
-	local baseAliases: { string } = base.aliases or {}
-	for _, alias in baseAliases do
-		local isWord = string.match(alias, "^%a%a%a+$") ~= nil
-		table.insert(aliases, if isWord then prefix.name .. alias else prefix.symbol .. alias)
-	end
-	return if #aliases > 0 then aliases else nil
-end
-
-local function toPrefixedDefinition(prefix: Prefix, base: UnitDefinition, elidesPrefixVowel: boolean?): UnitDefinition
-	local names = base.names
-	return {
-		id = withPrefix(prefix, base.id, elidesPrefixVowel) :: any,
-		dimensions = base.dimensions,
-		factor = prefix.factor * base.factor,
-		symbol = prefix.symbol .. base.symbol,
-		system = base.system,
-		names = if names
-			then {
-				one = withPrefix(prefix, names.one, elidesPrefixVowel),
-				other = withPrefix(prefix, names.other, elidesPrefixVowel),
-			}
-			else nil,
-		aliases = prefixedAliases(prefix, base),
-		prefix = { name = prefix.name, base = base.id },
-	}
-end
-
 type Define = (kind: MetricUnitKinds.KindName, system: UnitFamily?, rows: { UnitRow }) -> ()
-
-local function robloxRows(metersPerStud: number): { { kind: MetricUnitKinds.KindName, row: UnitRow } }
-	local waterKilogramsPerCubicMeter = 1_000
-	-- stylua: ignore
-	return {
-		{ kind = "length", row = { id = "stud", factor = metersPerStud, symbol = "stud", name = "stud", short = { one = "%s stud", other = "%s studs" } } },
-		{ kind = "mass", row = { id = "robloxMassUnit", factor = metersPerStud ^ 3 * waterKilogramsPerCubicMeter, symbol = "RMU", name = "Roblox mass unit" } },
-		{ kind = "speed", row = { id = "studPerSecond", factor = metersPerStud, symbol = "stud/s", name = "stud per second", plural = "studs per second", short = { one = "%s stud/s", other = "%s studs/s" }, aliases = { "studs/s" } } },
-		{ kind = "acceleration", row = { id = "studPerSecondSquared", factor = metersPerStud, symbol = "stud/s²", name = "stud per second squared", plural = "studs per second squared", short = { one = "%s stud/s²", other = "%s studs/s²" }, aliases = { "studs/s²", "studs/s2" } } },
-	}
-end
 
 local DAY = 86_400
 -- Julian year, an elapsed-time average for long-range math; calendar years are @quenty/time's Time.add
@@ -538,8 +469,289 @@ local CELSIUS_ZERO = 273.15
 local BIT = 1 / 8
 local POUND_FORCE = POUND * STANDARD_GRAVITY
 
+type Prefixing = { prefixes: { Prefix }, elidesPrefixVowel: boolean? }
+
+type Registry = {
+	declared: { UnitDefinition },
+	byId: { [string]: UnitDefinition },
+	prefixingByBaseId: { [string]: Prefixing },
+	prefixableInOrder: { UnitDefinition },
+	everyUnit: { UnitDefinition }?,
+}
+
+local registry: Registry? = nil
+
+--[=[
+	The unit named `unit`, or nil. Takes any [UnitLike], so `"hours"` and `"h"` find `"hour"`, and a unit is
+	returned as it is.
+
+	@param unit UnitLike
+	@return UnitDefinition?
+]=]
+function MetricUnitDefinitions.getUnit(unit: string | UnitDefinition): UnitDefinition?
+	if type(unit) == "table" then
+		return if MetricUnitDefinitions.isUnitDefinition(unit) then unit :: UnitDefinition else nil
+	end
+	local byId = MetricUnitDefinitions._getRegistry().byId
+	return byId[unit] or byId[QUENTY_TIME_UNIT_ALIASES[unit] or ""] or MetricUnitDefinitions._findPrefixedUnitById(unit)
+end
+
+--[=[
+	The unit `prefix` makes of `base`, such as `kilometer` for `kilo` and `meter`, or nil when `base` does not take
+	that prefix.
+
+	@param prefix Prefix
+	@param base UnitDefinition
+	@return UnitDefinition?
+]=]
+function MetricUnitDefinitions.getPrefixedUnit(prefix: Prefix, base: UnitDefinition): UnitDefinition?
+	local found = MetricUnitDefinitions._getRegistry()
+	local prefixing = found.prefixingByBaseId[base.id]
+	if not (prefixing and table.find(prefixing.prefixes, prefix)) then
+		return nil
+	end
+	local id = MetricUnitDefinitions._withPrefix(prefix, base.id, prefixing.elidesPrefixVowel)
+	local existing = found.byId[id]
+	if existing then
+		return existing
+	end
+	local unit = table.freeze(MetricUnitDefinitions._toPrefixedDefinition(prefix, base, prefixing.elidesPrefixVowel))
+	found.byId[id] = unit
+	return unit
+end
+
+--[=[
+	The units declared outright, without their prefixed forms, in the order declared. Cheaper than
+	[MetricUnitDefinitions.getUnits]; [MetricUnitDefinitions.getPrefixedUnit] finds the rest.
+
+	@return { UnitDefinition }
+]=]
+function MetricUnitDefinitions.getDeclaredUnits(): { UnitDefinition }
+	return MetricUnitDefinitions._getRegistry().declared
+end
+
+--[=[
+	Every unit, in the order declared, then every prefixed form. Building the prefixed forms costs a few
+	milliseconds the first time, so look units up with [MetricUnitDefinitions.getUnit] where you can.
+
+	@return { UnitDefinition }
+]=]
+function MetricUnitDefinitions.getUnits(): { UnitDefinition }
+	local found = MetricUnitDefinitions._getRegistry()
+	local everyUnit = found.everyUnit
+	if everyUnit then
+		return everyUnit
+	end
+	local units = table.clone(found.declared)
+	for _, base in found.prefixableInOrder do
+		for _, prefix in found.prefixingByBaseId[base.id].prefixes do
+			local unit = MetricUnitDefinitions.getPrefixedUnit(prefix, base)
+			local isDeclaredOutright = unit ~= nil and unit.prefix == nil
+			if unit and not isDeclaredOutright then
+				table.insert(units, unit)
+			end
+		end
+	end
+	local frozen = table.freeze(units)
+	found.everyUnit = frozen
+	return frozen
+end
+
+--[=[
+	The ids of every unit of `dimensions`, in the order declared.
+
+	@param dimensions Dimensions
+	@return { UnitId }
+]=]
+function MetricUnitDefinitions.getUnitIds(dimensions: MetricUnitDimensionUtils.Dimensions): { UnitId }
+	local found: { UnitId } = {}
+	for _, unit in MetricUnitDefinitions.getUnits() do
+		if MetricUnitDimensionUtils.equal(unit.dimensions, dimensions) then
+			table.insert(found, unit.id)
+		end
+	end
+	return found
+end
+
+--[=[
+	Every prefix a unit can take: the twenty-four SI prefixes, smallest first, then the binary ones.
+
+	@return { Prefix }
+]=]
+function MetricUnitDefinitions.getPrefixes(): { Prefix }
+	return ALL_PREFIXES
+end
+
+--[=[
+	`@quenty/time`'s other names for its time units, such as `"h"` for `"hour"`, mapped to unit ids.
+
+	@return { [string]: UnitId }
+]=]
+function MetricUnitDefinitions.getTimeAliases(): { [string]: UnitId }
+	return QUENTY_TIME_UNIT_ALIASES :: any
+end
+
+--[=[
+	Whether `value` is a [UnitDefinition], such as one [MetricUnitSystem.GetUnit] returns.
+
+	@param value any
+	@return boolean
+]=]
+function MetricUnitDefinitions.isUnitDefinition(value: any): boolean
+	return type(value) == "table"
+		and type(value.id) == "string"
+		and type(value.factor) == "number"
+		and type(value.symbol) == "string"
+		and MetricUnitDimensionUtils.isDimensions(value.dimensions)
+end
+
+--[=[
+	Units for a [MetricUnitSystem] of a game's own, from rows of one kind as in [UnitRow], with their prefixed forms.
+	They are not added to the well-known units; only a system holding them knows them.
+
+	```lua
+	local units = MetricUnitDefinitions.createUnits("length", "space", {
+		{ id = "lightYear", factor = 9.4607e15, symbol = "ly", name = "light-year" },
+	})
+	```
+
+	@param kind KindName
+	@param system string -- the name of the system that declares them
+	@param rows { UnitRow }
+	@return { UnitDefinition }
+]=]
+function MetricUnitDefinitions.createUnits(
+	kind: MetricUnitKinds.KindName,
+	system: string,
+	rows: { UnitRow }
+): { UnitDefinition }
+	local definitions: { UnitDefinition } = {}
+	local prefixables: { { base: UnitDefinition, row: UnitRow } } = {}
+	for _, row in rows do
+		local definition = MetricUnitDefinitions._toDefinition(kind, system, row)
+		table.insert(definitions, definition)
+		if row.prefixes then
+			table.insert(prefixables, { base = definition, row = row })
+		end
+	end
+	local declaredIds: { [string]: true } = {}
+	for _, definition in definitions do
+		declaredIds[definition.id] = true
+	end
+	for _, prefixable in prefixables do
+		for _, prefix in PREFIX_SETS[prefixable.row.prefixes :: PrefixSet] do
+			local unit =
+				MetricUnitDefinitions._toPrefixedDefinition(prefix, prefixable.base, prefixable.row.elidesPrefixVowel)
+			if not declaredIds[unit.id] then
+				table.insert(definitions, unit)
+			end
+		end
+	end
+	for index, definition in definitions do
+		definitions[index] = table.freeze(definition)
+	end
+	return table.freeze(definitions)
+end
+
+--[=[
+	The Roblox units at a stud of `metersPerStud`: `stud`, `studPerSecond`, `studPerSecondSquared` and
+	`robloxMassUnit`, a cubic stud of water, so it scales with the cube of the stud.
+
+	@param system string -- the name of the system that declares them
+	@param metersPerStud number
+	@return { UnitDefinition }
+]=]
+function MetricUnitDefinitions.createRobloxUnits(system: string, metersPerStud: number): { UnitDefinition }
+	assert(type(metersPerStud) == "number" and metersPerStud > 0, "Bad metersPerStud")
+	local definitions: { UnitDefinition } = {}
+	for _, robloxRow in MetricUnitDefinitions._robloxRows(metersPerStud) do
+		for _, definition in MetricUnitDefinitions.createUnits(robloxRow.kind, system, { robloxRow.row }) do
+			table.insert(definitions, definition)
+		end
+	end
+	return table.freeze(definitions)
+end
+
+function MetricUnitDefinitions._toDefinition(
+	kind: MetricUnitKinds.KindName,
+	system: UnitFamily?,
+	row: UnitRow
+): UnitDefinition
+	local dimensions = MetricUnitKinds.fromName(kind)
+	local name = row.name
+	local short = row.short
+	return {
+		id = row.id,
+		dimensions = dimensions,
+		factor = row.factor,
+		symbol = row.symbol,
+		system = system,
+		names = if name then { one = name, other = row.plural or name .. "s" } else nil,
+		shortTemplates = if type(short) == "string" then { one = short, other = short } else short,
+		aliases = row.aliases,
+		zero = row.zero,
+		per = row.per,
+		duration = if MetricUnitDimensionUtils.equal(dimensions, MetricUnitKinds.TIME) then true else nil,
+	}
+end
+
+function MetricUnitDefinitions._withPrefix(prefix: Prefix, word: string, elidesPrefixVowel: boolean?): string
+	local lastLetter = string.sub(prefix.name, -1)
+	if elidesPrefixVowel and (lastLetter == "a" or lastLetter == "o") then
+		return string.sub(prefix.name, 1, -2) .. word
+	end
+	return prefix.name .. word
+end
+
+function MetricUnitDefinitions._prefixedAliases(prefix: Prefix, base: UnitDefinition): { string }?
+	local aliases: { string } = {}
+	if prefix.name == "micro" then
+		table.insert(aliases, "u" .. base.symbol)
+	end
+	local baseAliases: { string } = base.aliases or {}
+	for _, alias in baseAliases do
+		local isWord = string.match(alias, "^%a%a%a+$") ~= nil
+		table.insert(aliases, if isWord then prefix.name .. alias else prefix.symbol .. alias)
+	end
+	return if #aliases > 0 then aliases else nil
+end
+
+function MetricUnitDefinitions._toPrefixedDefinition(
+	prefix: Prefix,
+	base: UnitDefinition,
+	elidesPrefixVowel: boolean?
+): UnitDefinition
+	local names = base.names
+	return {
+		id = MetricUnitDefinitions._withPrefix(prefix, base.id, elidesPrefixVowel) :: any,
+		dimensions = base.dimensions,
+		factor = prefix.factor * base.factor,
+		symbol = prefix.symbol .. base.symbol,
+		system = base.system,
+		names = if names
+			then {
+				one = MetricUnitDefinitions._withPrefix(prefix, names.one, elidesPrefixVowel),
+				other = MetricUnitDefinitions._withPrefix(prefix, names.other, elidesPrefixVowel),
+			}
+			else nil,
+		aliases = MetricUnitDefinitions._prefixedAliases(prefix, base),
+		prefix = { name = prefix.name, base = base.id },
+	}
+end
+
+function MetricUnitDefinitions._robloxRows(metersPerStud: number): { { kind: MetricUnitKinds.KindName, row: UnitRow } }
+	local waterKilogramsPerCubicMeter = 1_000
+	-- stylua: ignore
+	return {
+		{ kind = "length", row = { id = "stud", factor = metersPerStud, symbol = "stud", name = "stud", short = { one = "%s stud", other = "%s studs" } } },
+		{ kind = "mass", row = { id = "robloxMassUnit", factor = metersPerStud ^ 3 * waterKilogramsPerCubicMeter, symbol = "RMU", name = "Roblox mass unit" } },
+		{ kind = "speed", row = { id = "studPerSecond", factor = metersPerStud, symbol = "stud/s", name = "stud per second", plural = "studs per second", short = { one = "%s stud/s", other = "%s studs/s" }, aliases = { "studs/s" } } },
+		{ kind = "acceleration", row = { id = "studPerSecondSquared", factor = metersPerStud, symbol = "stud/s²", name = "stud per second squared", plural = "studs per second squared", short = { one = "%s stud/s²", other = "%s studs/s²" }, aliases = { "studs/s²", "studs/s2" } } },
+	}
+end
+
 -- stylua: ignore
-local function declareWellKnownUnits(define: Define)
+function MetricUnitDefinitions._declareWellKnownUnits(define: Define)
 	define("time", nil, {
 		{ id = "microsecond", factor = 1e-6, symbol = "µs", name = "microsecond", aliases = { "us" } },
 		{ id = "millisecond", factor = 1e-3, symbol = "ms", aliases = { "msec", "msecs" } },
@@ -816,7 +1028,7 @@ local function declareWellKnownUnits(define: Define)
 		{ id = "sievert", factor = 1, symbol = "Sv", name = "sievert", prefixes = "si" },
 	})
 
-	for _, robloxRow in robloxRows(MetricUnitDefinitions.ROBLOX_METERS_PER_STUD) do
+	for _, robloxRow in MetricUnitDefinitions._robloxRows(MetricUnitDefinitions.ROBLOX_METERS_PER_STUD) do
 		define(robloxRow.kind, "roblox", { robloxRow.row })
 	end
 
@@ -825,19 +1037,7 @@ local function declareWellKnownUnits(define: Define)
 	})
 end
 
-type Prefixing = { prefixes: { Prefix }, elidesPrefixVowel: boolean? }
-
-type Registry = {
-	declared: { UnitDefinition },
-	byId: { [string]: UnitDefinition },
-	prefixingByBaseId: { [string]: Prefixing },
-	prefixableInOrder: { UnitDefinition },
-	everyUnit: { UnitDefinition }?,
-}
-
-local registry: Registry? = nil
-
-local function getRegistry(): Registry
+function MetricUnitDefinitions._getRegistry(): Registry
 	local found = registry
 	if found then
 		return found
@@ -847,20 +1047,22 @@ local function getRegistry(): Registry
 	local byId: { [string]: UnitDefinition } = {}
 	local prefixingByBaseId: { [string]: Prefixing } = {}
 	local prefixableInOrder: { UnitDefinition } = {}
-	declareWellKnownUnits(function(kind: MetricUnitKinds.KindName, system: UnitFamily?, rows: { UnitRow })
-		for _, row in rows do
-			local unit = table.freeze(toDefinition(kind, system, row))
-			assert(byId[unit.id] == nil, string.format("Unit %q is declared twice", unit.id))
-			table.insert(declared, unit)
-			byId[unit.id] = unit
-			local prefixSet = row.prefixes
-			if prefixSet then
-				prefixingByBaseId[unit.id] =
-					{ prefixes = PREFIX_SETS[prefixSet :: PrefixSet], elidesPrefixVowel = row.elidesPrefixVowel }
-				table.insert(prefixableInOrder, unit)
+	MetricUnitDefinitions._declareWellKnownUnits(
+		function(kind: MetricUnitKinds.KindName, system: UnitFamily?, rows: { UnitRow })
+			for _, row in rows do
+				local unit = table.freeze(MetricUnitDefinitions._toDefinition(kind, system, row))
+				assert(byId[unit.id] == nil, string.format("Unit %q is declared twice", unit.id))
+				table.insert(declared, unit)
+				byId[unit.id] = unit
+				local prefixSet = row.prefixes
+				if prefixSet then
+					prefixingByBaseId[unit.id] =
+						{ prefixes = PREFIX_SETS[prefixSet :: PrefixSet], elidesPrefixVowel = row.elidesPrefixVowel }
+					table.insert(prefixableInOrder, unit)
+				end
 			end
 		end
-	end)
+	)
 
 	local built: Registry = {
 		declared = table.freeze(declared),
@@ -873,11 +1075,11 @@ local function getRegistry(): Registry
 	return built
 end
 
-local function findPrefixedUnitById(id: string): UnitDefinition?
-	local byId = getRegistry().byId
+function MetricUnitDefinitions._findPrefixedUnitById(id: string): UnitDefinition?
+	local byId = MetricUnitDefinitions._getRegistry().byId
 	for _, prefix in ALL_PREFIXES do
 		for _, prefixText in { prefix.name, string.sub(prefix.name, 1, -2) } do
-			local base = if string.sub(id, 1, #prefixText) == prefixText
+			local base = if String.startsWith(id, prefixText)
 				then byId[string.sub(id, #prefixText + 1)]
 				else nil
 			local unit = if base then MetricUnitDefinitions.getPrefixedUnit(prefix, base) else nil
@@ -887,196 +1089,6 @@ local function findPrefixedUnitById(id: string): UnitDefinition?
 		end
 	end
 	return nil
-end
-
---[=[
-	The unit named `unit`, or nil. Takes any [UnitLike], so `"hours"` and `"h"` find `"hour"`, and a unit is
-	returned as it is.
-
-	@param unit UnitLike
-	@return UnitDefinition?
-]=]
-function MetricUnitDefinitions.getUnit(unit: string | UnitDefinition): UnitDefinition?
-	if type(unit) == "table" then
-		return if MetricUnitDefinitions.isUnitDefinition(unit) then unit :: UnitDefinition else nil
-	end
-	local byId = getRegistry().byId
-	return byId[unit] or byId[QUENTY_TIME_UNIT_ALIASES[unit] or ""] or findPrefixedUnitById(unit)
-end
-
---[=[
-	The unit `prefix` makes of `base`, such as `kilometer` for `kilo` and `meter`, or nil when `base` does not take
-	that prefix.
-
-	@param prefix Prefix
-	@param base UnitDefinition
-	@return UnitDefinition?
-]=]
-function MetricUnitDefinitions.getPrefixedUnit(prefix: Prefix, base: UnitDefinition): UnitDefinition?
-	local found = getRegistry()
-	local prefixing = found.prefixingByBaseId[base.id]
-	if not (prefixing and table.find(prefixing.prefixes, prefix)) then
-		return nil
-	end
-	local id = withPrefix(prefix, base.id, prefixing.elidesPrefixVowel)
-	local existing = found.byId[id]
-	if existing then
-		return existing
-	end
-	local unit = table.freeze(toPrefixedDefinition(prefix, base, prefixing.elidesPrefixVowel))
-	found.byId[id] = unit
-	return unit
-end
-
---[=[
-	The units declared outright, without their prefixed forms, in the order declared. Cheaper than
-	[MetricUnitDefinitions.getUnits]; [MetricUnitDefinitions.getPrefixedUnit] finds the rest.
-
-	@return { UnitDefinition }
-]=]
-function MetricUnitDefinitions.getDeclaredUnits(): { UnitDefinition }
-	return getRegistry().declared
-end
-
---[=[
-	Every unit, in the order declared, then every prefixed form. Building the prefixed forms costs a few
-	milliseconds the first time, so look units up with [MetricUnitDefinitions.getUnit] where you can.
-
-	@return { UnitDefinition }
-]=]
-function MetricUnitDefinitions.getUnits(): { UnitDefinition }
-	local found = getRegistry()
-	local everyUnit = found.everyUnit
-	if everyUnit then
-		return everyUnit
-	end
-	local units = table.clone(found.declared)
-	for _, base in found.prefixableInOrder do
-		for _, prefix in found.prefixingByBaseId[base.id].prefixes do
-			local unit = MetricUnitDefinitions.getPrefixedUnit(prefix, base)
-			local isDeclaredOutright = unit ~= nil and unit.prefix == nil
-			if unit and not isDeclaredOutright then
-				table.insert(units, unit)
-			end
-		end
-	end
-	local frozen = table.freeze(units)
-	found.everyUnit = frozen
-	return frozen
-end
-
---[=[
-	The ids of every unit of `dimensions`, in the order declared.
-
-	@param dimensions Dimensions
-	@return { UnitId }
-]=]
-function MetricUnitDefinitions.getUnitIds(dimensions: MetricUnitDimensionUtils.Dimensions): { UnitId }
-	local found: { UnitId } = {}
-	for _, unit in MetricUnitDefinitions.getUnits() do
-		if MetricUnitDimensionUtils.equal(unit.dimensions, dimensions) then
-			table.insert(found, unit.id)
-		end
-	end
-	return found
-end
-
---[=[
-	Every prefix a unit can take: the twenty-four SI prefixes, smallest first, then the binary ones.
-
-	@return { Prefix }
-]=]
-function MetricUnitDefinitions.getPrefixes(): { Prefix }
-	return ALL_PREFIXES
-end
-
---[=[
-	`@quenty/time`'s other names for its time units, such as `"h"` for `"hour"`, mapped to unit ids.
-
-	@return { [string]: UnitId }
-]=]
-function MetricUnitDefinitions.getTimeAliases(): { [string]: UnitId }
-	return QUENTY_TIME_UNIT_ALIASES :: any
-end
-
---[=[
-	Whether `value` is a [UnitDefinition], such as one [MetricUnitSystem.GetUnit] returns.
-
-	@param value any
-	@return boolean
-]=]
-function MetricUnitDefinitions.isUnitDefinition(value: any): boolean
-	return type(value) == "table"
-		and type(value.id) == "string"
-		and type(value.factor) == "number"
-		and type(value.symbol) == "string"
-		and MetricUnitDimensionUtils.isDimensions(value.dimensions)
-end
-
---[=[
-	Units for a [MetricUnitSystem] of a game's own, from rows of one kind as in [UnitRow], with their prefixed forms.
-	They are not added to the well-known units; only a system holding them knows them.
-
-	```lua
-	local units = MetricUnitDefinitions.createUnits("length", "space", {
-		{ id = "lightYear", factor = 9.4607e15, symbol = "ly", name = "light-year" },
-	})
-	```
-
-	@param kind KindName
-	@param system string -- the name of the system that declares them
-	@param rows { UnitRow }
-	@return { UnitDefinition }
-]=]
-function MetricUnitDefinitions.createUnits(
-	kind: MetricUnitKinds.KindName,
-	system: string,
-	rows: { UnitRow }
-): { UnitDefinition }
-	local definitions: { UnitDefinition } = {}
-	local prefixables: { { base: UnitDefinition, row: UnitRow } } = {}
-	for _, row in rows do
-		local definition = toDefinition(kind, system, row)
-		table.insert(definitions, definition)
-		if row.prefixes then
-			table.insert(prefixables, { base = definition, row = row })
-		end
-	end
-	local declaredIds: { [string]: true } = {}
-	for _, definition in definitions do
-		declaredIds[definition.id] = true
-	end
-	for _, prefixable in prefixables do
-		for _, prefix in PREFIX_SETS[prefixable.row.prefixes :: PrefixSet] do
-			local unit = toPrefixedDefinition(prefix, prefixable.base, prefixable.row.elidesPrefixVowel)
-			if not declaredIds[unit.id] then
-				table.insert(definitions, unit)
-			end
-		end
-	end
-	for index, definition in definitions do
-		definitions[index] = table.freeze(definition)
-	end
-	return table.freeze(definitions)
-end
-
---[=[
-	The Roblox units at a stud of `metersPerStud`: `stud`, `studPerSecond`, `studPerSecondSquared` and
-	`robloxMassUnit`, a cubic stud of water, so it scales with the cube of the stud.
-
-	@param system string -- the name of the system that declares them
-	@param metersPerStud number
-	@return { UnitDefinition }
-]=]
-function MetricUnitDefinitions.createRobloxUnits(system: string, metersPerStud: number): { UnitDefinition }
-	assert(type(metersPerStud) == "number" and metersPerStud > 0, "Bad metersPerStud")
-	local definitions: { UnitDefinition } = {}
-	for _, robloxRow in robloxRows(metersPerStud) do
-		for _, definition in MetricUnitDefinitions.createUnits(robloxRow.kind, system, { robloxRow.row }) do
-			table.insert(definitions, definition)
-		end
-	end
-	return table.freeze(definitions)
 end
 
 return table.freeze(MetricUnitDefinitions)

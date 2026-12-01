@@ -14,9 +14,13 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
--- A unit is written by name unless @quenty/time's duration words or a per phrase write it
-local function isWrittenByName(unit: MetricUnitDefinitions.UnitDefinition): boolean
-	return unit.per == nil and (not unit.duration or unit.id == "microsecond")
+local function setup()
+	return {
+		-- A unit is written by name unless @quenty/time's duration words or a per phrase write it
+		isWrittenByName = function(unit: MetricUnitDefinitions.UnitDefinition): boolean
+			return unit.per == nil and (not unit.duration or unit.id == "microsecond")
+		end,
+	}
 end
 
 describe("MetricUnitDefinitions", function()
@@ -33,8 +37,9 @@ describe("MetricUnitDefinitions", function()
 	end)
 
 	it("gives English names to every unit written by name, and to no other", function()
+		local controller = setup()
 		for _, unit in MetricUnitDefinitions.getUnits() do
-			if isWrittenByName(unit) then
+			if controller.isWrittenByName(unit) then
 				local names = unit.names
 				assert(names, string.format("%s has no English names", unit.id))
 				expect(#names.one > 0 and #names.other > 0).toBe(true)
