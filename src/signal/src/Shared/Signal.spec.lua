@@ -516,7 +516,7 @@ describe("Signal.Fire while a handler fires the same signal", function()
 		local controller = setup()
 
 		local order: { string } = {}
-		local c = controller.signal:Connect(function()
+		local handlerC = controller.signal:Connect(function()
 			table.insert(order, "c")
 		end)
 		controller.signal:Connect(function()
@@ -528,7 +528,7 @@ describe("Signal.Fire while a handler fires the same signal", function()
 			if not reentered then
 				reentered = true
 				controller.signal:Fire()
-				c:Disconnect()
+				handlerC:Disconnect()
 			end
 		end)
 

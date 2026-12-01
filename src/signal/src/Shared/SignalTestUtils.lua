@@ -22,14 +22,6 @@ local Signal = require("Signal")
 
 local SignalTestUtils = {}
 
--- Anything with a Connect method, so an RxSignal works too. This package cannot depend on RxSignal,
--- which already depends on it through Rx.
-local function isSignalLike(value: any): boolean
-	return Signal.isSignal(value)
-		or typeof(value) == "RBXScriptSignal"
-		or (type(value) == "table" and type(value.Connect) == "function")
-end
-
 --[=[
 	Returns a function that reports how many times the signal has fired. The connection is given to
 	the maid.
@@ -40,7 +32,7 @@ end
 ]=]
 function SignalTestUtils.countFires(maid: Maid.Maid, signal: Signal.Signal<...any> | RBXScriptSignal): () -> number
 	assert(Maid.isMaid(maid), "Bad maid")
-	assert(isSignalLike(signal), "Bad signal")
+	assert(SignalTestUtils._isSignalLike(signal), "Bad signal")
 
 	local count = 0
 
@@ -63,7 +55,7 @@ end
 ]=]
 function SignalTestUtils.collectFireList<T>(maid: Maid.Maid, signal: Signal.Signal<(T, ...any)> | RBXScriptSignal): { T }
 	assert(Maid.isMaid(maid), "Bad maid")
-	assert(isSignalLike(signal), "Bad signal")
+	assert(SignalTestUtils._isSignalLike(signal), "Bad signal")
 
 	local values: { T } = {}
 	local count = 0
@@ -97,7 +89,7 @@ function SignalTestUtils.collectFireListTuples(
 	signal: Signal.Signal<...any> | RBXScriptSignal
 ): { { any } }
 	assert(Maid.isMaid(maid), "Bad maid")
-	assert(isSignalLike(signal), "Bad signal")
+	assert(SignalTestUtils._isSignalLike(signal), "Bad signal")
 
 	local tuples: { { any } } = {}
 
@@ -106,6 +98,14 @@ function SignalTestUtils.collectFireListTuples(
 	end))
 
 	return tuples
+end
+
+-- Anything with a Connect method, so an RxSignal works too. This package cannot depend on RxSignal,
+-- which already depends on it through Rx.
+function SignalTestUtils._isSignalLike(value: any): boolean
+	return Signal.isSignal(value)
+		or typeof(value) == "RBXScriptSignal"
+		or (type(value) == "table" and type(value.Connect) == "function")
 end
 
 return SignalTestUtils

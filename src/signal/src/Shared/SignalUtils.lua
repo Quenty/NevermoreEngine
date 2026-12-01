@@ -12,7 +12,7 @@ local SignalUtils = {}
 	@param callback function
 	@return RBXScriptConnection
 ]=]
-function SignalUtils.onNext(event: RBXScriptSignal, callback: () -> ())
+function SignalUtils.onNext(event: RBXScriptSignal, callback: () -> ()): RBXScriptConnection
 	assert(typeof(event) == "RBXScriptSignal", "Bad event")
 	assert(type(callback) == "function", "Bad callback")
 
