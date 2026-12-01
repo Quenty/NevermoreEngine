@@ -1,6 +1,6 @@
 --!nonstrict
 --[=[
-	@class ImmediateIrisInstall
+	@class IrisImmediateInstall
 
 	Runtime decorator: adds `rt.iris`, and optionally registers scheduler
 	middleware so Iris shares the immediate tick.
@@ -26,13 +26,13 @@
 
 	Client-only. Stacking this on a server scheduler is a no-op for Init/cycle.
 ]=]
+local require = require(script.Parent.loader).load(script)
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local require = require(script.Parent.loader).load(script)
-
-local ImmediateScheduler = require("ImmediateScheduler")
 local ImmediateCoreUtils = require("ImmediateCoreUtils")
+local ImmediateScheduler = require("ImmediateScheduler")
 local Iris = require("Iris")
 
 local BEGIN_PRIORITY = 0
@@ -50,7 +50,7 @@ export type IrisAddon = {
 	irisParent: (BasePlayerGui | GuiBase2d)?,
 }
 
-export type ImmediateRuntime_Iris<Rt={}> = Rt & ImmediateCoreUtils.ImmediateRuntime & IrisAddon
+export type ImmediateRuntime_Iris<Rt = {}> = Rt & ImmediateCoreUtils.ImmediateRuntime & IrisAddon
 
 local function getPlayerGui(): PlayerGui?
 	local player = Players.LocalPlayer
@@ -128,7 +128,10 @@ local function destroyDefaultHost()
 	end
 end
 
-return function<Rt>(rt: Rt & ImmediateCoreUtils.ImmediateRuntime, scheduler: ImmediateScheduler.ImmediateScheduler): ImmediateRuntime_Iris<Rt>
+return function<Rt>(
+	rt: Rt & ImmediateCoreUtils.ImmediateRuntime,
+	scheduler: ImmediateScheduler.ImmediateScheduler
+): ImmediateRuntime_Iris<Rt>
 	local runtime = rt :: ImmediateRuntime_Iris<Rt>
 	if runtime._raw_iris == nil then
 		runtime._raw_iris = Iris
@@ -174,9 +177,9 @@ return function<Rt>(rt: Rt & ImmediateCoreUtils.ImmediateRuntime, scheduler: Imm
 			priority = END_PRIORITY,
 			notProtected = false,
 			system = function()
-				local _raw_iris = runtime._raw_iris
-				if _raw_iris.Internal._started then
-					_raw_iris.Internal._cycle()
+				local iris = runtime._raw_iris
+				if iris.Internal._started then
+					iris.Internal._cycle()
 				end
 			end,
 			Destroy = function() end,
