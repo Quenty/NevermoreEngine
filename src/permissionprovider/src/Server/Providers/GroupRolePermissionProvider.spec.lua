@@ -5,6 +5,7 @@
 
 local require = require(script.Parent.loader).load(script)
 
+local HttpService = game:GetService("HttpService")
 local Workspace = game:GetService("Workspace")
 
 local GroupRolePermissionProvider = require("GroupRolePermissionProvider")
@@ -26,17 +27,14 @@ local ADMIN_ROLE_ID = 1001
 local CREATOR_ROLE_ID = 1002
 local OTHER_ROLE_ID = 1003
 
-local remoteNameCounter = 0
-
 local function setup()
 	local maid = Maid.new()
 
-	remoteNameCounter += 1
 	local provider = maid:Add(GroupRolePermissionProvider.new(PermissionProviderUtils.createGroupRoleConfig({
 		groupId = GROUP_ID,
 		adminRoleIds = { ADMIN_ROLE_ID },
 		creatorRoleIds = { CREATOR_ROLE_ID },
-		remoteFunctionName = string.format("GroupRolePermissionProviderSpecRemote%d", remoteNameCounter),
+		remoteFunctionName = HttpService:GenerateGUID(false),
 	})))
 
 	local controller = {
@@ -171,6 +169,22 @@ describe("GroupRolePermissionProvider.Start", function()
 		expect(function()
 			controller.provider:Start()
 		end).never.toThrow()
+
+		controller:Destroy()
+	end)
+
+	it("should look up roles again after a player leaves and rejoins", function()
+		local controller = setup()
+		local player = controller.fakePlayer(111)
+		GroupTestUtils.assignGroupInfo(player, GROUP_ID, { rank = 1, role = "Developer", roleId = ADMIN_ROLE_ID })
+		controller.provider:Start()
+
+		expect(PromiseTestUtils.awaitFulfilled(controller.provider:PromiseIsAdmin(player))).toEqual(true)
+
+		player:Destroy()
+
+		local rejoined = controller.fakePlayer(111)
+		expect(PromiseTestUtils.awaitFulfilled(controller.provider:PromiseIsAdmin(rejoined))).toEqual(false)
 
 		controller:Destroy()
 	end)

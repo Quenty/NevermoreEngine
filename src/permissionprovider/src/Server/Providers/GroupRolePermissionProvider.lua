@@ -9,8 +9,6 @@
 
 local require = require(script.Parent.loader).load(script)
 
-local Players = game:GetService("Players")
-
 local BasePermissionProvider = require("BasePermissionProvider")
 local GroupUtils = require("GroupUtils")
 local PermissionLevel = require("PermissionLevel")
@@ -18,6 +16,7 @@ local PermissionProviderConstants = require("PermissionProviderConstants")
 local PermissionProviderUtils = require("PermissionProviderUtils")
 local PlayerMock = require("PlayerMock")
 local Promise = require("Promise")
+local RxPlayerUtils = require("RxPlayerUtils")
 local Set = require("Set")
 
 local GroupRolePermissionProvider = setmetatable({}, BasePermissionProvider)
@@ -28,9 +27,9 @@ export type GroupRolePermissionProvider =
 	typeof(setmetatable(
 		{} :: {
 			_config: PermissionProviderUtils.GroupRoleConfig,
-			_adminRoleIds: { [number]: true },
-			_creatorRoleIds: { [number]: true },
-			_promiseRoleIdsCache: { [number]: Promise.Promise<{ number }> },
+			_allowedAdminRoleIdSet: Set.Set<number>,
+			_allowedCreatorRoleIdSet: Set.Set<number>,
+			_roleIdsPromiseByUserId: { [number]: Promise.Promise<{ number }> },
 		},
 		{} :: typeof({ __index = GroupRolePermissionProvider })
 	))
@@ -46,10 +45,10 @@ function GroupRolePermissionProvider.new(config: PermissionProviderUtils.GroupRo
 
 	assert(self._config.type == PermissionProviderConstants.GROUP_ROLE_CONFIG_TYPE, "Bad configType")
 
-	self._creatorRoleIds = Set.fromList(self._config.creatorRoleIds)
-	self._adminRoleIds = Set.union(Set.fromList(self._config.adminRoleIds), self._creatorRoleIds)
+	self._allowedCreatorRoleIdSet = Set.fromList(self._config.creatorRoleIds)
+	self._allowedAdminRoleIdSet = Set.union(Set.fromList(self._config.adminRoleIds), self._allowedCreatorRoleIdSet)
 
-	self._promiseRoleIdsCache = {}
+	self._roleIdsPromiseByUserId = {}
 
 	return self
 end
@@ -62,22 +61,20 @@ function GroupRolePermissionProvider.Start(self: GroupRolePermissionProvider)
 
 	getmetatable(GroupRolePermissionProvider).Start(self)
 
-	self._maid:GiveTask(Players.PlayerRemoving:Connect(function(player: Player)
-		local userId = self:_getUserId(player)
-		local promise = self._promiseRoleIdsCache[userId]
-		if promise then
-			self._promiseRoleIdsCache[userId] = nil
-			promise:Reject()
+	self._maid:GiveTask(RxPlayerUtils.observePlayersBrio():Subscribe(function(brio)
+		if brio:IsDead() then
+			return
 		end
-	end))
 
-	self._maid:GiveTask(Players.PlayerAdded:Connect(function(player)
-		self:_promiseRoleIds(player)
-	end))
+		local maid, player = brio:ToMaidAndValue()
+		local userId = self:_getUserId(player)
+		local promise = self:_promiseRoleIds(player)
 
-	for _, player in Players:GetPlayers() do
-		self:_promiseRoleIds(player)
-	end
+		maid:GiveTask(function()
+			self:_forgetRoleIdsPromise(userId, promise)
+			promise:Reject()
+		end)
+	end))
 
 	return self
 end
@@ -98,18 +95,18 @@ function GroupRolePermissionProvider.PromiseIsPermissionLevel(
 	assert(player:IsDescendantOf(game), "Bad player")
 	assert(PermissionLevel:IsValue(permissionLevel))
 
-	local allowedRoleIds
+	local allowedRoleIdSet
 	if permissionLevel == PermissionLevel.ADMIN then
-		allowedRoleIds = self._adminRoleIds
+		allowedRoleIdSet = self._allowedAdminRoleIdSet
 	elseif permissionLevel == PermissionLevel.CREATOR then
-		allowedRoleIds = self._creatorRoleIds
+		allowedRoleIdSet = self._allowedCreatorRoleIdSet
 	else
 		error("Unknown permissionLevel")
 	end
 
-	return self:_promiseRoleIds(player):Then(function(roleIds: { number })
-		for _, roleId in roleIds do
-			if allowedRoleIds[roleId] then
+	return self:_promiseRoleIds(player):Then(function(heldRoleIdList: { number })
+		for _, roleId in heldRoleIdList do
+			if allowedRoleIdSet[roleId] then
 				return true
 			end
 		end
@@ -122,20 +119,28 @@ function GroupRolePermissionProvider._promiseRoleIds(
 	player: Player
 ): Promise.Promise<{ number }>
 	local userId = self:_getUserId(player)
-	local cached = self._promiseRoleIdsCache[userId]
+	local cached = self._roleIdsPromiseByUserId[userId]
 	if cached then
 		return cached
 	end
 
 	local promise = GroupUtils.promiseRoleIdsInGroup(player, self._config.groupId)
-	self._promiseRoleIdsCache[userId] = promise
+	self._roleIdsPromiseByUserId[userId] = promise
 	promise:Catch(function()
-		if self._promiseRoleIdsCache[userId] == promise then
-			self._promiseRoleIdsCache[userId] = nil
-		end
+		self:_forgetRoleIdsPromise(userId, promise)
 	end)
 
 	return promise
+end
+
+function GroupRolePermissionProvider._forgetRoleIdsPromise(
+	self: GroupRolePermissionProvider,
+	userId: number,
+	promise: Promise.Promise<{ number }>
+)
+	if self._roleIdsPromiseByUserId[userId] == promise then
+		self._roleIdsPromiseByUserId[userId] = nil
+	end
 end
 
 function GroupRolePermissionProvider._getUserId(_self: GroupRolePermissionProvider, player: Player): number

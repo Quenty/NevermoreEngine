@@ -187,16 +187,16 @@ function GroupUtils.promiseRoleIdsInGroup(player: Player, groupId: number): Prom
 			return reject(result)
 		end
 
-		local roleIds: { number } = {}
+		local roleIdList: { number } = {}
 		if result.IsMember then
 			for _, roleTable in result.Roles do
 				if type(roleTable.Id) == "number" then
-					table.insert(roleIds, roleTable.Id)
+					table.insert(roleIdList, roleTable.Id)
 				end
 			end
 		end
 
-		return resolve(roleIds)
+		return resolve(roleIdList)
 	end)
 end
 
