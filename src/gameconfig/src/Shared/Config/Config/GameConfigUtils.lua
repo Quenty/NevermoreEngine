@@ -17,6 +17,13 @@ local RxInstanceUtils = require("RxInstanceUtils")
 
 local GameConfigUtils = {}
 
+--[=[
+	Creates a new game config folder for the game id, with a folder for every asset type, and binds it.
+
+	@param binder Binder<GameConfigBase>
+	@param gameId number
+	@return Folder
+]=]
 function GameConfigUtils.create(binder: Binder.Binder<any>, gameId: number): Folder
 	assert(Binder.isBinder(binder), "Bad binder")
 	assert(type(gameId) == "number", "Bad gameId")
@@ -35,6 +42,13 @@ function GameConfigUtils.create(binder: Binder.Binder<any>, gameId: number): Fol
 	return config
 end
 
+--[=[
+	Returns the config's folder for the asset type, creating it if it does not exist.
+
+	@param config Folder
+	@param assetType GameConfigAssetType
+	@return Folder
+]=]
 function GameConfigUtils.getOrCreateAssetFolder(
 	config: Folder,
 	assetType: GameConfigAssetTypes.GameConfigAssetType
@@ -96,6 +110,13 @@ function GameConfigUtils.findMatchingAsset(
 	return nil
 end
 
+--[=[
+	Observes the config's folder for the asset type.
+
+	@param config Folder
+	@param assetType GameConfigAssetType
+	@return Observable<Brio<Folder>>
+]=]
 function GameConfigUtils.observeAssetFolderBrio(
 	config: Folder,
 	assetType: GameConfigAssetTypes.GameConfigAssetType

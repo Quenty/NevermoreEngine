@@ -32,36 +32,35 @@ local function setup()
 		serviceBag = serviceBag,
 		gameConfigService = gameConfigService,
 		binders = binders,
+		getBoundDefaultConfigs = function(): { Instance }
+			local found = {}
+			for _, gameConfig in binders.GameConfig:GetAll() do
+				local folder = gameConfig:GetFolder()
+				if folder.Name == GameConfigServiceConstants.DEFAULT_CONFIG_NAME then
+					table.insert(found, folder)
+				end
+			end
+			return found
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
 	}
 end
 
-local function getBoundDefaultConfigs(binders: any): { Instance }
-	local found = {}
-	for _, gameConfig in binders.GameConfig:GetAll() do
-		local folder = gameConfig:GetFolder()
-		if folder.Name == GameConfigServiceConstants.DEFAULT_CONFIG_NAME then
-			table.insert(found, folder)
-		end
-	end
-	return found
-end
-
 describe("GameConfigService:AddTypedAsset", function()
 	it("reuses the default config and assets across ServiceBags", function()
-		local first = setup()
-		local firstAsset = first.gameConfigService:AddPlace("specCachedAcrossBags", 111)
-		first:Destroy()
+		local firstController = setup()
+		local firstAsset = firstController.gameConfigService:AddPlace("specCachedAcrossBags", 111)
+		firstController:Destroy()
 
-		local second = setup()
-		local secondAsset = second.gameConfigService:AddPlace("specCachedAcrossBags", 111)
+		local secondController = setup()
+		local secondAsset = secondController.gameConfigService:AddPlace("specCachedAcrossBags", 111)
 
 		expect(secondAsset).toBe(firstAsset)
-		expect(#getBoundDefaultConfigs(second.binders)).toEqual(1)
+		expect(#secondController.getBoundDefaultConfigs()).toEqual(1)
 
-		second:Destroy()
+		secondController:Destroy()
 	end)
 
 	it("adds a new asset when the id differs", function()
@@ -92,22 +91,22 @@ describe("GameConfigService:Destroy", function()
 	end)
 
 	it("keeps user-authored assets in the default config", function()
-		local first = setup()
-		local config = first.gameConfigService:AddPlace("specAuthoredSeed", 111).Parent
+		local firstController = setup()
+		local config = firstController.gameConfigService:AddPlace("specAuthoredSeed", 111).Parent
 		assert(config, "No asset folder")
 
 		local authored = GameConfigAssetUtils.create(
-			first.binders.GameConfigAsset,
+			firstController.binders.GameConfigAsset,
 			GameConfigAssetTypes.PLACE,
 			"specAuthoredAsset",
 			333
 		)
 		authored.Parent = config
-		first:Destroy()
+		firstController:Destroy()
 
-		local second = setup()
-		second.gameConfigService:AddPlace("specAuthoredAsset", 444)
-		second:Destroy()
+		local secondController = setup()
+		secondController.gameConfigService:AddPlace("specAuthoredAsset", 444)
+		secondController:Destroy()
 
 		expect(authored.Parent).toBe(config)
 		expect(authored:GetAttribute("AssetId")).toEqual(333)

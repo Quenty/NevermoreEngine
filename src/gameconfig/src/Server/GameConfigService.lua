@@ -28,6 +28,7 @@ export type GameConfigService = typeof(setmetatable(
 		_binders: any, -- Binders
 		_configPicker: GameConfigPicker.GameConfigPicker,
 		_getPreferredParent: () -> Instance,
+		_started: boolean,
 	},
 	{} :: typeof({ __index = GameConfigService })
 ))
@@ -36,8 +37,8 @@ export type GameConfigService = typeof(setmetatable(
 	Initializes the configuration service. Should be done via [ServiceBag].
 	@param serviceBag ServiceBag
 ]=]
-function GameConfigService:Init(serviceBag: ServiceBag.ServiceBag)
-	assert(not self._serviceBag, "Already initialized")
+function GameConfigService.Init(self: GameConfigService, serviceBag: ServiceBag.ServiceBag)
+	assert(not (self :: any)._serviceBag, "Already initialized")
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 	self._maid = Maid.new()
 
@@ -60,7 +61,8 @@ function GameConfigService:Init(serviceBag: ServiceBag.ServiceBag)
 		)
 	)
 
-	self._getPreferredParent = PreferredParentUtils.createPreferredParentRetriever(ReplicatedStorage, "GameConfigs")
+	self._getPreferredParent =
+		PreferredParentUtils.createPreferredParentRetriever(ReplicatedStorage, "GameConfigs") :: any
 
 	self._serviceBag:GetService(require("GameConfigDataService") :: any):SetConfigPicker(self._configPicker)
 end
@@ -68,7 +70,7 @@ end
 --[=[
 	Starts the configuration service. Should be done via [ServiceBag].
 ]=]
-function GameConfigService:Start()
+function GameConfigService.Start(self: GameConfigService)
 	assert(self._serviceBag, "Not initialized")
 	self._started = true
 end
@@ -78,7 +80,7 @@ end
 	@param assetKey string -- Key name to use for the badge
 	@param badgeId number -- Cloud id
 ]=]
-function GameConfigService:AddBadge(assetKey: string, badgeId: number)
+function GameConfigService.AddBadge(self: GameConfigService, assetKey: string, badgeId: number)
 	self:AddTypedAsset(GameConfigAssetTypes.BADGE, assetKey, badgeId)
 end
 
@@ -87,7 +89,7 @@ end
 	@param assetKey string -- Key name to use for the product
 	@param productId number -- Cloud id
 ]=]
-function GameConfigService:AddProduct(assetKey: string, productId: number)
+function GameConfigService.AddProduct(self: GameConfigService, assetKey: string, productId: number)
 	self:AddTypedAsset(GameConfigAssetTypes.PRODUCT, assetKey, productId)
 end
 
@@ -96,7 +98,7 @@ end
 	@param assetKey string -- Key name to use for the pass
 	@param passId number -- Cloud id
 ]=]
-function GameConfigService:AddPass(assetKey: string, passId: number)
+function GameConfigService.AddPass(self: GameConfigService, assetKey: string, passId: number)
 	self:AddTypedAsset(GameConfigAssetTypes.PASS, assetKey, passId)
 end
 
@@ -106,7 +108,7 @@ end
 	@param placeId number -- Cloud id
 	@param priority number? -- Selection priority; higher wins on a key clash
 ]=]
-function GameConfigService:AddPlace(assetKey: string, placeId: number, priority: number?)
+function GameConfigService.AddPlace(self: GameConfigService, assetKey: string, placeId: number, priority: number?)
 	return self:AddTypedAsset(GameConfigAssetTypes.PLACE, assetKey, placeId, priority)
 end
 
@@ -115,16 +117,16 @@ end
 	@param assetKey string -- Key name to use for the asset
 	@param assetId number -- Cloud id
 ]=]
-function GameConfigService:AddAsset(assetKey: string, assetId)
+function GameConfigService.AddAsset(self: GameConfigService, assetKey: string, assetId: number)
 	self:AddTypedAsset(GameConfigAssetTypes.ASSET, assetKey, assetId)
 end
 
 --[=[
-	Adds a new asset with the key configured to the `assetKey`
-	@param assetKey string -- Key name to use for the asset
-	@param subscriptionId string -- Cloud id
+	Adds a new subscription with the key configured to the `assetKey`
+	@param assetKey string -- Key name to use for the subscription
+	@param subscriptionId number -- Cloud id
 ]=]
-function GameConfigService:AddSubscription(assetKey: string, subscriptionId)
+function GameConfigService.AddSubscription(self: GameConfigService, assetKey: string, subscriptionId: number)
 	self:AddTypedAsset(GameConfigAssetTypes.SUBSCRIPTION, assetKey, subscriptionId)
 end
 
@@ -133,7 +135,7 @@ end
 	@param assetKey string -- Key name to use for the bundle
 	@param bundleId number -- Cloud id
 ]=]
-function GameConfigService:AddBundle(assetKey: string, bundleId)
+function GameConfigService.AddBundle(self: GameConfigService, assetKey: string, bundleId: number)
 	self:AddTypedAsset(GameConfigAssetTypes.BUNDLE, assetKey, bundleId)
 end
 
@@ -141,11 +143,12 @@ end
 	Adds a new asset with the specified type
 
 	@param assetType GameConfigAssetType
-	@param assetKey string -- Key name to use for the bundle
+	@param assetKey string -- Key name to use for the asset
 	@param assetId number -- Cloud id
 	@param priority number? -- Selection priority; higher wins on a key clash
 ]=]
-function GameConfigService:AddTypedAsset(
+function GameConfigService.AddTypedAsset(
+	self: GameConfigService,
 	assetType: GameConfigAssetTypes.GameConfigAssetType,
 	assetKey: string,
 	assetId: number,
@@ -174,7 +177,7 @@ end
 
 	@return GameConfigPicker
 ]=]
-function GameConfigService:GetConfigPicker()
+function GameConfigService.GetConfigPicker(self: GameConfigService)
 	return self._configPicker
 end
 
@@ -183,11 +186,11 @@ end
 
 	@return Instance
 ]=]
-function GameConfigService:GetPreferredParent()
+function GameConfigService.GetPreferredParent(self: GameConfigService)
 	return self._getPreferredParent()
 end
 
-function GameConfigService:_getOrCreateDefaultGameConfig()
+function GameConfigService._getOrCreateDefaultGameConfig(self: GameConfigService)
 	for _, item in self._binders.GameConfig:GetAll() do
 		if item:GetGameId() == game.GameId then
 			return item:GetFolder()
@@ -208,7 +211,7 @@ function GameConfigService:_getOrCreateDefaultGameConfig()
 	return config
 end
 
-function GameConfigService:_findUnboundDefaultGameConfig(preferredParent: Instance): Folder?
+function GameConfigService._findUnboundDefaultGameConfig(_self: GameConfigService, preferredParent: Instance): Folder?
 	local existing = preferredParent:FindFirstChild(GameConfigServiceConstants.DEFAULT_CONFIG_NAME)
 	if
 		existing
@@ -224,7 +227,7 @@ end
 --[=[
 	Cleans up the configuration service. Should be done via [ServiceBag].
 ]=]
-function GameConfigService:Destroy()
+function GameConfigService.Destroy(self: GameConfigService)
 	self._maid:DoCleaning()
 end
 
