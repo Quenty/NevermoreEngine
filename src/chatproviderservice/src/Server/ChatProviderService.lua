@@ -77,6 +77,11 @@ function ChatProviderService.Init(self: ChatProviderService, serviceBag: Service
 	}))
 end
 
+--[=[
+	Adds a chat command, parenting it where TextChatService picks it up.
+
+	@param textChatCommand TextChatCommand
+]=]
 function ChatProviderService.AddChatCommand(_self: ChatProviderService, textChatCommand: TextChatCommand)
 	assert(typeof(textChatCommand) == "Instance", "Bad textChatCommand")
 
@@ -87,7 +92,6 @@ end
 	Sets the developer chat tag
 
 	@param chatTagData ChatTagData?
-	@return Maid
 ]=]
 function ChatProviderService.SetDeveloperTag(self: ChatProviderService, chatTagData: ChatTagDataUtils.ChatTagData?)
 	assert(ChatTagDataUtils.isChatTagData(chatTagData) or chatTagData == nil, "Bad chatTagData")
@@ -106,7 +110,6 @@ end
 	Sets the admin tag to the game
 
 	@param chatTagData ChatTagData?
-	@return Maid
 ]=]
 function ChatProviderService.SetAdminTag(self: ChatProviderService, chatTagData: ChatTagDataUtils.ChatTagData?)
 	assert(ChatTagDataUtils.isChatTagData(chatTagData) or chatTagData == nil, "Bad chatTagData")
@@ -178,23 +181,20 @@ function ChatProviderService.PromiseAddChatTag(
 	assert((typeof(player) == "Instance" and player:IsA("Player")) or PlayerMock.isMock(player), "Bad player")
 	assert(ChatTagDataUtils.isChatTagData(chatTagData), "Bad chatTagData")
 
-	local hasChatTagBinder = self._serviceBag:GetService(HasChatTags)
-
-	return hasChatTagBinder:Promise(player):Then(function(hasChatTag)
+	return self._hasChatTagsBinder:Promise(player):Then(function(hasChatTag)
 		return hasChatTag:AddChatTag(chatTagData)
 	end)
 end
 
 --[=[
-	Clears the player's chat chatTagData.
+	Clears the player's chat tags.
 
 	@param player Player
 ]=]
 function ChatProviderService.ClearChatTags(self: ChatProviderService, player: Player)
 	assert((typeof(player) == "Instance" and player:IsA("Player")) or PlayerMock.isMock(player), "Bad player")
 
-	local hasChatTagBinder = self._serviceBag:GetService(HasChatTags)
-	local hasChatTags = hasChatTagBinder:Get(player)
+	local hasChatTags = self._hasChatTagsBinder:Get(player)
 
 	if hasChatTags then
 		hasChatTags:ClearTags()
@@ -223,7 +223,7 @@ function ChatProviderService.PromiseSetSpeakerTags(
 
 		speaker:SetExtraData("Tags", chatTagDataList)
 	end, function(err)
-		warn("[ChatProviderService.PromiseSetTags] - No speaker found", err)
+		warn("[ChatProviderService.PromiseSetSpeakerTags] - No speaker found", err)
 	end)
 end
 
@@ -281,7 +281,6 @@ function ChatProviderService._promiseSpeaker(self: ChatProviderService, speakerN
 			warn("[ChatProviderService._promiseSpeaker] - Infinite yield possible for speaker")
 		end))
 
-		-- Listen to speaker added
 		maid:GiveTask(chatService.SpeakerAdded:Connect(function(speakerAddedName)
 			if speakerName == speakerAddedName then
 				local speaker = chatService:GetSpeaker(speakerName)
@@ -303,11 +302,8 @@ function ChatProviderService._promiseSpeaker(self: ChatProviderService, speakerN
 end
 
 --[=[
-	Cleans up the service. Should be done via [ServiceBag].
-
-	Load-bearing rather than tidy: the developer and admin tags hold a subscription to every player in
-	the place, which outlived this service without it. A destroyed bag then went on resolving
-	permissions and tagging players through services it no longer owns.
+	Cleans up the service, including the developer and admin tags' subscriptions to every player.
+	Should be done via [ServiceBag].
 ]=]
 function ChatProviderService.Destroy(self: ChatProviderService)
 	self._maid:DoCleaning()

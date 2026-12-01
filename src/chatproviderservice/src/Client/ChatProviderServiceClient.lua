@@ -86,7 +86,7 @@ function ChatProviderServiceClient.Start(self: ChatProviderServiceClient): ()
 			return nil
 		end
 
-		local tags = ChatProviderServiceClient._renderTags(self, textSource)
+		local tags = self:_renderTags(textSource)
 		if tags then
 			local properties = Instance.new("TextChatMessageProperties")
 			local name = String.removePostfix(textChatMessage.PrefixText, ":")
@@ -101,8 +101,9 @@ function ChatProviderServiceClient.Start(self: ChatProviderServiceClient): ()
 end
 
 --[=[
-	Sends a system message to the provided TextChannel.
-	@param encodedMessageData string
+	Sends a system message to the provided TextChannel, or the default channel when none is given.
+	@param message string
+	@param encodedMessageData string?
 	@param channel TextChannel?
 ]=]
 function ChatProviderServiceClient.SendSystemMessage(
