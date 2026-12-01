@@ -1,11 +1,6 @@
 --!nonstrict
 --[[
-	Characterizes how the datastore layer handles user-supplied saving callbacks that misbehave:
-	throw, return a rejected promise, or yield forever. Several are genuine data-integrity failure
-	modes, so pinning them documents the contract callers must honor. The removing-callback matrix
-	lives with the manager it exercises in PlayerDataStoreManager.RemovalCallbacks.spec.lua.
-
-	@class DataStoreHookErrors.spec.lua
+	@class DataStore.HookErrors.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
 

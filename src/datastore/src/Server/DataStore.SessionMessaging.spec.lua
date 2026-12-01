@@ -1,12 +1,6 @@
 --!nonstrict
 --[[
-	Cross-server session messaging: one session asks another to close (the "you got kicked because
-	you activated elsewhere" flow). Modeled with two DataStoreMessageHelpers (session A and B) over
-	one server. A MessagingServiceMock is injected into the PlaceMessagingService and loops messages
-	back in-process, so B's close-session request is delivered to A's subscription without ever
-	touching the real MessagingService.
-
-	@class DataStoreSessionMessaging.spec.lua
+	@class DataStore.SessionMessaging.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
 

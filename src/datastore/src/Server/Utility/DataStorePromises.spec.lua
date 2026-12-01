@@ -1,6 +1,5 @@
 --!nonstrict
 --[[
-	Characterization coverage for DataStorePromises, using DataStoreMock as the datastore.
 	@class DataStorePromises.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
