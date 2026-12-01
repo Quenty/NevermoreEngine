@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [13.63.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/datastore@13.62.0...@quenty/datastore@13.63.0) (2026-12-01)
+
+**Note:** Version bump only for package @quenty/datastore
+
 # [13.62.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/datastore@13.60.1...@quenty/datastore@13.62.0) (2026-11-25)
 
 ### Features

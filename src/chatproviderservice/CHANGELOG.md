@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.79.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/chatproviderservice@9.78.0...@quenty/chatproviderservice@9.79.0) (2026-12-01)
+
+**Note:** Version bump only for package @quenty/chatproviderservice
+
 # [9.78.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/chatproviderservice@9.76.2...@quenty/chatproviderservice@9.78.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/chatproviderservice

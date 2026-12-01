@@ -1,20 +1,13 @@
-# v10.36.0 (Tue Dec 01 2026)
-
-#### 🚀 Enhancement
-
-- feat(permissionprovider): Grant permissions by group role id [#852](https://github.com/Quenty/NevermoreEngine/pull/852) ([@oiisin](https://github.com/oiisin) [@Quenty](https://github.com/Quenty))
-
-#### Authors: 2
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-- Oisin ([@oiisin](https://github.com/oiisin))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [10.36.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/grouputils@10.35.0...@quenty/grouputils@10.36.0) (2026-12-01)
+
+### Features
+
+- **permissionprovider:** Grant permissions by group role id ([#852](https://github.com/Quenty/NevermoreEngine/issues/852)) ([0941aa4](https://github.com/Quenty/NevermoreEngine/commit/0941aa43b5db5102d7bb52ec7f32336f1e89743b))
 
 # [10.35.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/grouputils@10.33.2...@quenty/grouputils@10.35.0) (2026-11-25)
 
