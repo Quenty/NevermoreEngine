@@ -47,37 +47,37 @@ end
 
 describe("SaveSlotSharedDataStoreService", function()
 	it("round-trips a value by key", function()
-		local context = setup()
-		PromiseTestUtils.awaitFulfilled(context.service:PromiseWrite("code-1", { Coins = 9, World = { Eggs = 2 } }))
+		local controller = setup()
+		PromiseTestUtils.awaitFulfilled(controller.service:PromiseWrite("code-1", { Coins = 9, World = { Eggs = 2 } }))
 
-		local value = PromiseTestUtils.awaitFulfilled(context.service:PromiseRead("code-1"))
+		local value = PromiseTestUtils.awaitFulfilled(controller.service:PromiseRead("code-1"))
 		expect(value.Coins).toEqual(9)
 		expect(value.World.Eggs).toEqual(2)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("reads nil for an absent key", function()
-		local context = setup()
-		expect(PromiseTestUtils.awaitFulfilled(context.service:PromiseRead("missing"))).toBeNil()
+		local controller = setup()
+		expect(PromiseTestUtils.awaitFulfilled(controller.service:PromiseRead("missing"))).toBeNil()
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("removes a value", function()
-		local context = setup()
-		PromiseTestUtils.awaitFulfilled(context.service:PromiseWrite("code-2", { A = 1 }))
-		PromiseTestUtils.awaitFulfilled(context.service:PromiseRemove("code-2"))
-		expect(PromiseTestUtils.awaitFulfilled(context.service:PromiseRead("code-2"))).toBeNil()
+		local controller = setup()
+		PromiseTestUtils.awaitFulfilled(controller.service:PromiseWrite("code-2", { A = 1 }))
+		PromiseTestUtils.awaitFulfilled(controller.service:PromiseRemove("code-2"))
+		expect(PromiseTestUtils.awaitFulfilled(controller.service:PromiseRead("code-2"))).toBeNil()
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("surfaces datastore failures as rejections", function()
-		local context = setup()
-		context.mock:FailNextRequests(1)
-		PromiseTestUtils.awaitRejected(context.service:PromiseWrite("code-3", { A = 1 }))
+		local controller = setup()
+		controller.mock:FailNextRequests(1)
+		PromiseTestUtils.awaitRejected(controller.service:PromiseWrite("code-3", { A = 1 }))
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 end)
