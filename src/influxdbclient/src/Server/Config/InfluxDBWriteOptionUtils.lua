@@ -7,14 +7,19 @@ local require = require(script.Parent.loader).load(script)
 
 local Table = require("Table")
 
+local InfluxDBWriteOptionUtils = {}
+
 export type InfluxDBWriteOptions = {
 	batchSize: number,
 	maxBatchBytes: number,
 	flushIntervalSeconds: number,
 }
 
-local InfluxDBWriteOptionUtils = {}
+--[=[
+	Gets the default write options.
 
+	@return InfluxDBWriteOptions
+]=]
 function InfluxDBWriteOptionUtils.getDefaultOptions(): InfluxDBWriteOptions
 	return InfluxDBWriteOptionUtils.createWriteOptions({
 		batchSize = 1000,
@@ -31,12 +36,24 @@ function InfluxDBWriteOptionUtils.getDefaultOptions(): InfluxDBWriteOptions
 	})
 end
 
+--[=[
+	Creates readonly write options, erroring if they are invalid.
+
+	@param options InfluxDBWriteOptions
+	@return InfluxDBWriteOptions
+]=]
 function InfluxDBWriteOptionUtils.createWriteOptions(options: InfluxDBWriteOptions): InfluxDBWriteOptions
 	assert(InfluxDBWriteOptionUtils.isWriteOptions(options), "Bad options")
 
 	return Table.readonly(options)
 end
 
+--[=[
+	Checks if the given value is valid write options.
+
+	@param options any
+	@return boolean
+]=]
 function InfluxDBWriteOptionUtils.isWriteOptions(options: any): boolean
 	return type(options) == "table"
 		and type(options.batchSize) == "number"

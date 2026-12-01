@@ -8,6 +8,8 @@ local require = require(script.Parent.loader).load(script)
 local InfluxDBWriteBuffer = require("InfluxDBWriteBuffer")
 local InfluxDBWriteOptionUtils = require("InfluxDBWriteOptionUtils")
 local Jest = require("Jest")
+local JestUtils = require("JestUtils")
+local Maid = require("Maid")
 local Promise = require("Promise")
 local PromiseTestUtils = require("PromiseTestUtils")
 
@@ -15,40 +17,56 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
--- Records each flush so tests can assert what was handed to the flush handler and when.
-local function newRecordingBuffer(options: InfluxDBWriteOptionUtils.InfluxDBWriteOptions)
-	local flushes: { { string } } = {}
-	local buffer = InfluxDBWriteBuffer.new(options, function(entries)
-		table.insert(flushes, entries)
-		return Promise.resolved()
-	end)
+local function setup()
+	local maid = Maid.new()
 
-	return buffer, flushes
-end
+	local controller = {
+		maid = maid,
+		newRecordingBuffer = function(
+			options: InfluxDBWriteOptionUtils.InfluxDBWriteOptions
+		): (InfluxDBWriteBuffer.InfluxDBWriteBuffer, { { string } })
+			local flushes: { { string } } = {}
+			local buffer = maid:Add(InfluxDBWriteBuffer.new(options, function(entries)
+				table.insert(flushes, entries)
+				return Promise.resolved()
+			end))
 
--- A large flush interval keeps the time-based flush from firing during a test; Destroy cancels it.
-local function options(overrides: { [string]: number })
-	return InfluxDBWriteOptionUtils.createWriteOptions({
-		batchSize = overrides.batchSize or 1000,
-		maxBatchBytes = overrides.maxBatchBytes or 50_000_000,
-		flushIntervalSeconds = overrides.flushIntervalSeconds or 9999,
-	})
+			return buffer, flushes
+		end,
+		-- A large flush interval keeps the time-based flush from firing during a test.
+		options = function(overrides: { [string]: number }): InfluxDBWriteOptionUtils.InfluxDBWriteOptions
+			return InfluxDBWriteOptionUtils.createWriteOptions({
+				batchSize = overrides.batchSize or 1000,
+				maxBatchBytes = overrides.maxBatchBytes or 50_000_000,
+				flushIntervalSeconds = overrides.flushIntervalSeconds or 9999,
+			})
+		end,
+		Destroy = function(_self)
+			maid:DoCleaning()
+		end,
+	}
+
+	maid:GiveTask(JestUtils.afterThis(controller))
+
+	return controller
 end
 
 describe("InfluxDBWriteBuffer.Add", function()
 	it("should not flush before the batch size is reached", function()
-		local buffer, flushes = newRecordingBuffer(options({ batchSize = 3 }))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({ batchSize = 3 }))
 
 		buffer:Add("a")
 		buffer:Add("b")
 
 		expect(#flushes).toEqual(0)
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should flush once the batch size is reached", function()
-		local buffer, flushes = newRecordingBuffer(options({ batchSize = 2 }))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({ batchSize = 2 }))
 
 		buffer:Add("a")
 		buffer:Add("b")
@@ -56,11 +74,12 @@ describe("InfluxDBWriteBuffer.Add", function()
 		expect(#flushes).toEqual(1)
 		expect(flushes[1]).toEqual({ "a", "b" })
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should preserve entry order across a flush", function()
-		local buffer, flushes = newRecordingBuffer(options({ batchSize = 3 }))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({ batchSize = 3 }))
 
 		buffer:Add("first")
 		buffer:Add("second")
@@ -68,49 +87,51 @@ describe("InfluxDBWriteBuffer.Add", function()
 
 		expect(flushes[1]).toEqual({ "first", "second", "third" })
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should reset after a flush so a later flush is empty", function()
-		local buffer, flushes = newRecordingBuffer(options({ batchSize = 2 }))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({ batchSize = 2 }))
 
 		buffer:Add("a")
 		buffer:Add("b")
 		expect(#flushes).toEqual(1)
 
-		-- Nothing buffered now, so an explicit flush must not re-send the batch.
 		expect(PromiseTestUtils.awaitSettled(buffer:PromiseFlush())).toEqual(true)
 		expect(#flushes).toEqual(1)
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should flush when the byte ceiling is exceeded", function()
-		local buffer, flushes = newRecordingBuffer(options({ maxBatchBytes = 10 }))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({ maxBatchBytes = 10 }))
 
-		-- 12 bytes + 1 newline separator clears the 10-byte ceiling on its own.
 		buffer:Add("abcdefghijkl")
 
 		expect(#flushes).toEqual(1)
 		expect(flushes[1]).toEqual({ "abcdefghijkl" })
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should throw on a non-string entry", function()
-		local buffer = newRecordingBuffer(options({}))
+		local controller = setup()
+		local buffer = controller.newRecordingBuffer(controller.options({}))
 
 		expect(function()
 			buffer:Add(5 :: any)
 		end).toThrow("Bad entry")
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("InfluxDBWriteBuffer.PromiseFlush", function()
 	it("should flush pending entries below the batch size", function()
-		local buffer, flushes = newRecordingBuffer(options({ batchSize = 100 }))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({ batchSize = 100 }))
 
 		buffer:Add("a")
 		buffer:Add("b")
@@ -119,23 +140,24 @@ describe("InfluxDBWriteBuffer.PromiseFlush", function()
 		expect(PromiseTestUtils.awaitSettled(buffer:PromiseFlush())).toEqual(true)
 		expect(flushes[1]).toEqual({ "a", "b" })
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should resolve without calling the handler when empty", function()
-		local buffer, flushes = newRecordingBuffer(options({}))
+		local controller = setup()
+		local buffer, flushes = controller.newRecordingBuffer(controller.options({}))
 
 		expect(PromiseTestUtils.awaitSettled(buffer:PromiseFlush())).toEqual(true)
 		expect(#flushes).toEqual(0)
 
-		buffer:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("InfluxDBWriteBuffer.new", function()
 	it("should throw without a flush handler", function()
 		expect(function()
-			InfluxDBWriteBuffer.new(options({}), nil :: any)
+			InfluxDBWriteBuffer.new(InfluxDBWriteOptionUtils.getDefaultOptions(), nil :: any)
 		end).toThrow("No promiseHandleFlush")
 	end)
 end)

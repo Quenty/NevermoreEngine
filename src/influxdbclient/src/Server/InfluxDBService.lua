@@ -2,7 +2,7 @@
 --[=[
 	Centralized service using serviceBag. Lets other packages share a single [InfluxDBClient] and, in
 	tests, swap the underlying request implementation for an [InfluxDBRequestHandlerMock] at the
-	ServiceBag layer -- the same pattern as [PlayerDataStoreService.SetRobloxDataStore].
+	ServiceBag layer.
 
 	```lua
 	-- Production
@@ -150,7 +150,12 @@ end
 	@param bucket string
 	@param point InfluxDBPoint
 ]=]
-function InfluxDBService.QueuePoint(self: InfluxDBService, org: string, bucket: string, point): ()
+function InfluxDBService.QueuePoint(
+	self: InfluxDBService,
+	org: string,
+	bucket: string,
+	point: InfluxDBPoint.InfluxDBPoint
+): ()
 	assert(type(org) == "string", "Bad org")
 	assert(type(bucket) == "string", "Bad bucket")
 	assert(InfluxDBPoint.isInfluxDBPoint(point), "Bad point")
