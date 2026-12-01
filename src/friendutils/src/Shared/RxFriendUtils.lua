@@ -22,20 +22,6 @@ local GET_CORE_INITIAL_WAIT_TIME = 0.5
 
 local RxFriendUtils = {}
 
-local function getUserId(player: Player): number
-	return if PlayerMock.isMock(player) then PlayerMock.read(player, "UserId") else player.UserId
-end
-
-local function readFriendship(observedPlayer: Player, otherPlayer: Player): boolean
-	if PlayerMock.isMock(observedPlayer) then
-		return PlayerMock.callMethod(observedPlayer, "Player.IsFriendsWithAsync", getUserId(otherPlayer))
-	elseif PlayerMock.isMock(otherPlayer) then
-		return PlayerMock.callMethod(otherPlayer, "Player.IsFriendsWithAsync", getUserId(observedPlayer))
-	end
-
-	return observedPlayer:IsFriendsWithAsync(getUserId(otherPlayer))
-end
-
 --[=[
 	Observe friends in the current server (not including the LocalPlayer!), useful for social GUIs.
 	The lifetimes exist for the whole duration another player is a friend and in your server.
@@ -91,10 +77,7 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 				return
 			end
 
-			local isFriendsWith = false
-			local ok = pcall(function()
-				isFriendsWith = readFriendship(observedPlayer, otherPlayer)
-			end)
+			local ok, isFriendsWith = pcall(RxFriendUtils._readFriendshipAsync, observedPlayer, otherPlayer)
 			if not ok then
 				warn(
 					string.format(
@@ -103,8 +86,6 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 					)
 				)
 
-				-- If the call failed, then 'isFriendsWith' will be nil.
-				-- We'll assume that this player isn't a friend on failure.
 				handleFriendState(otherPlayer, false)
 				return
 			end
@@ -116,12 +97,10 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 			maid[otherPlayer] = nil
 		end
 
-		-- Handle players leaving / joining.
 		maid:GiveTask(Players.PlayerRemoving:Connect(handlePlayerRemoving))
 		maid:GiveTask(Players.PlayerAdded:Connect(handleNewPlayerAsync))
 
-		-- Mocks never appear in Players:GetPlayers()/PlayerAdded; enumerate them through their tag,
-		-- mirroring the DataModel-scoped engine calls (see [PlayerMock.TAG]).
+		-- Mocks never appear in Players:GetPlayers() or PlayerAdded, so enumerate them through their tag.
 		maid:GiveTask(CollectionService:GetInstanceAddedSignal(PlayerMock.TAG):Connect(function(instance)
 			handleNewPlayerAsync((instance :: any) :: Player)
 		end))
@@ -178,6 +157,20 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 
 		return maid
 	end) :: any
+end
+
+function RxFriendUtils._readFriendshipAsync(observedPlayer: Player, otherPlayer: Player): boolean
+	if PlayerMock.isMock(observedPlayer) then
+		return PlayerMock.callMethod(observedPlayer, "Player.IsFriendsWithAsync", RxFriendUtils._getUserId(otherPlayer))
+	elseif PlayerMock.isMock(otherPlayer) then
+		return PlayerMock.callMethod(otherPlayer, "Player.IsFriendsWithAsync", RxFriendUtils._getUserId(observedPlayer))
+	end
+
+	return observedPlayer:IsFriendsWithAsync(RxFriendUtils._getUserId(otherPlayer))
+end
+
+function RxFriendUtils._getUserId(player: Player): number
+	return if PlayerMock.isMock(player) then PlayerMock.read(player, "UserId") else player.UserId
 end
 
 return RxFriendUtils
