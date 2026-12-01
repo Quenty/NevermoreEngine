@@ -115,13 +115,13 @@ export type UnitLocale = {
 local NO_BREAK_SPACE = "\u{00A0}"
 MetricUnitFallbackStrings.NO_BREAK_SPACE = NO_BREAK_SPACE
 
-local function withNoBreakSpaceAfterNumber(template: string): string
+function MetricUnitFallbackStrings._withNoBreakSpaceAfterNumber(template: string): string
 	return (string.gsub(template, "^%%s ", "%%s" .. NO_BREAK_SPACE))
 end
 
 type Spelling = (string) -> string
 
-local function american(text: string): string
+function MetricUnitFallbackStrings._toAmericanSpelling(text: string): string
 	return text
 end
 
@@ -161,8 +161,10 @@ function MetricUnitFallbackStrings._englishNamesOf(
 	local names = unit.names or { one = unit.symbol, other = unit.symbol }
 	return table.freeze({
 		short = table.freeze({
-			one = if templates then withNoBreakSpaceAfterNumber(templates.one) else short,
-			other = if templates then withNoBreakSpaceAfterNumber(templates.other) else short,
+			one = if templates then MetricUnitFallbackStrings._withNoBreakSpaceAfterNumber(templates.one) else short,
+			other = if templates
+				then MetricUnitFallbackStrings._withNoBreakSpaceAfterNumber(templates.other)
+				else short,
 		}),
 		long = table.freeze({
 			one = "%s" .. NO_BREAK_SPACE .. spelling(names.one),
@@ -189,7 +191,7 @@ function MetricUnitFallbackStrings._lazyEnglishPerStrings(): PerStrings
 end
 
 local AMERICAN_ENGLISH: UnitLocale = table.freeze({
-	units = MetricUnitFallbackStrings._lazyEnglishUnits(american),
+	units = MetricUnitFallbackStrings._lazyEnglishUnits(MetricUnitFallbackStrings._toAmericanSpelling),
 	per = MetricUnitFallbackStrings._lazyEnglishPerStrings(),
 })
 
@@ -261,7 +263,7 @@ function MetricUnitFallbackStrings.getUnitNames(locale: string?, unit: MetricUni
 	end
 	local spelling = if unitLocale == COMMONWEALTH_ENGLISH
 		then MetricUnitFallbackStrings.toCommonwealthSpelling
-		else american
+		else MetricUnitFallbackStrings._toAmericanSpelling
 	return MetricUnitFallbackStrings._englishNamesOf(unit, spelling)
 end
 

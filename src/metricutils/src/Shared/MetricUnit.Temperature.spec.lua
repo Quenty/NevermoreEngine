@@ -7,6 +7,7 @@ local require = require(script.Parent.loader).load(script)
 
 local Jest = require("Jest")
 local MetricUnit = require("MetricUnit")
+local MetricUnitTestUtils = require("MetricUnitTestUtils")
 
 local DAY = MetricUnit.days(1):InSeconds()
 local YEAR = MetricUnit.years(1):InSeconds()
@@ -14,10 +15,6 @@ local YEAR = MetricUnit.years(1):InSeconds()
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
-
-local function format(value: any): string
-	return (string.gsub(MetricUnit.format(value), "\u{00A0}", " "))
-end
 
 describe("MetricUnit absolute temperatures", function()
 	it("reads each scale back from its own zero", function()
@@ -197,8 +194,8 @@ describe("MetricUnit.point and MetricUnit.difference", function()
 	end)
 
 	it("formats a point on the scale people read and a difference in kelvin", function()
-		expect(format(MetricUnit.point(20, "celsius"))).toBe("20 °C")
-		expect(format(MetricUnit.difference(20, "celsius"))).toBe("20 K")
+		expect(MetricUnitTestUtils.format(MetricUnit.point(20, "celsius"))).toBe("20 °C")
+		expect(MetricUnitTestUtils.format(MetricUnit.difference(20, "celsius"))).toBe("20 K")
 	end)
 
 	it("errors on an unknown unit or a non-number", function()
