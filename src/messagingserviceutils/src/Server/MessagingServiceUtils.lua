@@ -16,6 +16,19 @@ local DEBUG_SUBSCRIBE = false
 local MessagingServiceUtils = {}
 
 --[=[
+	The message as MessagingService delivers it to a subscriber.
+
+	@interface SubscriptionData
+	.Data any -- The message that was published
+	.Sent number -- When the message was sent
+	@within MessagingServiceUtils
+]=]
+export type SubscriptionData = {
+	Data: any,
+	Sent: number,
+}
+
+--[=[
 	Wraps MessagingService:PublishAsync(topic, message)
 	@param topic string
 	@param message any
@@ -45,15 +58,10 @@ function MessagingServiceUtils.promisePublish(topic: string, message: any?, mess
 	end)
 end
 
-export type SubscriptionData = {
-	Data: any,
-	Sent: number,
-}
-
 --[=[
 	Wraps MessagingService:SubscribeAsync(topic, callback)
 	@param topic string
-	@param callback callback
+	@param callback (SubscriptionData) -> ()
 	@param messagingService any? -- Injection seam; defaults to the real MessagingService
 	@return Promise<RBXScriptConnection>
 ]=]
@@ -72,7 +80,7 @@ function MessagingServiceUtils.promiseSubscribe(
 
 		local oldCallback = callback
 		callback = function(message: SubscriptionData)
-			print(string.format("Recieved on %q", topic), MessagingServiceUtils.toHumanReadable(message))
+			print(string.format("Received on %q", topic), MessagingServiceUtils.toHumanReadable(message))
 			oldCallback(message)
 		end
 	end
@@ -83,7 +91,7 @@ function MessagingServiceUtils.promiseSubscribe(
 			connection = robloxMessagingService:SubscribeAsync(topic, callback)
 		end)
 		if not ok then
-			if DEBUG_PUBLISH then
+			if DEBUG_SUBSCRIBE then
 				warn(string.format("Failed to subscribe on %q due to %q", topic, err or "nil"))
 			end
 			return reject(err)
@@ -93,7 +101,13 @@ function MessagingServiceUtils.promiseSubscribe(
 	end)
 end
 
-function MessagingServiceUtils.toHumanReadable(message: any)
+--[=[
+	Formats a message for debug output, JSON encoding tables.
+
+	@param message any
+	@return string
+]=]
+function MessagingServiceUtils.toHumanReadable(message: any): string
 	if type(message) ~= "table" then
 		return tostring(message)
 	end

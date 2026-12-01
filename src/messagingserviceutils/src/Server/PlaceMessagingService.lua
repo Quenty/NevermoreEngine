@@ -73,7 +73,6 @@ function PlaceMessagingService.SetRobloxMessagingService(self: PlaceMessagingSer
 end
 
 function PlaceMessagingService.Start(self: PlaceMessagingService): ()
-	-- Subscribe as needed
 	self._maid:GiveTask(self._connectionRequire
 		:ObserveBrio(function(required)
 			return required
@@ -99,41 +98,6 @@ function PlaceMessagingService.Start(self: PlaceMessagingService): ()
 				end)
 			)
 		end))
-end
-
-function PlaceMessagingService._handleIncomingPacket(
-	self: PlaceMessagingService,
-	data: MessagingServiceUtils.SubscriptionData
-): ()
-	local packet: PlaceMessagingPacket = data.Data :: any
-
-	if LOG_DEBUG then
-		print(`[PlaceMessagingService] - Receipted {MessagingServiceUtils.toHumanReadable(packet)}`)
-	end
-
-	if type(packet) ~= "table" then
-		warn("[PlaceMessagingService] - Received invalid packet on place messaging service")
-		return
-	end
-
-	local topic = packet.topic
-	if type(topic) ~= "string" then
-		warn("[PlaceMessagingService] - Received invalid topic on place messaging service")
-		return
-	end
-
-	local message = packet.message
-	if message == nil then
-		warn("[PlaceMessagingService] - Received nil message on place messaging service")
-		return
-	end
-
-	local metadata: PlacePacketMetadata = {
-		sent = data.Sent,
-		topic = topic,
-		from = packet.from,
-	}
-	self._subscriptionTable:Fire(packet.topic, packet.message, metadata)
 end
 
 --[=[
@@ -264,6 +228,41 @@ end
 function PlaceMessagingService.Destroy(self: PlaceMessagingService)
 	self._maid:DoCleaning()
 	self._maid = nil :: any
+end
+
+function PlaceMessagingService._handleIncomingPacket(
+	self: PlaceMessagingService,
+	data: MessagingServiceUtils.SubscriptionData
+): ()
+	local packet: PlaceMessagingPacket = data.Data :: any
+
+	if LOG_DEBUG then
+		print(`[PlaceMessagingService] - Receipted {MessagingServiceUtils.toHumanReadable(packet)}`)
+	end
+
+	if type(packet) ~= "table" then
+		warn("[PlaceMessagingService] - Received invalid packet on place messaging service")
+		return
+	end
+
+	local topic = packet.topic
+	if type(topic) ~= "string" then
+		warn("[PlaceMessagingService] - Received invalid topic on place messaging service")
+		return
+	end
+
+	local message = packet.message
+	if message == nil then
+		warn("[PlaceMessagingService] - Received nil message on place messaging service")
+		return
+	end
+
+	local metadata: PlacePacketMetadata = {
+		sent = data.Sent,
+		topic = topic,
+		from = packet.from,
+	}
+	self._subscriptionTable:Fire(packet.topic, packet.message, metadata)
 end
 
 return PlaceMessagingService
