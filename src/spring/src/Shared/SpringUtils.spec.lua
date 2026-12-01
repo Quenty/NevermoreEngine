@@ -10,23 +10,25 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
-type ManualClock = {
+type ManualClockController = {
 	now: number,
 	clock: () -> number,
 }
 
-local function createClock(): ManualClock
-	local manual = {} :: ManualClock
-	manual.now = 0
-	manual.clock = function()
-		return manual.now
-	end
-	return manual
+local function setup(): ManualClockController
+	local controller: ManualClockController
+	controller = {
+		now = 0,
+		clock = function()
+			return controller.now
+		end,
+	}
+	return controller
 end
 
 describe("SpringUtils.animating", function()
 	it("is not animating at rest and returns the target", function()
-		local spring = Spring.new(5, createClock().clock)
+		local spring = Spring.new(5, setup().clock)
 
 		local animating, value = SpringUtils.animating(spring)
 
@@ -35,10 +37,10 @@ describe("SpringUtils.animating", function()
 	end)
 
 	it("is animating while moving and returns the position", function()
-		local manual = createClock()
-		local spring = Spring.new(0, manual.clock)
+		local controller = setup()
+		local spring = Spring.new(0, controller.clock)
 		spring.Target = 1
-		manual.now = 1
+		controller.now = 1
 
 		local animating, value = SpringUtils.animating(spring)
 
@@ -47,7 +49,7 @@ describe("SpringUtils.animating", function()
 	end)
 
 	it("is animating when on target but still moving", function()
-		local spring = Spring.new(0, createClock().clock)
+		local spring = Spring.new(0, setup().clock)
 		spring:Impulse(1)
 
 		local animating = SpringUtils.animating(spring)
@@ -56,10 +58,10 @@ describe("SpringUtils.animating", function()
 	end)
 
 	it("returns the exact target once settled", function()
-		local manual = createClock()
-		local spring = Spring.new(0, manual.clock)
+		local controller = setup()
+		local spring = Spring.new(0, controller.clock)
 		spring.Target = 1
-		manual.now = 100
+		controller.now = 100
 
 		local animating, value = SpringUtils.animating(spring)
 
@@ -68,23 +70,23 @@ describe("SpringUtils.animating", function()
 	end)
 
 	it("respects a custom epsilon", function()
-		local manual = createClock()
-		local spring = Spring.new(0, manual.clock)
+		local controller = setup()
+		local spring = Spring.new(0, controller.clock)
 		spring.Target = 1
-		manual.now = 10
+		controller.now = 10
 
 		expect((SpringUtils.animating(spring))).toBe(true)
 		expect((SpringUtils.animating(spring, 0.01))).toBe(false)
 	end)
 
 	it("supports Vector3", function()
-		local manual = createClock()
-		local spring = Spring.new(Vector3.zero, manual.clock)
+		local controller = setup()
+		local spring = Spring.new(Vector3.zero, controller.clock)
 		spring.Target = Vector3.new(1, 2, 3)
 
 		expect((SpringUtils.animating(spring))).toBe(true)
 
-		manual.now = 100
+		controller.now = 100
 		local animating, value = SpringUtils.animating(spring)
 
 		expect(animating).toBe(false)
@@ -92,25 +94,25 @@ describe("SpringUtils.animating", function()
 	end)
 
 	it("supports Vector2", function()
-		local manual = createClock()
-		local spring = Spring.new(Vector2.zero, manual.clock)
+		local controller = setup()
+		local spring = Spring.new(Vector2.zero, controller.clock)
 		spring.Target = Vector2.new(1, 2)
 
 		expect((SpringUtils.animating(spring))).toBe(true)
 
-		manual.now = 100
+		controller.now = 100
 
 		expect((SpringUtils.animating(spring))).toBe(false)
 	end)
 
 	it("supports LinearValue", function()
-		local manual = createClock()
-		local spring = Spring.new(SpringUtils.toLinearIfNeeded(Color3.new(0, 0, 0)) :: any, manual.clock)
+		local controller = setup()
+		local spring = Spring.new(SpringUtils.toLinearIfNeeded(Color3.new(0, 0, 0)) :: any, controller.clock)
 		spring.Target = SpringUtils.toLinearIfNeeded(Color3.new(1, 0.5, 0.25))
 
 		expect((SpringUtils.animating(spring))).toBe(true)
 
-		manual.now = 100
+		controller.now = 100
 		local animating, value = SpringUtils.animating(spring)
 
 		expect(animating).toBe(false)
