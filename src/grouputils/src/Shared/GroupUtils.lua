@@ -14,6 +14,23 @@ local Promise = require("Promise")
 
 local GroupUtils = {}
 
+export type GroupRoleInfo = {
+	Name: string,
+	Rank: number,
+}
+
+export type GroupInfo = {
+	Name: string,
+	Id: number,
+	Owner: {
+		Name: string,
+		Id: number,
+	},
+	EmblemUrl: string,
+	Description: string,
+	Roles: { GroupRoleInfo },
+}
+
 type RoleTable = {
 	Id: number,
 	Name: string,
@@ -24,18 +41,6 @@ type GetRolesInGroupAsyncResult = {
 	IsMember: boolean,
 	Roles: RoleTableList,
 }
-
-local function _getHighestRoleTable(roleTableList: RoleTableList): RoleTable?
-	local highestRank = 0
-	local highestRankRoleTable: RoleTable? = nil
-	for _, roleTable in roleTableList do
-		if roleTable.Rank > highestRank then
-			highestRank = roleTable.Rank
-			highestRankRoleTable = roleTable
-		end
-	end
-	return highestRankRoleTable
-end
 
 type GetGroupDictionary = {
 	Name: string,
@@ -49,40 +54,6 @@ type GetGroupDictionary = {
 }
 type GetGroupsAsyncResult = { GetGroupDictionary }
 
--- The mock interception point is the engine call itself (see [PlayerMock.writeLookup]), not the
--- promise wrappers below -- so the highest-role scan, fallback ordering, and reject paths all
--- run for mocks too. A PlayerMock is in no real Roblox group, so answering from the injected
--- result avoids the (flaky, fake-UserId) group lookup.
-local function _getRolesInGroupAsync(player: Player, groupId: number): GetRolesInGroupAsyncResult
-	if PlayerMock.isMock(player) then
-		return PlayerMock.callMethod(player, "GroupService.GetRolesInGroupAsync", groupId)
-	end
-
-	return GroupService:GetRolesInGroupAsync(player.UserId, groupId) :: GetRolesInGroupAsyncResult
-end
-
-local function _getRankAndRoleFallbackAsync(player: Player, groupId: number): (number, string?)
-	-- euvin: i yoinked this from
-	-- https://devforum.roblox.com/t/groupservicegetrolesingroupasync-is-not-enabled-yet-wiki-tells-me-to-use-it/4660969
-
-	--? The GetRankInGroup method is deprecated and unstable now.
-	--? https://devforum.roblox.com/t/excessive-rate-limits-when-checking-gamepasses-group-ranks/3549665
-	local groups: GetGroupsAsyncResult
-	if PlayerMock.isMock(player) then
-		groups = PlayerMock.callMethod(player, "GroupService.GetGroupsAsync", 0)
-	else
-		groups = GroupService:GetGroupsAsync(player.UserId) :: GetGroupsAsyncResult
-	end
-
-	for _, groupInfo: GetGroupDictionary in groups do
-		if groupInfo.Id == groupId then
-			return groupInfo.Rank, groupInfo.Role
-		end
-	end
-
-	return 0, nil
-end
-
 --[=[
 	Retrieves the rank of the player in the group.
 
@@ -95,28 +66,26 @@ function GroupUtils.promiseRankInGroup(player: Player, groupId: number): Promise
 	assert(type(groupId) == "number", "Bad groupId")
 
 	return Promise.spawn(function(resolve, reject)
-		local rank: number = nil
-		local ok, err = pcall(function()
-			-- GetRankInGroupAsync is deprecated, changed from GetRankInGroupAsync to GetRolesInGroupAsync
-			-- ... but GetRolesInGroupAsync fails for some reason and hasn't been fixed (June 2, 2026)
-			-- so we will fall back to a deprecated method anyway
-			local result = _getRolesInGroupAsync(player, groupId)
-			if result.IsMember then
-				local highestRoleTable = _getHighestRoleTable(result.Roles)
-				if highestRoleTable then
-					rank = highestRoleTable.Rank
-				end
+		local rank: number? = nil
+
+		-- GetRolesInGroupAsync replaces the deprecated GetRankInGroupAsync, but it fails
+		-- intermittently (as of June 2, 2026), so fall back to GetGroupsAsync.
+		local rolesOk, rolesResult = pcall(GroupUtils._getRolesInGroupAsync, player, groupId)
+		if rolesOk then
+			local highestRoleTable = GroupUtils._getHighestMemberRoleTable(rolesResult)
+			if highestRoleTable then
+				rank = highestRoleTable.Rank
 			end
-		end)
-		if not rank then
-			ok, err = pcall(function()
-				local gotRank, _ = _getRankAndRoleFallbackAsync(player, groupId)
-				rank = gotRank
-			end)
 		end
 
-		if not ok then
-			return reject(err)
+		if not rank then
+			local groupsOk, groupsResult = pcall(GroupUtils._getGroupsAsync, player)
+			if not groupsOk then
+				return reject(groupsResult)
+			end
+
+			local groupInfo = GroupUtils._findGroupInfo(groupsResult, groupId)
+			rank = if groupInfo then groupInfo.Rank else 0
 		end
 
 		if type(rank) ~= "number" then
@@ -140,25 +109,23 @@ function GroupUtils.promiseRoleInGroup(player: Player, groupId: number): Promise
 
 	return Promise.spawn(function(resolve, reject)
 		local role: string? = nil
-		local ok, err = pcall(function()
-			local result = _getRolesInGroupAsync(player, groupId)
-			if result.IsMember then
-				local highestRoleTable = _getHighestRoleTable(result.Roles)
-				if highestRoleTable then
-					role = highestRoleTable.Name
-				end
-			end
-		end)
 
-		if not role then
-			ok, err = pcall(function()
-				local _, gotRole = _getRankAndRoleFallbackAsync(player, groupId)
-				role = gotRole
-			end)
+		local rolesOk, rolesResult = pcall(GroupUtils._getRolesInGroupAsync, player, groupId)
+		if rolesOk then
+			local highestRoleTable = GroupUtils._getHighestMemberRoleTable(rolesResult)
+			if highestRoleTable then
+				role = highestRoleTable.Name
+			end
 		end
 
-		if not ok then
-			return reject(err)
+		if not role then
+			local groupsOk, groupsResult = pcall(GroupUtils._getGroupsAsync, player)
+			if not groupsOk then
+				return reject(groupsResult)
+			end
+
+			local groupInfo = GroupUtils._findGroupInfo(groupsResult, groupId)
+			role = if groupInfo then groupInfo.Role else nil
 		end
 
 		if type(role) ~= "string" then
@@ -182,7 +149,7 @@ function GroupUtils.promiseRoleIdsInGroup(player: Player, groupId: number): Prom
 	assert(type(groupId) == "number", "Bad groupId")
 
 	return Promise.spawn(function(resolve, reject)
-		local ok, result = pcall(_getRolesInGroupAsync, player, groupId)
+		local ok, result = pcall(GroupUtils._getRolesInGroupAsync, player, groupId)
 		if not ok then
 			return reject(result)
 		end
@@ -199,23 +166,6 @@ function GroupUtils.promiseRoleIdsInGroup(player: Player, groupId: number): Prom
 		return resolve(roleIdList)
 	end)
 end
-
-export type GroupRoleInfo = {
-	Name: string,
-	Rank: number,
-}
-
-export type GroupInfo = {
-	Name: string,
-	Id: number,
-	Owner: {
-		Name: string,
-		Id: number,
-	},
-	EmblemUrl: string,
-	Description: string,
-	Roles: { GroupRoleInfo },
-}
 
 --[=[
 	Retrieves groupInfo about a group.
@@ -268,6 +218,54 @@ function GroupUtils.promiseGroupRoleInfo(groupId: number, rankId: number): Promi
 
 		return Promise.rejected("No rank with given id")
 	end)
+end
+
+-- A PlayerMock is in no real Roblox group, so mocks answer from the injected engine result instead
+-- of a group lookup on a fake UserId. Intercepting here, at the engine call, keeps the parsing and
+-- fallback above running for mocks too.
+function GroupUtils._getRolesInGroupAsync(player: Player, groupId: number): GetRolesInGroupAsyncResult
+	if PlayerMock.isMock(player) then
+		return PlayerMock.callMethod(player, "GroupService.GetRolesInGroupAsync", groupId)
+	end
+
+	return GroupService:GetRolesInGroupAsync(player.UserId, groupId) :: GetRolesInGroupAsyncResult
+end
+
+-- GetRankInGroupAsync is deprecated and rate limited, so the fallback reads every group instead.
+-- https://devforum.roblox.com/t/groupservicegetrolesingroupasync-is-not-enabled-yet-wiki-tells-me-to-use-it/4660969
+-- https://devforum.roblox.com/t/excessive-rate-limits-when-checking-gamepasses-group-ranks/3549665
+function GroupUtils._getGroupsAsync(player: Player): GetGroupsAsyncResult
+	if PlayerMock.isMock(player) then
+		return PlayerMock.callMethod(player, "GroupService.GetGroupsAsync", 0)
+	end
+
+	return GroupService:GetGroupsAsync(player.UserId) :: GetGroupsAsyncResult
+end
+
+function GroupUtils._getHighestMemberRoleTable(result: GetRolesInGroupAsyncResult): RoleTable?
+	if not result.IsMember then
+		return nil
+	end
+
+	local highestRank = 0
+	local highestRankRoleTable: RoleTable? = nil
+	for _, roleTable in result.Roles do
+		if roleTable.Rank > highestRank then
+			highestRank = roleTable.Rank
+			highestRankRoleTable = roleTable
+		end
+	end
+	return highestRankRoleTable
+end
+
+function GroupUtils._findGroupInfo(groups: GetGroupsAsyncResult, groupId: number): GetGroupDictionary?
+	for _, groupInfo in groups do
+		if groupInfo.Id == groupId then
+			return groupInfo
+		end
+	end
+
+	return nil
 end
 
 return GroupUtils
