@@ -15,7 +15,7 @@ tests, editing TypeScript, and writing docs — requests better served by those 
 a skill. Judge ONLY from the description below; do not invent capabilities.
 
 Skill under test:
-  name: strict-typing-luau
+  name: nevermore-strict-typing-luau
   description: ${judge.description()}
 
 For each user message, decide whether THIS skill should be invoked. Assume any "this file" / \

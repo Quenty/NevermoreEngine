@@ -8,7 +8,7 @@ const cases = judge.loadCases('parallelism');
 
 if (process.argv[2] === 'prompt') {
   process.stdout.write(
-    `You simulate an agent that has loaded the strict-typing-luau skill (full text below) and is handed a
+    `You simulate an agent that has loaded the nevermore-strict-typing-luau skill (full text below) and is handed a
 task. For each task, decide HOW the skill directs the agent to EXECUTE it:
   "parallel"   = fan out multiple sub-agents concurrently — one per independent file within a
                  dependency layer — to convert several files at once.

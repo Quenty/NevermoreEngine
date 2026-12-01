@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mechanical eval harness for the strict-typing-luau skill. No LLM in --gold mode.
+# Mechanical eval harness for the nevermore-strict-typing-luau skill. No LLM in --gold mode.
 #
 #   run.sh gold      Smoke test: lay down the maintainer's GOLD for each case and score it.
 #                    Every positive case MUST come back strict + 0 analyze errors. Proves the

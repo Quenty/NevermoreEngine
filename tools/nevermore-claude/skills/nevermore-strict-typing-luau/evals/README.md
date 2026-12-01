@@ -1,4 +1,4 @@
-# strict-typing-luau — mechanical eval harness
+# nevermore-strict-typing-luau — mechanical eval harness
 
 A fast, deterministic, **no-LLM** way to validate the skill. Cases are mined from **main
 history**: real nonstrict→strict conversions the maintainers shipped. Each case stores the

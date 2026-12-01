@@ -1,6 +1,6 @@
 ---
-name: strict-typing-luau
-description: Convert a Nevermore Luau file from --!nonstrict (or untyped/--!nocheck) to --!strict, adding the project's explicit type annotations and fixing every type error the checker reports. Use this whenever the user asks to "strictly type", "add types to", "make strict", "type-annotate", "convert to --!strict", or clean up the typing on a .lua/.luau file in this repo — including when they just select a file with a `--!nonstrict` header and say "type this" or point you at a legacy module. Also use it when a strict file is throwing luau-lsp type errors and the user wants them resolved following Nevermore conventions.
+name: nevermore-strict-typing-luau
+description: "Convert Luau files in any Nevermore-style codebase (packages, games or plugins) to --!strict, adding explicit class types and fixing every checker error. Use when asked to strictly type, add types to, or make strict a .lua/.luau file, or to fix luau-lsp type errors in a strict file."
 ---
 
 # Strictly typing Luau files
@@ -228,6 +228,8 @@ user tighten later; a run that loosened things silently is not done.
 
 ## Tooling
 
+- [Luau conventions](../../docs/conventions/luau/index.md) — the project guide's class structure,
+  type imports, `:: any` and "too complex" sections.
 - `references/conventions.md` — full canonical examples + a common-error → fix table.
   `references/rx.md` — the Rx/reactive escape in detail.
 - **Converting a whole package?** Don't eyeball the order. Run the planner for a
@@ -236,7 +238,7 @@ user tighten later; a run that loosened things silently is not done.
 
   ```bash
   # from the repo root (the script cd's to the repo top itself, so CWD doesn't matter):
-  .claude/skills/strict-typing-luau/evals/lib/run.sh plan src/<package>     # e.g. src/settings
+  tools/nevermore-claude/skills/nevermore-strict-typing-luau/evals/lib/run.sh plan src/<package>     # e.g. src/settings
   ```
 
   It defaults to **real mode** (targets the files that aren't `--!strict` yet); convert leaves-first

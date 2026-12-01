@@ -6,10 +6,20 @@ project the same skills.
 
 ## What it ships
 
-- **`strict-typing-luau` skill** — converts a Luau file from `--!nonstrict` (or untyped) to
-  `--!strict`, adding Nevermore's explicit type annotations and fixing every error the checker
-  reports. Invoked as `/nevermore-claude:strict-typing-luau`, or automatically when you ask
-  Claude to "strictly type" / "add types to" a `.lua`/`.luau` file.
+Skills for writing, testing, documenting and reviewing Luau code built on Nevermore. Each one lives
+in `skills/<name>/SKILL.md` and is named `nevermore-<topic>-luau`. Claude loads a skill on its own
+when a task matches its description, and you can invoke one directly as `/nevermore-claude:<name>`.
+The [`skills/`](skills/) directory holds the current set.
+
+Skills don't restate the repo's guides; they link to them. The guides in the repo's
+[`docs/`](../../docs/) are the single source of truth, but consumer repos only receive this plugin
+folder. So skills link into this plugin's own `docs/` folder (for example
+`../../docs/conventions/luau/index.md`), and the `build` script (`scripts/sync-docs.mjs`) copies
+every page a skill links to from the repo's `docs/`, and only those. Links between copied pages stay
+relative; any other link becomes an absolute URL.
+
+Don't edit the copies. Edit the guide, then run `npm run build` here (or build the tools) and commit
+both. In CI the build only checks, and fails if a copy is missing, stale or extra.
 
 ## Install
 
@@ -79,10 +89,12 @@ tools/nevermore-claude/
   bin/
     nevermore-strict-plan        # whole-package conversion planner; on PATH when the plugin is enabled
   skills/
-    strict-typing-luau/          # the skill (SKILL.md, references/, and a maintainer-only evals/ harness)
+    <name>/SKILL.md              # one directory per skill, plus optional references/ and evals/
+  docs/                          # generated copies of the repo guides the skills link to
+  scripts/sync-docs.mjs          # the `build` script that writes (or in CI, checks) docs/
   scripts/sync-plugin-version.mjs
   package.json                   # private workspace package (version source of truth)
 ```
 
-The skill's `evals/` directory is a mechanical test harness for maintaining the skill against gold
+`nevermore-strict-typing-luau/evals/` is a mechanical test harness for maintaining the skill against gold
 fixtures in this monorepo; it is not used during conversions and does nothing in a consumer repo.

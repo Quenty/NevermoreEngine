@@ -1,6 +1,6 @@
 {
   "_doc": "Eval cases mined from MAIN history only (stable long-term). Each case = a real conversion the maintainers shipped to main. `input` is the pre-conversion (nonstrict) blob the worker starts from; `gold` is always \"main\" — the file as it lives on main HEAD now, which by construction matches the main-built sourcemap (so single-file analyze can never go stale). The harness lays `input` at the file's real path, runs the worker to convert it, then scores mechanically: header is --!strict, single-file analyze is clean, and `any` count vs the gold. Negatives come from the revert commit: a naive flip that broke downstream and was reverted, so on main the correct end-state is nonstrict.",
-  "skill_name": "strict-typing-luau",
+  "skill_name": "nevermore-strict-typing-luau",
   "cases": [
     {
       "id": "trivial-util",
