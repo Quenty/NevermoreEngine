@@ -3,11 +3,10 @@
 	Where a run leaves its results for a reader that never saw the return value.
 
 	Test scripts return what `runTestsIfNeededAsync` returns, but one can still
-	discard it (`if runTestsIfNeededAsync(root) then return end`, the shape
-	scripts had before that convention). Both single and batch runs read a
-	script's return value, and a discarded one costs that package its counts. The
-	counts are then only in Jest's printed report, which is the first thing a
-	long batch's log window drops.
+	discard it (`if runTestsIfNeededAsync(root) then return end`). Both single
+	and batch runs read a script's return value, and a discarded one costs that
+	package its counts. The counts are then only in Jest's printed report, which
+	is the first thing a long batch's log window drops.
 
 	So results are left here as well as returned, and the batch runner reads this
 	when a package's script returned nothing.

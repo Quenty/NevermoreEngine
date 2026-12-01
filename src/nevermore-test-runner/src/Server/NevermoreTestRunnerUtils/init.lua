@@ -28,13 +28,7 @@
 local require = require(script.Parent.loader).load(script)
 
 local NevermoreTestResults = require("NevermoreTestResults")
-
--- By instance, not through the loader: a `.global` module is one jest leaves
--- alone, and that only holds for the file it is spelled on. It is a child of
--- this module for the same reason the loader's own tracker is a child of the
--- loader — a dotted name can only be indexed off `script` itself.
 local NevermoreTestRunnerState = (require :: any)(script["NevermoreTestRunnerState.global"])
-
 local Jest = (require :: any)("Jest")
 
 local NevermoreTestRunnerUtils = {}
@@ -50,17 +44,6 @@ NevermoreTestRunnerUtils.RESULTS_FORMAT = NevermoreTestResults.FORMAT
 export type TestFailure = NevermoreTestResults.TestFailure
 export type TestRunResults = NevermoreTestResults.TestRunResults
 
---[[
-	Leave `results` in [NevermoreTestRunnerState] as well as returning them, so a
-	script that discards the return value still reports its counts to the batch
-	runner. Returns them, so a caller can publish and return in one step.
-]]
-local function publish(results: TestRunResults): TestRunResults
-	NevermoreTestRunnerState.results = results
-
-	return results
-end
-
 --[=[
 	Returns true if running inside an Open Cloud Luau Execution context.
 ]=]
@@ -72,6 +55,10 @@ function NevermoreTestRunnerUtils.isOpenCloud(): boolean
 	return success
 end
 
+--[=[
+	Returns true if script sources are readable, which is true in a test place
+	and false on a live game server.
+]=]
 function NevermoreTestRunnerUtils.canReadScriptSource(): boolean
 	local success, _ = pcall(function()
 		local _ = script.Source
@@ -104,7 +91,7 @@ function NevermoreTestRunnerUtils.runTestsIfNeededAsync(root: Instance): TestRun
 	end
 
 	if isOpenCloud then
-		return publish(NevermoreTestRunnerUtils._runTestsAsync(root))
+		return NevermoreTestRunnerUtils._publish(NevermoreTestRunnerUtils._runTestsAsync(root))
 	end
 
 	local ok, returned = pcall(function(): any
@@ -119,7 +106,7 @@ function NevermoreTestRunnerUtils.runTestsIfNeededAsync(root: Instance): TestRun
 		warn(results.error)
 	end
 
-	publish(results)
+	NevermoreTestRunnerUtils._publish(results)
 
 	local exitCode = if results.success then 0 else 1
 	local processService = (game :: any):GetService("ProcessService")
@@ -166,6 +153,17 @@ function NevermoreTestRunnerUtils._runTestsAsync(root: Instance): TestRunResults
 	if results.error then
 		warn(results.error)
 	end
+
+	return results
+end
+
+--[[
+	Leaves `results` in [NevermoreTestRunnerState] as well as returning them, so a
+	script that discards the return value still reports its counts to the batch
+	runner.
+]]
+function NevermoreTestRunnerUtils._publish(results: TestRunResults): TestRunResults
+	NevermoreTestRunnerState.results = results
 
 	return results
 end
