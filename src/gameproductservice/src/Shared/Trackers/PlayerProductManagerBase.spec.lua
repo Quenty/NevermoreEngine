@@ -27,15 +27,11 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 local jest = Jest.Globals.jest
 
--- Spied once and re-implemented between tests rather than restored and re-spied, matching
--- TeleportServiceUtils.spec: jest.restoreAllMocks clears the spy state but not the per-object mock
--- registry, so a second spyOn of the same method hands back the cached mock without reinstalling it.
+-- Spied once and re-implemented between tests rather than restored and re-spied: jest.restoreAllMocks
+-- clears the spy state but not the per-object mock registry, so a second spyOn of the same method hands
+-- back the cached mock without reinstalling it.
 local realIsClientProcess = (PlayerProductManagerBase :: any)._isClientProcess
 local isClientProcessSpy = jest.spyOn(PlayerProductManagerBase :: any, "_isClientProcess")
-
-local function canQueryCloudOwnership(player: any): boolean
-	return (PlayerProductManagerBase :: any)._canQueryCloudOwnership({ _player = player })
-end
 
 local function setup()
 	local maid = Maid.new()
@@ -75,6 +71,9 @@ local function setup()
 	end
 
 	local controller = {
+		canQueryCloudOwnership = function(player: any): boolean
+			return (PlayerProductManagerBase :: any)._canQueryCloudOwnership({ _player = player })
+		end,
 		pretendClientProcess = pretendClientProcess,
 		pretendServerProcess = pretendServerProcess,
 		newNonMockPlayer = newNonMockPlayer,
@@ -97,7 +96,7 @@ describe("PlayerProductManagerBase._canQueryCloudOwnership()", function()
 		controller.designateLocal(controller.newMock())
 		controller.pretendServerProcess()
 
-		expect(canQueryCloudOwnership(controller.newNonMockPlayer())).toEqual(true)
+		expect(controller.canQueryCloudOwnership(controller.newNonMockPlayer())).toEqual(true)
 
 		controller:Destroy()
 	end)
@@ -108,7 +107,7 @@ describe("PlayerProductManagerBase._canQueryCloudOwnership()", function()
 		controller.designateLocal(controller.newMock())
 		controller.pretendClientProcess()
 
-		expect(canQueryCloudOwnership(controller.newNonMockPlayer())).toEqual(false)
+		expect(controller.canQueryCloudOwnership(controller.newNonMockPlayer())).toEqual(false)
 
 		controller:Destroy()
 	end)
@@ -120,7 +119,7 @@ describe("PlayerProductManagerBase._canQueryCloudOwnership()", function()
 		controller.designateLocal(localMock)
 		controller.pretendClientProcess()
 
-		expect(canQueryCloudOwnership(localMock)).toEqual(true)
+		expect(controller.canQueryCloudOwnership(localMock)).toEqual(true)
 
 		controller:Destroy()
 	end)
@@ -131,7 +130,7 @@ describe("PlayerProductManagerBase._canQueryCloudOwnership()", function()
 		controller.designateLocal(controller.newMock())
 		controller.pretendClientProcess()
 
-		expect(canQueryCloudOwnership(controller.newMock())).toEqual(true)
+		expect(controller.canQueryCloudOwnership(controller.newMock())).toEqual(true)
 
 		controller:Destroy()
 	end)
@@ -143,7 +142,7 @@ describe("PlayerProductManagerBase._canQueryCloudOwnership()", function()
 
 		-- No player to be is not a client to speak for: left able to ask, rather than unwiring ownership
 		-- for the very player the manager is about.
-		expect(canQueryCloudOwnership(controller.newNonMockPlayer())).toEqual(true)
+		expect(controller.canQueryCloudOwnership(controller.newNonMockPlayer())).toEqual(true)
 
 		controller:Destroy()
 	end)

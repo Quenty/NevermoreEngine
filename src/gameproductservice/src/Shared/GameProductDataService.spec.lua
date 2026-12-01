@@ -54,8 +54,8 @@ end
 
 describe("GameProductDataService purchase signals", function()
 	it("should expose the six purchase signals after init", function()
-		local context = setup()
-		local service = context.gameProductDataService
+		local controller = setup()
+		local service = controller.gameProductDataService
 
 		for _, signalName in
 			{
@@ -70,32 +70,32 @@ describe("GameProductDataService purchase signals", function()
 			expect(Signal.isSignal((service :: any)[signalName])).toEqual(true)
 		end
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("GameProductDataService server-only prompting", function()
 	it("should default to disabled", function()
-		local context = setup()
-		expect(context.gameProductDataService:GetServerOnlyPromptingValue().Value).toEqual(false)
-		context:Destroy()
+		local controller = setup()
+		expect(controller.gameProductDataService:GetServerOnlyPromptingValue().Value).toEqual(false)
+		controller:Destroy()
 	end)
 
 	it("should enable and disable via SetServerOnlyPrompting on the server", function()
-		local context = setup()
-		local service = context.gameProductDataService
+		local controller = setup()
+		local service = controller.gameProductDataService
 
 		service:SetServerOnlyPrompting(true)
 		expect(service:GetServerOnlyPromptingValue().Value).toEqual(true)
 
 		service:SetServerOnlyPrompting(false)
 		expect(service:GetServerOnlyPromptingValue().Value).toEqual(false)
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should replicate the change through the ValueObject observable", function()
-		local context = setup()
-		local service = context.gameProductDataService
+		local controller = setup()
+		local service = controller.gameProductDataService
 
 		local values = ObservableSpy.new(service:GetServerOnlyPromptingValue():Observe())
 
@@ -104,34 +104,34 @@ describe("GameProductDataService server-only prompting", function()
 
 		expect(values[1]).toEqual(false)
 		expect(values[#values]).toEqual(true)
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should reject a non-boolean argument", function()
-		local context = setup()
-		local service = context.gameProductDataService
+		local controller = setup()
+		local service = controller.gameProductDataService
 
 		expect(function()
 			service:SetServerOnlyPrompting("nope" :: any)
 		end).toThrow()
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should refuse to configure server-only prompting from the client realm", function()
-		local context = setup(TieRealms.CLIENT)
-		local service = context.gameProductDataService
+		local controller = setup(TieRealms.CLIENT)
+		local service = controller.gameProductDataService
 
 		expect(function()
 			service:SetServerOnlyPrompting(true)
 		end).toThrow()
-		context:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("GameProductDataService ownership overrides", function()
 	it("should refuse to set an ownership override from the client realm", function()
-		local context = setup(TieRealms.CLIENT)
-		local service = context.gameProductDataService
+		local controller = setup(TieRealms.CLIENT)
+		local service = controller.gameProductDataService
 		local fakePlayer = PlayerMock.new()
 
 		expect(function()
@@ -139,12 +139,12 @@ describe("GameProductDataService ownership overrides", function()
 		end).toThrow()
 
 		fakePlayer:Destroy()
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should refuse to clear an ownership override from the client realm", function()
-		local context = setup(TieRealms.CLIENT)
-		local service = context.gameProductDataService
+		local controller = setup(TieRealms.CLIENT)
+		local service = controller.gameProductDataService
 		local fakePlayer = PlayerMock.new()
 
 		expect(function()
@@ -152,20 +152,20 @@ describe("GameProductDataService ownership overrides", function()
 		end).toThrow()
 
 		fakePlayer:Destroy()
-		context:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("GameProductDataService prompt guard", function()
 	it("should resolve immediately on the server realm", function()
-		local context = setup(TieRealms.SERVER)
-		local service = context.gameProductDataService
+		local controller = setup(TieRealms.SERVER)
+		local service = controller.gameProductDataService
 
 		local fakePlayer = PlayerMock.new()
 		local outcome = PromiseTestUtils.awaitOutcome(service:_promiseServerOnlyPromptingGuard(fakePlayer :: any), 5)
 		expect(outcome).toEqual("resolved")
 
 		fakePlayer:Destroy()
-		context:Destroy()
+		controller:Destroy()
 	end)
 end)

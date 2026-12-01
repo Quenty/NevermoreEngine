@@ -11,6 +11,17 @@ local require = require(script.Parent.loader).load(script)
 
 local GameConfigAssetTypes = require("GameConfigAssetTypes")
 
+-- Asset types that have an ownership tracker (see PlayerProductManagerBase), and so can have
+-- their ownership overridden.
+local OWNABLE_ASSET_TYPES: { GameConfigAssetTypes.GameConfigAssetType } = {
+	GameConfigAssetTypes.GAME,
+	GameConfigAssetTypes.PASS,
+	GameConfigAssetTypes.ASSET,
+	GameConfigAssetTypes.BUNDLE,
+	GameConfigAssetTypes.SUBSCRIPTION,
+	GameConfigAssetTypes.MEMBERSHIP,
+}
+
 local GameProductCmdrTypeUtils = {}
 
 --[=[
@@ -36,69 +47,12 @@ GameProductCmdrTypeUtils.OwnershipStateName = "ownershipState"
 ]=]
 GameProductCmdrTypeUtils.OwnableAssetIdOrKeyName = "ownableAssetIdOrKey"
 
--- Asset types that have an ownership tracker (see PlayerProductManagerBase), and so can have
--- their ownership overridden.
-local OWNABLE_ASSET_TYPES: { GameConfigAssetTypes.GameConfigAssetType } = {
-	GameConfigAssetTypes.GAME,
-	GameConfigAssetTypes.PASS,
-	GameConfigAssetTypes.ASSET,
-	GameConfigAssetTypes.BUNDLE,
-	GameConfigAssetTypes.SUBSCRIPTION,
-	GameConfigAssetTypes.MEMBERSHIP,
-}
-
 --[=[
 	Ownership override states accepted by the `set-ownership` command.
 	@prop OwnershipStates { "own", "disown", "clear" }
 	@within GameProductCmdrTypeUtils
 ]=]
 GameProductCmdrTypeUtils.OwnershipStates = { "own", "disown", "clear" }
-
--- Builds the ownable-asset id/key type. Autocompletes keys across every ownable asset type
--- (a union) and accepts raw numbers. Parse returns the raw key string or number; the command
--- resolves it against its chosen AssetType via the config picker.
-local function makeOwnableAssetIdOrKeyType(cmdr: any, configPicker: any)
-	--stylua: ignore
-	return {
-		Transform = function(text)
-			local keys = {}
-			local seen = {}
-
-			for _, assetType in OWNABLE_ASSET_TYPES do
-				for _, assetConfig in configPicker:GetAllActiveAssetsOfType(assetType) do
-					local key = assetConfig:GetAssetKey()
-					if not seen[key] then
-						seen[key] = true
-						table.insert(keys, key)
-					end
-				end
-			end
-
-			local find = cmdr.Util.MakeFuzzyFinder(keys)
-			local found = find(text)
-
-			-- Allow raw numeric ids too
-			if tonumber(text) then
-				table.insert(found, tonumber(text))
-			end
-
-			return found
-		end;
-		Validate = function(found)
-			return #found > 0, "No ownable asset with that key or id could be found."
-		end;
-		Autocomplete = function(found)
-			local strings = {}
-			for _, item in found do
-				table.insert(strings, tostring(item))
-			end
-			return strings
-		end;
-		Parse = function(found)
-			return found[1]
-		end;
-	}
-end
 
 --[=[
 	Registers the game product cmdr types. Safe to call once per cmdr registry (server and each
@@ -124,8 +78,53 @@ function GameProductCmdrTypeUtils.registerTypes(cmdr: any, configPicker: any): (
 
 	cmdr.Registry:RegisterType(
 		GameProductCmdrTypeUtils.OwnableAssetIdOrKeyName,
-		makeOwnableAssetIdOrKeyType(cmdr, configPicker)
+		GameProductCmdrTypeUtils._makeOwnableAssetIdOrKeyType(cmdr, configPicker)
 	)
+end
+
+-- Builds the ownable-asset id/key type. Autocompletes keys across every ownable asset type
+-- (a union) and accepts raw numbers. Parse returns the raw key string or number; the command
+-- resolves it against its chosen AssetType via the config picker.
+function GameProductCmdrTypeUtils._makeOwnableAssetIdOrKeyType(cmdr: any, configPicker: any)
+	return {
+		Transform = function(text)
+			local keys = {}
+			local seen = {}
+
+			for _, assetType in OWNABLE_ASSET_TYPES do
+				for _, assetConfig in configPicker:GetAllActiveAssetsOfType(assetType) do
+					local key = assetConfig:GetAssetKey()
+					if not seen[key] then
+						seen[key] = true
+						table.insert(keys, key)
+					end
+				end
+			end
+
+			local find = cmdr.Util.MakeFuzzyFinder(keys)
+			local found = find(text)
+
+			-- Allow raw numeric ids too
+			if tonumber(text) then
+				table.insert(found, tonumber(text))
+			end
+
+			return found
+		end,
+		Validate = function(found)
+			return #found > 0, "No ownable asset with that key or id could be found."
+		end,
+		Autocomplete = function(found)
+			local strings = {}
+			for _, item in found do
+				table.insert(strings, tostring(item))
+			end
+			return strings
+		end,
+		Parse = function(found)
+			return found[1]
+		end,
+	}
 end
 
 return GameProductCmdrTypeUtils
