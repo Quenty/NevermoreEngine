@@ -18,30 +18,7 @@ type QueuedTask = {
 
 local doTask: (MaidTaskUtils.MaidTask) -> ...any = MaidTaskUtils.doTask
 
-local stack: { QueuedTask } = {}
-
-local function unwindStack()
-	local errors = {}
-
-	while #stack > 0 do
-		local entry = table.remove(stack) :: QueuedTask
-
-		local ok, message = xpcall(doTask, function(err)
-			return debug.traceback(tostring(err), 2)
-		end, entry.job)
-		if not ok then
-			table.insert(errors, message)
-		end
-	end
-
-	if next(errors) then
-		error(string.format("[JestUtils.afterThis] - Cleanup failed\n%s", table.concat(errors, "\n")), 0)
-	end
-end
-
--- jest-circus rejects a hook added once tests have started, so this has to happen at require
--- time. Each spec file gets its own module instance, so the hook lands in that file's root block.
-Jest.Globals.afterEach(unwindStack)
+local queuedTaskList: { QueuedTask } = {}
 
 --[=[
 	Queues a maid task to be cleaned up once the current test finishes. Tasks unwind in reverse of the
@@ -82,12 +59,12 @@ function JestUtils.afterThis(job: MaidTaskUtils.MaidTask): () -> ()
 		job = job,
 	}
 
-	table.insert(stack, entry)
+	table.insert(queuedTaskList, entry)
 
 	return function()
-		local index = table.find(stack, entry)
+		local index = table.find(queuedTaskList, entry)
 		if index then
-			table.remove(stack, index)
+			table.remove(queuedTaskList, index)
 		end
 	end
 end
@@ -118,5 +95,28 @@ function JestUtils.useFakeTimers(): () -> ()
 
 	return restore
 end
+
+function JestUtils._unwindQueuedTasks(): ()
+	local errorMessageList = {}
+
+	while #queuedTaskList > 0 do
+		local entry = table.remove(queuedTaskList) :: QueuedTask
+
+		local ok, message = xpcall(doTask, function(err)
+			return debug.traceback(tostring(err), 2)
+		end, entry.job)
+		if not ok then
+			table.insert(errorMessageList, message)
+		end
+	end
+
+	if next(errorMessageList) then
+		error(string.format("[JestUtils.afterThis] - Cleanup failed\n%s", table.concat(errorMessageList, "\n")), 0)
+	end
+end
+
+-- jest-circus rejects a hook added once tests have started, so this has to happen at require
+-- time. Each spec file gets its own module instance, so the hook lands in that file's root block.
+Jest.Globals.afterEach(JestUtils._unwindQueuedTasks)
 
 return JestUtils
