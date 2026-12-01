@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [8.41.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/selectionutils@8.39.2...@quenty/selectionutils@8.41.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/selectionutils
+
 ## [8.39.2](https://github.com/Quenty/NevermoreEngine/compare/@quenty/selectionutils@8.39.1...@quenty/selectionutils@8.39.2) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/selectionutils

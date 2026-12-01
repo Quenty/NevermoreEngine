@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.62.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/soundgroup@1.60.1...@quenty/soundgroup@1.62.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/soundgroup
+
 ## [1.60.1](https://github.com/Quenty/NevermoreEngine/compare/@quenty/soundgroup@1.60.0...@quenty/soundgroup@1.60.1) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/soundgroup

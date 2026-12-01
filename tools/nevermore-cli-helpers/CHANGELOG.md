@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.24.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/nevermore-cli-helpers@1.22.0...@quenty/nevermore-cli-helpers@1.24.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/nevermore-cli-helpers
+
 # [1.22.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/nevermore-cli-helpers@1.21.0...@quenty/nevermore-cli-helpers@1.22.0) (2026-11-12)
 
 ### Features

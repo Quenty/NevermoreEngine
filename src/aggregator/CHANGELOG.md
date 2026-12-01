@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.25.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/aggregator@1.23.2...@quenty/aggregator@1.25.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/aggregator
+
 ## [1.23.2](https://github.com/Quenty/NevermoreEngine/compare/@quenty/aggregator@1.23.1...@quenty/aggregator@1.23.2) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/aggregator

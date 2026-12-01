@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.54.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/elo@7.52.3...@quenty/elo@7.54.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/elo
+
 ## [7.52.3](https://github.com/Quenty/NevermoreEngine/compare/@quenty/elo@7.52.2...@quenty/elo@7.52.3) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/elo

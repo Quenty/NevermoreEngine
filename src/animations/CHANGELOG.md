@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [8.43.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animations@8.41.2...@quenty/animations@8.43.0) (2026-11-25)
+
+### Features
+
+- Add AnimationTarget type to the AnimationUtils package ([7138be8](https://github.com/Quenty/NevermoreEngine/commit/7138be8dafb00c8fc2fd4d2f48be1602fbe4d56e))
+
 ## [8.41.2](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animations@8.41.1...@quenty/animations@8.41.2) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/animations

@@ -1,6 +1,6 @@
 {
   "name": "@quenty/sounds",
-  "version": "10.29.2",
+  "version": "10.31.1",
   "description": "Utility functions involving sounds and their state",
   "keywords": [
     "Roblox",
@@ -29,11 +29,14 @@
     "Quenty"
   ],
   "dependencies": {
+    "@quenty/jestutils": "workspace:*",
     "@quenty/loader": "workspace:*",
     "@quenty/maid": "workspace:*",
+    "@quenty/nevermore-test-runner": "workspace:*",
     "@quenty/promise": "workspace:*",
     "@quenty/promisemaid": "workspace:*",
-    "@quenty/rbxasset": "workspace:*"
+    "@quenty/rbxasset": "workspace:*",
+    "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },
   "publishConfig": {
     "access": "public"

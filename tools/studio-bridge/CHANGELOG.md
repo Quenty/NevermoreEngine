@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.27.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/studio-bridge@0.25.1...@quenty/studio-bridge@0.27.0) (2026-11-25)
+
+### Bug Fixes
+
+- **studio-bridge:** Add the repository field so it can publish ([d4f6037](https://github.com/Quenty/NevermoreEngine/commit/d4f60374284140ae1c4ed3b337071d89d511bad7))
+
+### Features
+
+- Add ability for studio-bridge to launch a place from source ([bb4c284](https://github.com/Quenty/NevermoreEngine/commit/bb4c2849f4e19494f8bdf743ffcbb626153f3023))
+
 ## [0.25.1](https://github.com/Quenty/NevermoreEngine/compare/@quenty/studio-bridge@0.25.0...@quenty/studio-bridge@0.25.1) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/studio-bridge

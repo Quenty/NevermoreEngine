@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [10.14.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/spring@10.12.3...@quenty/spring@10.14.0) (2026-11-25)
+
+### Features
+
+- Add support for Rects in Springs, and add tests ([1d75198](https://github.com/Quenty/NevermoreEngine/commit/1d75198e1569872baea4607a57d37099826db086))
+
 ## [10.12.3](https://github.com/Quenty/NevermoreEngine/compare/@quenty/spring@10.12.2...@quenty/spring@10.12.3) (2026-10-09)
 
 **Note:** Version bump only for package @quenty/spring

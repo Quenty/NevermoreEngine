@@ -1,6 +1,6 @@
 {
   "name": "@quenty/particles",
-  "version": "5.18.4",
+  "version": "5.20.0",
   "description": "Holds utilitity for playing back particles",
   "keywords": [
     "Roblox",
@@ -30,7 +30,9 @@
   "dependencies": {
     "@quenty/loader": "workspace:*",
     "@quenty/maid": "workspace:*",
-    "@quenty/numbersequenceutils": "workspace:*"
+    "@quenty/numberrangeutils": "workspace:*",
+    "@quenty/numbersequenceutils": "workspace:*",
+    "@quenty/randomutils": "workspace:*"
   },
   "publishConfig": {
     "access": "public"

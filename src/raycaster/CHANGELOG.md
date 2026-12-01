@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [3.8.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/raycaster@3.6.0...@quenty/raycaster@3.8.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/raycaster
+
 # [3.6.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/raycaster@3.5.3...@quenty/raycaster@3.6.0) (2026-09-21)
 
 ### Bug Fixes

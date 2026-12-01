@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [12.74.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/gameconfig@12.72.2...@quenty/gameconfig@12.74.0) (2026-11-25)
+
+### Bug Fixes
+
+- Game config service leaks assets ([2648032](https://github.com/Quenty/NevermoreEngine/commit/26480321efb5c38ec64351779e7af972d92c7594))
+
 ## [12.72.2](https://github.com/Quenty/NevermoreEngine/compare/@quenty/gameconfig@12.72.1...@quenty/gameconfig@12.72.2) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/gameconfig

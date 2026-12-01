@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [10.16.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/pillbacking@10.14.3...@quenty/pillbacking@10.16.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/pillbacking
+
 ## [10.14.3](https://github.com/Quenty/NevermoreEngine/compare/@quenty/pillbacking@10.14.2...@quenty/pillbacking@10.14.3) (2026-10-09)
 
 **Note:** Version bump only for package @quenty/pillbacking

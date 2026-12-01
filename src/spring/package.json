@@ -1,6 +1,6 @@
 {
   "name": "@quenty/spring",
-  "version": "10.12.3",
+  "version": "10.14.0",
   "description": "Spring implementation for Roblox",
   "keywords": [
     "Roblox",
@@ -33,6 +33,8 @@
   },
   "dependencies": {
     "@quenty/ducktype": "workspace:*",
-    "@quenty/loader": "workspace:*"
+    "@quenty/loader": "workspace:*",
+    "@quenty/nevermore-test-runner": "workspace:*",
+    "@quentystudios/jest-lua": "3.10.0-quenty.3"
   }
 }

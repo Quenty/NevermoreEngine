@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.60.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/motor6d@7.58.2...@quenty/motor6d@7.60.0) (2026-11-25)
+
+### Features
+
+- Add ability for motor6d to step animations ([0c5691b](https://github.com/Quenty/NevermoreEngine/commit/0c5691b68f8802021f239b54579afa4a989bde03))
+
 ## [7.58.2](https://github.com/Quenty/NevermoreEngine/compare/@quenty/motor6d@7.58.1...@quenty/motor6d@7.58.2) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/motor6d

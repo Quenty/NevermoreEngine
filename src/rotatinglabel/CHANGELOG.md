@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [11.15.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rotatinglabel@11.13.3...@quenty/rotatinglabel@11.15.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/rotatinglabel
+
 ## [11.13.3](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rotatinglabel@11.13.2...@quenty/rotatinglabel@11.13.3) (2026-10-09)
 
 **Note:** Version bump only for package @quenty/rotatinglabel

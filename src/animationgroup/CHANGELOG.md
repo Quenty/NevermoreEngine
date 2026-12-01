@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [10.19.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animationgroup@10.17.4...@quenty/animationgroup@10.19.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/animationgroup
+
 ## [10.17.4](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animationgroup@10.17.3...@quenty/animationgroup@10.17.4) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/animationgroup

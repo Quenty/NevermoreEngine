@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.25.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/nevermore-template-helpers@1.23.0...@quenty/nevermore-template-helpers@1.25.0) (2026-11-25)
+
+### Bug Fixes
+
+- Dry run actually does a dry run ([12ba37c](https://github.com/Quenty/NevermoreEngine/commit/12ba37c35440d0e24a007debc4cf7520dc27aa9c))
+
 # [1.23.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/nevermore-template-helpers@1.22.0...@quenty/nevermore-template-helpers@1.23.0) (2026-11-12)
 
 ### Features

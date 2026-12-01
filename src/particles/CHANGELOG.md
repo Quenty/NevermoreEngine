@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [5.20.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/particles@5.18.4...@quenty/particles@5.20.0) (2026-11-25)
+
+### Features
+
+- Add more utility funtions to particleutils ([df7abc4](https://github.com/Quenty/NevermoreEngine/commit/df7abc4cb949b6d7bcfc91a6ec4b3d69ca006c83))
+
 ## [5.18.4](https://github.com/Quenty/NevermoreEngine/compare/@quenty/particles@5.18.3...@quenty/particles@5.18.4) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/particles

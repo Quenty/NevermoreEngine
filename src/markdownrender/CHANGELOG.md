@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [2.7.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/markdownrender@2.5.0...@quenty/markdownrender@2.7.0) (2026-11-25)
+
+**Note:** Version bump only for package @quenty/markdownrender
+
 # [2.5.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/markdownrender@2.4.5...@quenty/markdownrender@2.5.0) (2026-07-14)
 
 ### Bug Fixes

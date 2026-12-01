@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [14.60.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/camera@14.58.2...@quenty/camera@14.60.0) (2026-11-25)
+
+### Features
+
+- Add CameraUtils API to fit cameras to subrects of the camera ([4bdc953](https://github.com/Quenty/NevermoreEngine/commit/4bdc95304b8c001241d1154d82bd39071fac7c6b))
+
 ## [14.58.2](https://github.com/Quenty/NevermoreEngine/compare/@quenty/camera@14.58.1...@quenty/camera@14.58.2) (2026-11-18)
 
 **Note:** Version bump only for package @quenty/camera
