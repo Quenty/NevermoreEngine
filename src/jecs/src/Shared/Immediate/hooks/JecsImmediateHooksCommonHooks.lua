@@ -1,5 +1,4 @@
 --!nonstrict
-local HttpService = game:GetService("HttpService")
 --[=[
 	@class JecsImmediateHooksCommonHooks
 
@@ -9,6 +8,8 @@ local HttpService = game:GetService("HttpService")
 	`dis` is always the first optional argument, after every required argument.
 ]=]
 local require = require(script.Parent.loader).load(script)
+
+local HttpService = game:GetService("HttpService")
 
 local Blend = require("Blend")
 local Brio = require("Brio")
@@ -29,6 +30,7 @@ local ValueObject = require("ValueObject")
 local getOrCreateHookState = JecsImmediateHookUtils.getOrCreateHookState
 
 local LINEAR_WALK_EPSILON = 1e-4
+local FIND_WARN_INTERVAL_SECONDS = 5
 
 -- How many leading component values distributeIteration's fast path handles;
 -- wider queries fall back to packing values into a table per candidate.
@@ -316,12 +318,12 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 		end,
 
 		draw = function(drawnThing: any, dis: any?)
-			local _hookState, _hookMaid = getOrCreateHookState(runtime, dis)
+			local hookState, _hookMaid = getOrCreateHookState(runtime, dis)
 
-			if _hookState._drawn then
-				_hookState._drawn:Destroy()
+			if hookState._drawn then
+				hookState._drawn:Destroy()
 			end
-			_hookState._drawn = drawnThing
+			hookState._drawn = drawnThing
 
 			return drawnThing
 		end,
@@ -410,11 +412,13 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 			end
 			if
 				hookState.foundChild == nil
-				and os.clock() - hookState._startedAt > 5
-				and os.clock() - hookState._warnedAt > 5
+				and os.clock() - hookState._startedAt > FIND_WARN_INTERVAL_SECONDS
+				and os.clock() - hookState._warnedAt > FIND_WARN_INTERVAL_SECONDS
 			then
 				hookState._warnedAt = os.clock()
-				warn(`findFirstChild: not finding {name} in {parentInstance:GetFullName()} after 5 seconds...`)
+				warn(
+					`findFirstChild: not finding {name} in {parentInstance:GetFullName()} after {FIND_WARN_INTERVAL_SECONDS} seconds...`
+				)
 			end
 			return hookState.foundChild
 		end,
@@ -450,12 +454,12 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 			end
 			if
 				hookState.found == nil
-				and os.clock() - hookState._startedAt > 5
-				and os.clock() - hookState._warnedAt > 5
+				and os.clock() - hookState._startedAt > FIND_WARN_INTERVAL_SECONDS
+				and os.clock() - hookState._warnedAt > FIND_WARN_INTERVAL_SECONDS
 			then
 				hookState._warnedAt = os.clock()
 				warn(
-					`findPath: not finding {table.concat(names, "/")} in {parentInstance:GetFullName()} after 5 seconds...`
+					`findPath: not finding {table.concat(names, "/")} in {parentInstance:GetFullName()} after {FIND_WARN_INTERVAL_SECONDS} seconds...`
 				)
 			end
 			return hookState.found
@@ -620,14 +624,14 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 		end,
 
 		maid = function(dis: any?, callback: ((maid: Maid.Maid) -> any?)?)
-			local _hookState, hookMaid = getOrCreateHookState(runtime, dis, function(_state)
+			local hookState, hookMaid = getOrCreateHookState(runtime, dis, function(state)
 				if callback then
-					callback(_state.hookMaid)
+					callback(state.hookMaid)
 				end
 				return true
 			end)
-			if not _hookState.hookMaid then
-				_hookState.hookMaid = hookMaid
+			if not hookState.hookMaid then
+				hookState.hookMaid = hookMaid
 			end
 			return hookMaid
 		end,
@@ -675,7 +679,7 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 			noCache: boolean?,
 			rng: Random?
 		)
-			local hookState, _hookMaid = getOrCreateHookState(runtime, dis)
+			local hookState, hookMaid = getOrCreateHookState(runtime, dis)
 
 			local function fillChoiceArrays()
 				hookState.arrayOfValues = {}
@@ -697,7 +701,7 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 				hookState.init = true
 				fillChoiceArrays()
 				hookState.chosen = RandomUtils.weightedChoice(hookState.arrayOfValues, hookState.arrayOfWeights, rng)
-				_hookMaid:GiveTask(function()
+				hookMaid:GiveTask(function()
 					table.clear(hookState)
 				end)
 			end
@@ -741,43 +745,43 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 			currentValue: any,
 			currentTimeKey: number | nil,
 		}
-			local _hookState, _hookMaid = getOrCreateHookState(runtime, dis)
+			local hookState, hookMaid = getOrCreateHookState(runtime, dis)
 			local currClock = os.clock()
 
-			if not _hookState._init then
-				_hookState._init = true
-				_hookState._timekeyToValue = phases
-				_hookState._sortedTimeKeys = {}
-				_hookState._timeKeysVisited = {}
-				_hookState.lastCalledAt = currClock
-				_hookState.currentOverallTime = 0
-				_hookState.currentStageTime = 0
-				_hookState.currentStageDuration = nil
-				_hookState.currentStageAlpha = 0
-				_hookState.currentValue = nil
-				_hookState.currentTimeKey = nil
+			if not hookState._init then
+				hookState._init = true
+				hookState._timekeyToValue = phases
+				hookState._sortedTimeKeys = {}
+				hookState._timeKeysVisited = {}
+				hookState.lastCalledAt = currClock
+				hookState.currentOverallTime = 0
+				hookState.currentStageTime = 0
+				hookState.currentStageDuration = nil
+				hookState.currentStageAlpha = 0
+				hookState.currentValue = nil
+				hookState.currentTimeKey = nil
 
 				for timestamp, _value in phases do
-					table.insert(_hookState._sortedTimeKeys, timestamp)
-					_hookState._timeKeysVisited[timestamp] = false
+					table.insert(hookState._sortedTimeKeys, timestamp)
+					hookState._timeKeysVisited[timestamp] = false
 				end
-				table.sort(_hookState._sortedTimeKeys)
+				table.sort(hookState._sortedTimeKeys)
 
-				_hookMaid:GiveTask(function()
-					table.clear(_hookState)
+				hookMaid:GiveTask(function()
+					table.clear(hookState)
 				end)
 
-				_hookState.evaluateCurrentTimeKey = function()
-					for i, timeKey in _hookState._sortedTimeKeys do
-						if _hookState._forceInOrder then
-							local weArePastIt = _hookState.currentOverallTime >= timeKey
-							local weHaventExecutedBefore = not _hookState._timeKeysVisited[timeKey]
+				hookState.evaluateCurrentTimeKey = function()
+					for i, timeKey in hookState._sortedTimeKeys do
+						if hookState._forceInOrder then
+							local weArePastIt = hookState.currentOverallTime >= timeKey
+							local weHaventExecutedBefore = not hookState._timeKeysVisited[timeKey]
 							if weArePastIt and weHaventExecutedBefore then
 								return timeKey
 							end
 						end
-						if _hookState.currentOverallTime < timeKey then
-							local prevTimeKey = _hookState._sortedTimeKeys[i - 1]
+						if hookState.currentOverallTime < timeKey then
+							local prevTimeKey = hookState._sortedTimeKeys[i - 1]
 							if prevTimeKey then
 								return prevTimeKey
 							else
@@ -785,29 +789,29 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 							end
 						end
 					end
-					return _hookState._sortedTimeKeys[#_hookState._sortedTimeKeys]
+					return hookState._sortedTimeKeys[#hookState._sortedTimeKeys]
 				end
-				_hookState.evaluateAndReturnValue = function()
-					local timeKey = _hookState.evaluateCurrentTimeKey()
+				hookState.evaluateAndReturnValue = function()
+					local timeKey = hookState.evaluateCurrentTimeKey()
 					if timeKey then
-						if _hookState.currentTimeKey ~= timeKey then
-							_hookState.currentStageTime = 0
+						if hookState.currentTimeKey ~= timeKey then
+							hookState.currentStageTime = 0
 						end
-						_hookState.currentTimeKey = timeKey
-						local value = _hookState._timekeyToValue[timeKey]
-						_hookState.currentValue = value
-						_hookState._timeKeysVisited[timeKey] = true
+						hookState.currentTimeKey = timeKey
+						local value = hookState._timekeyToValue[timeKey]
+						hookState.currentValue = value
+						hookState._timeKeysVisited[timeKey] = true
 						return value
 					end
 					return nil
 				end
-				_hookState.evaluateCurrentStageDuration = function()
-					local currentTimeKey = _hookState.currentTimeKey
+				hookState.evaluateCurrentStageDuration = function()
+					local currentTimeKey = hookState.currentTimeKey
 					if currentTimeKey == nil then
 						return nil
 					end
 
-					local sortedTimeKeys = _hookState._sortedTimeKeys
+					local sortedTimeKeys = hookState._sortedTimeKeys
 					local currentIndex = table.find(sortedTimeKeys, currentTimeKey)
 					local nextTimeKey = currentIndex and sortedTimeKeys[currentIndex + 1]
 					if nextTimeKey == nil then
@@ -823,32 +827,32 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 				end
 			end
 
-			_hookState._forceInOrder = forceInOrder == true
+			hookState._forceInOrder = forceInOrder == true
 
-			local timeSinceLastCall = currClock - _hookState.lastCalledAt
-			_hookState.currentOverallTime += timeSinceLastCall
-			_hookState.currentStageTime += timeSinceLastCall
-			_hookState.lastCalledAt = currClock
-			_hookState.evaluateAndReturnValue()
-			if _hookState.currentTimeKey ~= nil then
-				_hookState.currentStageTime = math.max(_hookState.currentOverallTime - _hookState.currentTimeKey, 0)
+			local timeSinceLastCall = currClock - hookState.lastCalledAt
+			hookState.currentOverallTime += timeSinceLastCall
+			hookState.currentStageTime += timeSinceLastCall
+			hookState.lastCalledAt = currClock
+			hookState.evaluateAndReturnValue()
+			if hookState.currentTimeKey ~= nil then
+				hookState.currentStageTime = math.max(hookState.currentOverallTime - hookState.currentTimeKey, 0)
 			end
-			_hookState.currentStageDuration = _hookState.evaluateCurrentStageDuration()
-			if _hookState.currentStageDuration then
-				_hookState.currentStageAlpha =
-					math.clamp(_hookState.currentStageTime / _hookState.currentStageDuration, 0, 1)
+			hookState.currentStageDuration = hookState.evaluateCurrentStageDuration()
+			if hookState.currentStageDuration then
+				hookState.currentStageAlpha =
+					math.clamp(hookState.currentStageTime / hookState.currentStageDuration, 0, 1)
 			else
-				_hookState.currentStageAlpha = if _hookState.currentTimeKey == nil then 0 else 1
+				hookState.currentStageAlpha = if hookState.currentTimeKey == nil then 0 else 1
 			end
 
 			return {
-				lastCalledAt = _hookState.lastCalledAt,
-				currentOverallTime = _hookState.currentOverallTime,
-				currentStageTime = _hookState.currentStageTime,
-				currentStageDuration = _hookState.currentStageDuration,
-				currentStageAlpha = _hookState.currentStageAlpha,
-				currentValue = _hookState.currentValue,
-				currentTimeKey = _hookState.currentTimeKey,
+				lastCalledAt = hookState.lastCalledAt,
+				currentOverallTime = hookState.currentOverallTime,
+				currentStageTime = hookState.currentStageTime,
+				currentStageDuration = hookState.currentStageDuration,
+				currentStageAlpha = hookState.currentStageAlpha,
+				currentValue = hookState.currentValue,
+				currentTimeKey = hookState.currentTimeKey,
 			}
 		end,
 
@@ -868,46 +872,46 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 			currentTimeKey: number | nil,
 			isHeld: boolean,
 		}
-			local _hookState, _hookMaid = getOrCreateHookState(runtime, dis)
+			local hookState, hookMaid = getOrCreateHookState(runtime, dis)
 			local currClock = os.clock()
 
-			if not _hookState._init then
-				_hookState._init = true
-				_hookState._sortedTimeKeys = {}
-				_hookState._timeKeysVisited = {}
-				_hookState._heldTimeKey = nil
-				_hookState.lastCalledAt = currClock
-				_hookState.currentOverallTime = 0
-				_hookState.currentStageTime = 0
-				_hookState.currentStageDuration = nil
-				_hookState.currentStageAlpha = 0
-				_hookState.currentCallback = nil
-				_hookState.currentTimeKey = nil
-				_hookState.hold = false
+			if not hookState._init then
+				hookState._init = true
+				hookState._sortedTimeKeys = {}
+				hookState._timeKeysVisited = {}
+				hookState._heldTimeKey = nil
+				hookState.lastCalledAt = currClock
+				hookState.currentOverallTime = 0
+				hookState.currentStageTime = 0
+				hookState.currentStageDuration = nil
+				hookState.currentStageAlpha = 0
+				hookState.currentCallback = nil
+				hookState.currentTimeKey = nil
+				hookState.hold = false
 
 				for timestamp, _callback in phases do
-					table.insert(_hookState._sortedTimeKeys, timestamp)
-					_hookState._timeKeysVisited[timestamp] = false
+					table.insert(hookState._sortedTimeKeys, timestamp)
+					hookState._timeKeysVisited[timestamp] = false
 				end
-				table.sort(_hookState._sortedTimeKeys)
+				table.sort(hookState._sortedTimeKeys)
 
-				_hookMaid:GiveTask(function()
-					table.clear(_hookState)
+				hookMaid:GiveTask(function()
+					table.clear(hookState)
 				end)
-				_hookState.evaluateCurrentTimeKey = function()
-					if _hookState._heldTimeKey ~= nil then
-						return _hookState._heldTimeKey
+				hookState.evaluateCurrentTimeKey = function()
+					if hookState._heldTimeKey ~= nil then
+						return hookState._heldTimeKey
 					end
-					for i, timeKey in _hookState._sortedTimeKeys do
-						if _hookState._forceInOrder then
-							local weArePastIt = _hookState.currentOverallTime >= timeKey
-							local weHaventExecutedBefore = not _hookState._timeKeysVisited[timeKey]
+					for i, timeKey in hookState._sortedTimeKeys do
+						if hookState._forceInOrder then
+							local weArePastIt = hookState.currentOverallTime >= timeKey
+							local weHaventExecutedBefore = not hookState._timeKeysVisited[timeKey]
 							if weArePastIt and weHaventExecutedBefore then
 								return timeKey
 							end
 						end
-						if _hookState.currentOverallTime < timeKey then
-							local prevTimeKey = _hookState._sortedTimeKeys[i - 1]
+						if hookState.currentOverallTime < timeKey then
+							local prevTimeKey = hookState._sortedTimeKeys[i - 1]
 							if prevTimeKey then
 								return prevTimeKey
 							else
@@ -915,15 +919,15 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 							end
 						end
 					end
-					return _hookState._sortedTimeKeys[#_hookState._sortedTimeKeys]
+					return hookState._sortedTimeKeys[#hookState._sortedTimeKeys]
 				end
-				_hookState.evaluateCurrentStageDuration = function()
-					local currentTimeKey = _hookState.currentTimeKey
+				hookState.evaluateCurrentStageDuration = function()
+					local currentTimeKey = hookState.currentTimeKey
 					if currentTimeKey == nil then
 						return nil
 					end
 
-					local sortedTimeKeys = _hookState._sortedTimeKeys
+					local sortedTimeKeys = hookState._sortedTimeKeys
 					local currentIndex = table.find(sortedTimeKeys, currentTimeKey)
 					local nextTimeKey = currentIndex and sortedTimeKeys[currentIndex + 1]
 					if nextTimeKey == nil then
@@ -939,54 +943,54 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 				end
 			end
 
-			_hookState._forceInOrder = forceInOrder == true
+			hookState._forceInOrder = forceInOrder == true
 
-			local timeSinceLastCall = currClock - _hookState.lastCalledAt
-			_hookState.currentOverallTime += timeSinceLastCall
-			_hookState.currentStageTime += timeSinceLastCall
-			_hookState.lastCalledAt = currClock
-			local timeKey = _hookState.evaluateCurrentTimeKey()
+			local timeSinceLastCall = currClock - hookState.lastCalledAt
+			hookState.currentOverallTime += timeSinceLastCall
+			hookState.currentStageTime += timeSinceLastCall
+			hookState.lastCalledAt = currClock
+			local timeKey = hookState.evaluateCurrentTimeKey()
 			if timeKey then
-				if _hookState.currentTimeKey ~= timeKey then
-					_hookState.currentStageTime = 0
+				if hookState.currentTimeKey ~= timeKey then
+					hookState.currentStageTime = 0
 				end
-				_hookState.currentTimeKey = timeKey
-				_hookState.currentStageDuration = _hookState.evaluateCurrentStageDuration()
-				if _hookState.currentStageDuration then
-					_hookState.currentStageAlpha =
-						math.clamp(_hookState.currentStageTime / _hookState.currentStageDuration, 0, 1)
+				hookState.currentTimeKey = timeKey
+				hookState.currentStageDuration = hookState.evaluateCurrentStageDuration()
+				if hookState.currentStageDuration then
+					hookState.currentStageAlpha =
+						math.clamp(hookState.currentStageTime / hookState.currentStageDuration, 0, 1)
 				else
-					_hookState.currentStageAlpha = 1
+					hookState.currentStageAlpha = 1
 				end
 				local callback = phases[timeKey]
-				_hookState.currentCallback = callback
-				_hookState._timeKeysVisited[timeKey] = true
+				hookState.currentCallback = callback
+				hookState._timeKeysVisited[timeKey] = true
 				if callback then
-					_hookState.hold = false
-					local result: any = callback(_hookState)
-					if result == false or _hookState.hold then
-						_hookState._heldTimeKey = timeKey
+					hookState.hold = false
+					local result: any = callback(hookState)
+					if result == false or hookState.hold then
+						hookState._heldTimeKey = timeKey
 					else
-						_hookState._heldTimeKey = nil
+						hookState._heldTimeKey = nil
 					end
 				else
-					_hookState._heldTimeKey = nil
+					hookState._heldTimeKey = nil
 				end
 			else
-				_hookState.currentStageDuration = nil
-				_hookState.currentStageAlpha = 0
-				_hookState._heldTimeKey = nil
+				hookState.currentStageDuration = nil
+				hookState.currentStageAlpha = 0
+				hookState._heldTimeKey = nil
 			end
 
 			return {
-				lastCalledAt = _hookState.lastCalledAt,
-				currentOverallTime = _hookState.currentOverallTime,
-				currentStageTime = _hookState.currentStageTime,
-				currentStageDuration = _hookState.currentStageDuration,
-				currentStageAlpha = _hookState.currentStageAlpha,
-				currentCallback = _hookState.currentCallback,
-				currentTimeKey = _hookState.currentTimeKey,
-				isHeld = _hookState._heldTimeKey ~= nil,
+				lastCalledAt = hookState.lastCalledAt,
+				currentOverallTime = hookState.currentOverallTime,
+				currentStageTime = hookState.currentStageTime,
+				currentStageDuration = hookState.currentStageDuration,
+				currentStageAlpha = hookState.currentStageAlpha,
+				currentCallback = hookState.currentCallback,
+				currentTimeKey = hookState.currentTimeKey,
+				isHeld = hookState._heldTimeKey ~= nil,
 			}
 		end,
 
@@ -1338,8 +1342,8 @@ return function(runtime: JecsImmediateHookUtils.ImmediateRuntime_Jecs_HookBook<a
 		end,
 
 		throttle = function(seconds: number, dis: any?, delayOnFirstCall: boolean?)
-			local hookState, _hookMaid = getOrCreateHookState(runtime, dis, function(_state)
-				return _state.lastRanAtClock == nil or (os.clock() - _state.lastRanAtClock) >= (_state.seconds or 0)
+			local hookState, _hookMaid = getOrCreateHookState(runtime, dis, function(state)
+				return state.lastRanAtClock == nil or (os.clock() - state.lastRanAtClock) >= (state.seconds or 0)
 			end)
 			hookState.seconds = seconds
 

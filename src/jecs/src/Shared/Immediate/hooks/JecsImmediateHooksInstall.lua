@@ -1,6 +1,6 @@
 --!nonstrict
 --[=[
-	@class ImmediateHooksInstall
+	@class JecsImmediateHooksInstall
 
 	Runtime decorator: adds hookBook + hook components, and registers
 	scheduler middleware (rtbuffer flush after each system, hook GC after the tick).

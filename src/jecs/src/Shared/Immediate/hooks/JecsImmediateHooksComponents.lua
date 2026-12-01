@@ -1,6 +1,9 @@
 --!nonstrict
+--[=[
+	@class JecsImmediateHooksComponents
 
--- Components to manage hook state and cleanup.
+	Factory for the components that hold hook state and drive hook cleanup.
+]=]
 
 local require = require(script.Parent.loader).load(script)
 
