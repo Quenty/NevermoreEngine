@@ -16,15 +16,19 @@
 	@class TeleportDataEnvelopeUtils
 ]=]
 
-local HttpService = game:GetService("HttpService")
+local require = require(script.Parent.loader).load(script)
 
-local TeleportDataEnvelopeUtils = {}
+local Table = require("Table")
+
+local HttpService = game:GetService("HttpService")
 
 -- Reserved top-level keys. Providers contribute keys *inside* a slice, never at the envelope root,
 -- so these only collide with a hand-written flat table that itself uses one of these names -- which
 -- is why they are namespaced.
 local SHARED_KEY = "__shared"
 local PER_PLAYER_KEY = "__perPlayer"
+
+local TeleportDataEnvelopeUtils = {}
 
 -- Roblox's TeleportData has no hard limit, but payloads past ~250 KB "usually fail, leading to lost
 -- data or errors", so we treat that as the ceiling and warn with margin below it (JSONEncode length
@@ -101,18 +105,14 @@ function TeleportDataEnvelopeUtils.readSlice(raw: any, userId: number | string):
 
 	local shared = raw[SHARED_KEY]
 	if type(shared) == "table" then
-		for key, value in shared do
-			merged[key] = value
-		end
+		merged = Table.merge(merged, shared)
 	end
 
 	local perPlayer = raw[PER_PLAYER_KEY]
 	if type(perPlayer) == "table" then
 		local slice = perPlayer[tostring(userId)]
 		if type(slice) == "table" then
-			for key, value in slice do
-				merged[key] = value
-			end
+			merged = Table.merge(merged, slice)
 		end
 	end
 
@@ -147,16 +147,12 @@ function TeleportDataEnvelopeUtils.readMergedSlice(
 	-- Non-trusted first, then trusted overwrites -- so a client can never override a key the server set.
 	local nonTrusted = TeleportDataEnvelopeUtils.readSlice(nonTrustedRaw, userId)
 	if nonTrusted ~= nil then
-		for key, value in nonTrusted do
-			merged[key] = value
-		end
+		merged = Table.merge(merged, nonTrusted)
 	end
 
 	local trusted = TeleportDataEnvelopeUtils.readSlice(trustedRaw, userId)
 	if trusted ~= nil then
-		for key, value in trusted do
-			merged[key] = value
-		end
+		merged = Table.merge(merged, trusted)
 	end
 
 	if next(merged) == nil then

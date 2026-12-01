@@ -22,11 +22,10 @@ local TeleportFailedReportUtils = require("TeleportFailedReportUtils")
 
 -- Roblox refuses teleports for transient reasons, so the default is patient.
 local DEFAULT_MAX_ATTEMPTS = 5
-local DEFAULT_RETRY_WAIT = 10
+local DEFAULT_RETRY_WAIT_SECONDS = 10
 
--- Flat by default, matching the fixed wait this retried with before it was built on
--- PromiseRetryUtils. Retries are rare enough now (only three results reach one) that backing off
--- further mostly just holds the player at a loading screen.
+-- Flat by default. Retries are rare (only three results reach one), so backing off further mostly
+-- just holds the player at a loading screen.
 local DEFAULT_EXPONENTIAL = 1
 
 local TeleportServiceUtils = {}
@@ -55,9 +54,7 @@ export type MockTeleport = {
 	back out of the options when a call passes those instead.
 
 	`initFailedGraceSeconds` is how long a *server* attempt keeps listening for a refusal the engine
-	raises after it has already accepted the request (see
-	[TeleportServiceUtils._promiseTeleportServerAttempt]). Unset -- the default -- resolves on acceptance,
-	which is what every server call did before this existed.
+	raises after it has already accepted the request. Unset, the default, resolves on acceptance.
 
 	@type TeleportConfig { teleportData: { [string]: any }?, teleportOptions: TeleportOptions?, maxAttempts: number?, retryWait: number?, exponential: number?, printWarning: boolean?, initFailedGraceSeconds: number? }
 	@within TeleportServiceUtils
@@ -73,7 +70,7 @@ export type TeleportConfig = {
 }
 
 --[=[
-	[TeleportConfig] under the name it had while only a client retried.
+	Alias of [TeleportConfig], kept for existing callers.
 
 	@type TeleportClientConfig TeleportConfig
 	@within TeleportServiceUtils
@@ -82,7 +79,7 @@ export type TeleportClientConfig = TeleportConfig
 
 --[=[
 	Mock-aware `TeleportService:Teleport(placeId, player, teleportData)`, yielded out of
-	[TeleportServiceUtils.promiseTeleport] -- so it retries like every other teleport now, and answers
+	[TeleportServiceUtils.promiseTeleport] -- so it retries like every other teleport, and answers
 	whether the player is going anywhere rather than only whether the call was made.
 
 	A client teleport that works ends with the player gone, so on the happy path this never returns:
@@ -146,7 +143,7 @@ end
 
 --[=[
 	Mock-aware `TeleportService:TeleportAsync(placeId, players, teleportOptions)`, yielded out of
-	[TeleportServiceUtils.promiseTeleport] -- so it retries like every other teleport now, and throws
+	[TeleportServiceUtils.promiseTeleport] -- so it retries like every other teleport, and throws
 	what the last attempt threw. Mock players in the batch are recorded (with the options' teleport
 	data) and dropped from the engine call; a batch of only mocks skips the engine and returns nil.
 
@@ -320,7 +317,7 @@ end
 	A server teleport resolves as soon as the engine accepts the request, which is not the same as the
 	player going anywhere: a refusal raised afterwards (`Unauthorized`, most of all) would otherwise
 	never reach the caller at all. `config.initFailedGraceSeconds` holds each attempt open that long to
-	catch one -- see [TeleportServiceUtils._promiseTeleportServerAttempt]. Worth setting wherever
+	catch one. Worth setting wherever
 	something is waiting on the hop, because without it a refused teleport is indistinguishable from one
 	still on its way.
 
@@ -329,7 +326,7 @@ end
 	as text.
 
 	```lua
-	-- Server: a batch, and the options every call passed before this was unified still work
+	-- Server: a batch, with optional TeleportOptions
 	TeleportServiceUtils.promiseTeleport(placeId, { player }, teleportOptions)
 
 	-- Client: itself
@@ -353,7 +350,7 @@ function TeleportServiceUtils.promiseTeleport(
 
 	local config = TeleportServiceUtils._normalizeTeleportConfig(configOrOptions)
 	local maxAttempts = config.maxAttempts or DEFAULT_MAX_ATTEMPTS
-	local retryWait = config.retryWait or DEFAULT_RETRY_WAIT
+	local retryWait = config.retryWait or DEFAULT_RETRY_WAIT_SECONDS
 
 	assert(config.teleportData == nil or type(config.teleportData) == "table", "Bad config.teleportData")
 	assert(type(maxAttempts) == "number" and maxAttempts >= 1, "Bad config.maxAttempts")
@@ -399,7 +396,7 @@ function TeleportServiceUtils.promiseTeleport(
 end
 
 --[=[
-	[TeleportServiceUtils.promiseTeleport] under the name a client used before either realm shared it.
+	Client-only alias of [TeleportServiceUtils.promiseTeleport].
 
 	@client
 	@deprecated 10.3.0 -- Use [TeleportServiceUtils.promiseTeleport], which does this in either realm.
@@ -509,9 +506,8 @@ function TeleportServiceUtils._executeTeleportServer(
 end
 
 --[[
-	One shape out of the two callers pass: a bare TeleportOptions -- what every server call passed
-	before the realms shared this -- reads as a config carrying it, with its teleport data lifted out
-	for a client that has no use for the options themselves.
+	One shape out of the two callers pass: a bare TeleportOptions reads as a config carrying it, with
+	its teleport data lifted out for a client that has no use for the options themselves.
 ]]
 function TeleportServiceUtils._normalizeTeleportConfig(
 	configOrOptions: (TeleportConfig | TeleportOptions)?
