@@ -46,6 +46,8 @@ describe("SoundGroupPathUtils.findSoundGroup(soundGroupPath, root)", function()
 		music.Parent = master
 
 		expect(SoundGroupPathUtils.findSoundGroup("Master.Music", root)).toEqual(music)
+
+		root:Destroy()
 	end)
 
 	it("should return nil when the path does not resolve to a sound group", function()
@@ -55,6 +57,8 @@ describe("SoundGroupPathUtils.findSoundGroup(soundGroupPath, root)", function()
 		folder.Parent = root
 
 		expect(SoundGroupPathUtils.findSoundGroup("Master", root)).toEqual(nil)
+
+		root:Destroy()
 	end)
 end)
 
@@ -70,6 +74,8 @@ describe("SoundGroupPathUtils.findOrCreateSoundGroup(soundGroupPath, root)", fun
 		expect(master.Name).toEqual("Master")
 		expect(master.Volume).toEqual(1)
 		expect(master.Parent).toEqual(root)
+
+		root:Destroy()
 	end)
 
 	it("should reuse an existing sound group without changing its volume", function()
@@ -83,5 +89,7 @@ describe("SoundGroupPathUtils.findOrCreateSoundGroup(soundGroupPath, root)", fun
 
 		expect(found).toEqual(master)
 		expect(found.Volume).toEqual(0.25)
+
+		root:Destroy()
 	end)
 end)

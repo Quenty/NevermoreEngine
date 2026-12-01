@@ -15,10 +15,6 @@ local SoundGroupPathUtils = {}
 export type InstancePath = InstancePathUtils.InstancePath
 export type InstancePathTable = InstancePathUtils.InstancePathTable
 
-local function onCreateSoundGroup(instance: Instance)
-	(instance :: SoundGroup).Volume = 1
-end
-
 --[=[
 	Checks if the given string is a valid sound group path.
 
@@ -69,11 +65,15 @@ function SoundGroupPathUtils.findOrCreateSoundGroup(soundGroupPath: InstancePath
 
 	local parent = root or SoundService
 	return InstancePathUtils.findOrCreateInstance(
-			parent,
-			soundGroupPath,
-			"SoundGroup",
-			onCreateSoundGroup
-		) :: SoundGroup
+		parent,
+		soundGroupPath,
+		"SoundGroup",
+		SoundGroupPathUtils._onCreateSoundGroup
+	) :: SoundGroup
+end
+
+function SoundGroupPathUtils._onCreateSoundGroup(instance: Instance)
+	(instance :: SoundGroup).Volume = 1
 end
 
 return SoundGroupPathUtils

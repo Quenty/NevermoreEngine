@@ -24,7 +24,7 @@ SoundEffectsRegistry.__index = SoundEffectsRegistry
 export type SoundEffectsRegistry =
 	typeof(setmetatable(
 		{} :: {
-			_pathToEffectList: ObservableMap.ObservableMap<string, SoundEffectsList.SoundEffectsList>,
+			_effectListByPath: ObservableMap.ObservableMap<string, SoundEffectsList.SoundEffectsList>,
 			_activeEffectsPathSet: ObservableSet.ObservableSet<string>,
 		},
 		{} :: typeof({ __index = SoundEffectsRegistry })
@@ -34,12 +34,19 @@ export type SoundEffectsRegistry =
 function SoundEffectsRegistry.new(): SoundEffectsRegistry
 	local self: SoundEffectsRegistry = setmetatable(BaseObject.new() :: any, SoundEffectsRegistry)
 
-	self._pathToEffectList = self._maid:Add(ObservableMap.new())
+	self._effectListByPath = self._maid:Add(ObservableMap.new())
 	self._activeEffectsPathSet = self._maid:Add(ObservableSet.new())
 
 	return self
 end
 
+--[=[
+	Pushes an effect that is applied to every sound group or sound at the given path.
+
+	@param soundGroupPath string
+	@param effect SoundEffectApplier
+	@return () -> () -- Cleanup call
+]=]
 function SoundEffectsRegistry.PushEffect(
 	self: SoundEffectsRegistry,
 	soundGroupPath: string,
@@ -52,6 +59,13 @@ function SoundEffectsRegistry.PushEffect(
 	return effectsList:PushEffect(effect)
 end
 
+--[=[
+	Applies the effects pushed at the given path to the instance, until the returned cleanup is called.
+
+	@param soundGroupPath string
+	@param instance SoundGroup | Sound
+	@return () -> () -- Cleanup call
+]=]
 function SoundEffectsRegistry.ApplyEffects(
 	self: SoundEffectsRegistry,
 	soundGroupPath: string,
@@ -64,6 +78,11 @@ function SoundEffectsRegistry.ApplyEffects(
 	return effectsList:ApplyEffects(instance)
 end
 
+--[=[
+	Observes every path that currently has effects pushed to it.
+
+	@return Observable<Brio<string>>
+]=]
 function SoundEffectsRegistry.ObserveActiveEffectsPathBrios(
 	self: SoundEffectsRegistry
 ): Observable.Observable<Brio.Brio<string>>
@@ -76,7 +95,7 @@ function SoundEffectsRegistry._getOrCreateEffectList(
 ): SoundEffectsList.SoundEffectsList
 	assert(SoundGroupPathUtils.isSoundGroupPath(soundGroupPath), "Bad soundGroupPath")
 
-	local found = self._pathToEffectList:Get(soundGroupPath)
+	local found = self._effectListByPath:Get(soundGroupPath)
 	if found then
 		return found
 	end
@@ -100,7 +119,7 @@ function SoundEffectsRegistry._getOrCreateEffectList(
 
 	self._maid[soundEffectsList] = maid
 
-	maid:Add(self._pathToEffectList:Set(soundGroupPath, soundEffectsList))
+	maid:Add(self._effectListByPath:Set(soundGroupPath, soundEffectsList))
 
 	return soundEffectsList
 end
