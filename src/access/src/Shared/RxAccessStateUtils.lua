@@ -40,6 +40,25 @@ function RxAccessStateUtils.ofStatic(value: any): Observable.Observable<any>
 end
 
 --[=[
+	The value an observable holds right now: subscribes, keeps what it emits synchronously, and lets go.
+
+	Keeps the **last** synchronous emission, not the first. Access observables open on unresolved before
+	anything is looked up, so the first emission would read unresolved however well resolved the answer is.
+
+	@param observable Observable<T>
+	@return T?
+]=]
+function RxAccessStateUtils.getLatestValue(observable: any): any
+	local latest = nil
+	local subscription = observable:Subscribe(function(value)
+		latest = value
+	end)
+	subscription:Destroy()
+
+	return latest
+end
+
+--[=[
 	Emits unresolved immediately, then everything the source emits.
 
 	@return (Observable<boolean?>) -> Observable<boolean?>

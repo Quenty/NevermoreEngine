@@ -61,6 +61,7 @@ local Promise = require("Promise")
 local Rx = require("Rx")
 local RxAccessStateUtils = require("RxAccessStateUtils")
 local ServiceBag = require("ServiceBag")
+local Table = require("Table")
 local TieRealmService = require("TieRealmService")
 local TieRealms = require("TieRealms")
 local ValueObject = require("ValueObject")
@@ -157,12 +158,12 @@ export type AccessDataService = typeof(setmetatable(
 		_maid: Maid.Maid,
 		_tieRealmService: any,
 		-- Highest priority first, so the merge reads the array in order.
-		-- Loosely typed for the same reason AccessFeature's fact list is: an array of a BaseObject-derived
-		-- class does not unify with itself under the old solver, and the cascade reaches every caller.
+		-- Loosely typed: an array of a BaseObject-derived class does not unify with itself under the old
+		-- solver, and the cascade reaches every caller.
 		_layersByFactName: { [string]: { any } },
 		_features: any,
-		-- Weak keys, same as AccessFact's cache: a player who left takes their overrides with them without
-		-- anything having to watch for it, which also keeps a PlayerMock working in tests.
+		-- Weak keys: a player who left takes their overrides with them without anything having to watch
+		-- for it, which also keeps a PlayerMock working in tests.
 		_overridesByPlayer: { [any]: any },
 		-- True while the player is here. Weak-keyed like the rest: a departed player's entry is left false
 		-- rather than removed, so anything asking about them afterwards completes at once instead of
@@ -453,13 +454,7 @@ function AccessDataService.IsFeatureAllowedByName(
 	featureName: string,
 	subject: any?
 ): boolean
-	-- The LAST synchronous emission, not the first. Every access observable opens on unresolved before
-	-- anything is looked up, so taking the first answer means always taking "nobody knows yet".
-	local state = nil
-	local subscription = self:ObserveFeatureAllowedStateByName(player, featureName, subject):Subscribe(function(value)
-		state = value
-	end)
-	subscription:Destroy()
+	local state = RxAccessStateUtils.getLatestValue(self:ObserveFeatureAllowedStateByName(player, featureName, subject))
 
 	return state ~= nil and AccessStateUtils.isAllowed(state)
 end
@@ -660,10 +655,6 @@ function AccessDataService.RegisterFact(self: AccessDataService, fact: AccessFac
 		end
 		unregistered = true
 
-		-- The array this fact was inserted into, not whatever the registry currently points at. Destroy
-		-- clears the registry table, but a live report closure still holds the array -- so going through
-		-- the registry would find nothing, leave the fact in that array, and let the next emission call a
-		-- method on an object whose metatable is about to be nil.
 		-- The array this fact was inserted into, not whatever the registry currently points at. The two come
 		-- apart in two ways: Destroy clears the registry table, and re-registering the same name after the
 		-- last layer left builds a fresh array. Either way a report already subscribed still holds the old
@@ -787,8 +778,8 @@ function AccessDataService.RegisterFeature(self: AccessDataService, feature: Acc
 		remove()
 	end
 
-	-- Same reason as a fact's: a destroyed feature left in the registry is one every reader would call
-	-- methods on. See RegisterFact.
+	-- A destroyed feature left in the registry is one every reader would call methods on. BaseObject runs
+	-- the feature's own maid before nilling its metatable, so this unregisters it while it is still usable.
 	feature._maid:GiveTask(unregister)
 
 	return unregister
@@ -836,10 +827,7 @@ end
 	@return { string }
 ]=]
 function AccessDataService.GetFactNames(self: AccessDataService): { string }
-	local names = {}
-	for factName in self._layersByFactName do
-		table.insert(names, factName)
-	end
+	local names = Table.keys(self._layersByFactName)
 	table.sort(names)
 
 	return names
@@ -884,9 +872,8 @@ function AccessDataService.ObserveFeature(
 	assert(player, "Bad player")
 	assert(AccessFeature.isAccessFeature(feature), "Bad feature")
 	-- Refused rather than answered. Asking a per-thing gate about no thing has no meaning, and the compute
-	-- behind it was written expecting the thing -- which is how the flag's absence crashed a purchase gate
-	-- in the first place. Skipping it in the tracker was never enough on its own: a direct call, a console
-	-- command with the argument left off, or a policy all reach here too.
+	-- behind it was written expecting the thing. Checked here rather than only in the per-player tracker,
+	-- because a direct call, a console command with the argument left off, or a policy all reach here too.
 	assert(
 		not (feature:RequiresSubject() and subject == nil),
 		`[AccessDataService] - Feature {feature:GetFeatureName()} requires a subject. Pass the thing being `
@@ -1099,9 +1086,9 @@ function AccessDataService.ObserveFactReport(
 ): Observable.Observable<AccessFactReport>
 	assert(player, "Bad player")
 
-	-- Warned about, not thrown on, and for the same reason _observeFactState tolerates it: a feature
-	-- widened by a server-only push names facts this realm may never have heard of, and the readout that
-	-- would explain that is the last thing that should be the one to die.
+	-- Warned about, not thrown on: a feature widened by a server-only push names facts this realm
+	-- may never have heard of, and the readout that would explain that is the last thing that
+	-- should be the one to die.
 	if not (self:HasFact(factName) or self:_hasServerFactValue(player, factName)) then
 		self:_warnMissingFactOnce(factName)
 	end
@@ -1124,10 +1111,6 @@ function AccessDataService.ObserveFactReport(
 		Rx.map(function(latest: { [string]: any }): AccessFactReport
 			local overrides = (latest.overrides or EMPTY_OVERRIDE_STATE) :: OverrideState
 			local replicatedOverrides = (latest.replicatedOverrides or EMPTY_OVERRIDE_STATE) :: OverrideState
-			-- Only a live layer is asked anything. Unregistering on destroy keeps dead ones out of here in
-			-- the first place, but teardown order is not ours to control and a merge already in flight must
-			-- not be taken down by a layer that went while it was running -- a destroyed BaseObject has no
-			-- metatable, so every method on it is missing rather than merely unhelpful.
 			-- Only a live layer is asked anything. Unregistering on destroy should keep dead ones out of
 			-- here, and this is the belt: teardown order is not ours to control, and a merge already in
 			-- flight must not be taken down by a layer that went while it was running. A destroyed
@@ -1260,8 +1243,7 @@ function AccessDataService.ObserveFeatureReport(
 		state = self:ObserveFeature(player, feature, subject),
 		facts = Rx.combineLatest(factSources),
 		-- Reported beside the facts, because for a per-thing gate the answer is as often "this egg is
-		-- already collected" as it is "this player does not own the game", and only one of those was
-		-- visible before.
+		-- already collected" as it is "this player does not own the game".
 		context = feature:ObserveContext(subject),
 		features = self:_observeFeatureInputs(player, feature, subject),
 	}):Pipe({
@@ -1343,14 +1325,9 @@ function AccessDataService._replicatedContribution(
 	}
 end
 
---[=[
+--[[
 	The merge, as a pure function: layers highest priority first, the first that contributes decides.
-
-	@param factName string
-	@param contributions { { source: string, priority: number, contribution: AccessFactContribution } }
-	@return AccessFactReport
-	@private
-]=]
+]]
 function AccessDataService._mergeContributions(
 	factName: string,
 	contributions: {
@@ -1516,17 +1493,13 @@ function AccessDataService.SetServerFactValue(
 	assert(type(factName) == "string", "Bad factName")
 	assert(type(value) == "boolean" or value == nil, "Bad value")
 
-	local store = self._serverValuesByPlayer[player]
-	if not store then
-		store = ValueObject.new({})
-		self._serverValuesByPlayer[player] = store
-	end
+	local serverValues = self:_getServerValues(player)
 
-	local next = table.clone(store.Value)
+	local updated = table.clone(serverValues.Value)
 	-- Boxed, so "the server says unresolved" is distinguishable from "the server has not said anything",
 	-- which is the difference between overriding and not.
-	next[factName] = { value = value, abstained = abstained, metadata = metadata }
-	store.Value = next
+	updated[factName] = { value = value, abstained = abstained, metadata = metadata }
+	serverValues.Value = updated
 end
 
 --[[
@@ -1544,13 +1517,7 @@ function AccessDataService._observeServerFactValue(
 	player: Player,
 	factName: string
 ): Observable.Observable<boolean?>
-	local store = self._serverValuesByPlayer[player]
-	if not store then
-		store = ValueObject.new({})
-		self._serverValuesByPlayer[player] = store
-	end
-
-	return store:Observe():Pipe({
+	return self:_getServerValues(player):Observe():Pipe({
 		Rx.map(function(values: { [string]: any })
 			-- The whole entry, not its value: "no entry" and "an entry whose value is nil" are different
 			-- states and the combine needs to tell them apart.
@@ -1618,7 +1585,24 @@ function AccessDataService._observeReplicatedOverrides(
 	return self:_getReplicatedOverrides(player):Observe() :: any
 end
 
--- Same weak-keyed, made-on-first-use shape as the local overrides, and for the same reasons.
+--[[
+	Created on first use, and not held by the maid, so the weak keys can still let a departed player go.
+]]
+function AccessDataService._getServerValues(self: AccessDataService, player: Player): ValueObject.ValueObject<any>
+	local existing = self._serverValuesByPlayer[player]
+	if existing then
+		return existing
+	end
+
+	local serverValues = ValueObject.new({})
+	self._serverValuesByPlayer[player] = serverValues
+
+	return serverValues
+end
+
+--[[
+	Created on first use, and not held by the maid, so the weak keys can still let a departed player go.
+]]
 function AccessDataService._getReplicatedOverrides(
 	self: AccessDataService,
 	player: Player

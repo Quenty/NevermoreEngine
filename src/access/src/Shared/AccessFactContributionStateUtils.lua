@@ -2,9 +2,8 @@
 --[=[
 	Moving between an [AccessFactContributionState] and the plain values authors write.
 
-	Authoring stays cheap -- a resolver may still return `true`, `false`, or an observable of `boolean?`
-	-- and the boundary names what arrived. What is no longer possible is an unlabelled nil reaching the
-	merge, where it used to mean two different things depending on where you looked.
+	Authoring stays cheap -- a resolver may return `true`, `false`, or an observable of `boolean?` -- and
+	the boundary names what arrived, so an unlabelled nil never reaches the merge.
 
 	@class AccessFactContributionStateUtils
 ]=]
@@ -16,8 +15,8 @@ local AccessFactContributionState = require("AccessFactContributionState")
 local AccessFactContributionStateUtils = {}
 
 --[=[
-	The state a plain authored value means. `nil` becomes UNRESOLVED, which is the only reading that was
-	ever intended -- a source that has not answered yet is saying "I cannot say", not "skip me".
+	The state a plain authored value means. `nil` becomes UNRESOLVED: a source that has not answered yet
+	is saying "I cannot say", not "skip me".
 
 	@param value boolean?
 	@return string
@@ -94,13 +93,7 @@ end
 	@return boolean
 ]=]
 function AccessFactContributionStateUtils.isContributionState(value: any): boolean
-	for _, state in AccessFactContributionState:GetValues() do
-		if state == value then
-			return true
-		end
-	end
-
-	return false
+	return (AccessFactContributionState:IsValue(value))
 end
 
 return AccessFactContributionStateUtils

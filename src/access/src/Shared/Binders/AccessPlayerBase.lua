@@ -48,6 +48,7 @@ local Maid = require("Maid")
 local Observable = require("Observable")
 local Promise = require("Promise")
 local Rx = require("Rx")
+local RxAccessStateUtils = require("RxAccessStateUtils")
 local ServiceBag = require("ServiceBag")
 local Signal = require("Signal")
 
@@ -163,7 +164,7 @@ function AccessPlayerBase.GetFeatureAllowedState(
 		return cached
 	end
 
-	return AccessPlayerBase._readOnce(self:ObserveFeatureAllowedState(feature, subject))
+	return RxAccessStateUtils.getLatestValue(self:ObserveFeatureAllowedState(feature, subject))
 		or AccessStateUtils.unresolved()
 end
 
@@ -177,7 +178,7 @@ function AccessPlayerBase.GetFeatureAllowedStateByName(
 	featureName: string,
 	subject: any?
 ): AccessStateUtils.AccessState
-	return AccessPlayerBase._readOnce(self:ObserveFeatureAllowedStateByName(featureName, subject))
+	return RxAccessStateUtils.getLatestValue(self:ObserveFeatureAllowedStateByName(featureName, subject))
 		or AccessStateUtils.unresolved()
 end
 
@@ -286,7 +287,7 @@ end
 	@return any?
 ]=]
 function AccessPlayerBase.GetFactMetadata(self: AccessPlayerBase, factName: string): any?
-	local report = AccessPlayerBase._readOnce(self._accessDataService:ObserveFactReport(self._obj, factName))
+	local report = RxAccessStateUtils.getLatestValue(self._accessDataService:ObserveFactReport(self._obj, factName))
 
 	return if report then report.metadata else nil
 end
@@ -354,7 +355,7 @@ function AccessPlayerBase.GetDebugState(self: AccessPlayerBase): { featureStates
 
 	return {
 		featureStates = featureStates,
-		facts = AccessPlayerBase._readOnce(self._accessDataService:ObserveFactReports(self._obj)) or {},
+		facts = RxAccessStateUtils.getLatestValue(self._accessDataService:ObserveFactReports(self._obj)) or {},
 	}
 end
 
@@ -369,8 +370,8 @@ function AccessPlayerBase._trackRegisteredFeatures(self: AccessPlayerBase): ()
 
 		for _, featureName in featureNames do
 			local feature = self._accessDataService:GetFeature(featureName)
-			-- A per-thing feature has no answer without the thing. Evaluating it with nil here is what
-			-- crashed a purchase gate that had every right to assume it had a subject.
+			-- A per-thing feature has no answer without the thing, and its compute is entitled to assume
+			-- it has a subject.
 			if feature and not feature:RequiresSubject() then
 				featureMaid:GiveTask(self:ObserveFeatureAllowedState(feature):Subscribe(function(state)
 					self._stateByFeatureName[featureName] = state
@@ -381,20 +382,6 @@ function AccessPlayerBase._trackRegisteredFeatures(self: AccessPlayerBase): ()
 
 		self._maid._featureMaid = featureMaid
 	end))
-end
-
---[[
-	GOTCHA: keeps the LAST emission. Access observables open on unresolved before anything is looked up,
-	so the first would read unresolved however well resolved the fact is.
-]]
-function AccessPlayerBase._readOnce(observable: any): any
-	local captured = nil
-	local subscription = observable:Subscribe(function(value)
-		captured = value
-	end)
-	subscription:Destroy()
-
-	return captured
 end
 
 AccessPlayerBase.REPLICATED_FACTS_ATTRIBUTE = REPLICATED_FACTS_ATTRIBUTE

@@ -29,7 +29,9 @@ local AccessPlayer = require("AccessPlayer")
 local AccessPolicyService = require("AccessPolicyService")
 local CmdrService = require("CmdrService")
 local Maid = require("Maid")
+local RxAccessStateUtils = require("RxAccessStateUtils")
 local ServiceBag = require("ServiceBag")
+local Table = require("Table")
 
 local AccessCommandService = {}
 AccessCommandService.ServiceName = "AccessCommandService"
@@ -45,20 +47,6 @@ export type AccessCommandService = typeof(setmetatable(
 	},
 	{} :: typeof({ __index = AccessCommandService })
 ))
-
---[[
-	GOTCHA: keeps the LAST emission, not the first. A fact opens on unresolved before anything is looked
-	up, so taking the first would print "unresolved" for everything however well resolved it is.
-]]
-local function readOnce(observable: any): any
-	local captured = nil
-	local subscription = observable:Subscribe(function(value)
-		captured = value
-	end)
-	subscription:Destroy()
-
-	return captured
-end
 
 function AccessCommandService.Init(self: AccessCommandService, serviceBag: ServiceBag.ServiceBag): ()
 	assert(not (self :: any)._serviceBag, "Already initialized")
@@ -98,15 +86,12 @@ function AccessCommandService._registerCommands(self: AccessCommandService): ()
 		},
 	}, function(_context, players: { Player })
 		return self:_render(players, function(player)
-			local reports = readOnce(self._accessDataService:ObserveFactReports(player))
+			local reports = RxAccessStateUtils.getLatestValue(self._accessDataService:ObserveFactReports(player))
 			if not reports then
 				return "  (no facts registered)"
 			end
 
-			local factNames = {}
-			for factName in reports do
-				table.insert(factNames, factName)
-			end
+			local factNames = Table.keys(reports)
 			table.sort(factNames)
 
 			if #factNames == 0 then
@@ -189,7 +174,9 @@ function AccessCommandService._registerCommands(self: AccessCommandService): ()
 		local subject = AccessCommandUtils.parseSubject(subjectText)
 
 		return self:_render(players, function(player)
-			local report = readOnce(self._accessDataService:ObserveFeatureReport(player, feature, subject))
+			local report = RxAccessStateUtils.getLatestValue(
+				self._accessDataService:ObserveFeatureReport(player, feature, subject)
+			)
 			if not report then
 				return "  (no verdict available)"
 			end
@@ -204,7 +191,7 @@ function AccessCommandService._registerCommands(self: AccessCommandService): ()
 		Group = "Access",
 		Args = {},
 	}, function(_context)
-		return AccessCommandUtils.formatPolicies(self:_describePolicies())
+		return AccessCommandUtils.formatPolicies(AccessCommandUtils.collectPolicies(self._accessPolicyService))
 	end)
 
 	self._cmdrService:RegisterCommand({
@@ -341,23 +328,6 @@ function AccessCommandService._labelRealm(
 	end
 
 	return `=== {label} ===\n{block}`
-end
-
-function AccessCommandService._describePolicies(self: AccessCommandService): { any }
-	local policies = {}
-
-	for _, policyName in self._accessPolicyService:GetPolicyNames() do
-		local policy = self._accessPolicyService:GetPolicy(policyName)
-		if policy then
-			table.insert(policies, {
-				policyName = policyName,
-				enabled = self._accessPolicyService:IsPolicyEnabled(policyName),
-				facts = policy:GetFactNames(),
-			})
-		end
-	end
-
-	return policies
 end
 
 function AccessCommandService._render(
