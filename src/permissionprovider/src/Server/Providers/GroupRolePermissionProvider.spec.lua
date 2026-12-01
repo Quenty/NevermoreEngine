@@ -46,6 +46,9 @@ local function setup()
 			player.Parent = Workspace
 			return player
 		end,
+		fakeUnparentedPlayer = function(userId: number): Player
+			return maid:Add(PlayerMock.new({ UserId = userId }))
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
@@ -140,14 +143,12 @@ describe("GroupRolePermissionProvider.PromiseIsPermissionLevel", function()
 
 	it("should reject a player outside the game hierarchy", function()
 		local controller = setup()
-		local maid = Maid.new()
-		local unparented = maid:Add(PlayerMock.new({ UserId = 111 }))
+		local unparented = controller.fakeUnparentedPlayer(111)
 
 		expect(function()
 			controller.provider:PromiseIsPermissionLevel(unparented, PermissionLevel.CREATOR)
 		end).toThrow("Bad player")
 
-		maid:DoCleaning()
 		controller:Destroy()
 	end)
 

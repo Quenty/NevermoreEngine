@@ -18,6 +18,7 @@ local PermissionProviderConstants = require("PermissionProviderConstants")
 local PermissionProviderUtils = require("PermissionProviderUtils")
 local PlayerMock = require("PlayerMock")
 local Promise = require("Promise")
+local Set = require("Set")
 
 local GroupRolePermissionProvider = setmetatable({}, BasePermissionProvider)
 GroupRolePermissionProvider.__index = GroupRolePermissionProvider
@@ -35,18 +36,6 @@ export type GroupRolePermissionProvider =
 	))
 	& BasePermissionProvider.BasePermissionProvider
 
-local function toSet(list: { number }): { [number]: true }
-	local set: { [number]: true } = {}
-	for _, value in list do
-		set[value] = true
-	end
-	return set
-end
-
-local function getUserId(player: Player): number
-	return if PlayerMock.isMock(player) then PlayerMock.read(player, "UserId") else player.UserId
-end
-
 --[=[
 	@param config GroupRoleConfig
 	@return GroupRolePermissionProvider
@@ -57,11 +46,8 @@ function GroupRolePermissionProvider.new(config: PermissionProviderUtils.GroupRo
 
 	assert(self._config.type == PermissionProviderConstants.GROUP_ROLE_CONFIG_TYPE, "Bad configType")
 
-	self._creatorRoleIds = toSet(self._config.creatorRoleIds)
-	self._adminRoleIds = toSet(self._config.adminRoleIds)
-	for roleId in self._creatorRoleIds do
-		self._adminRoleIds[roleId] = true
-	end
+	self._creatorRoleIds = Set.fromList(self._config.creatorRoleIds)
+	self._adminRoleIds = Set.union(Set.fromList(self._config.adminRoleIds), self._creatorRoleIds)
 
 	self._promiseRoleIdsCache = {}
 
@@ -77,7 +63,7 @@ function GroupRolePermissionProvider.Start(self: GroupRolePermissionProvider)
 	getmetatable(GroupRolePermissionProvider).Start(self)
 
 	self._maid:GiveTask(Players.PlayerRemoving:Connect(function(player: Player)
-		local userId = getUserId(player)
+		local userId = self:_getUserId(player)
 		local promise = self._promiseRoleIdsCache[userId]
 		if promise then
 			self._promiseRoleIdsCache[userId] = nil
@@ -135,7 +121,7 @@ function GroupRolePermissionProvider._promiseRoleIds(
 	self: GroupRolePermissionProvider,
 	player: Player
 ): Promise.Promise<{ number }>
-	local userId = getUserId(player)
+	local userId = self:_getUserId(player)
 	local cached = self._promiseRoleIdsCache[userId]
 	if cached then
 		return cached
@@ -150,6 +136,10 @@ function GroupRolePermissionProvider._promiseRoleIds(
 	end)
 
 	return promise
+end
+
+function GroupRolePermissionProvider._getUserId(_self: GroupRolePermissionProvider, player: Player): number
+	return if PlayerMock.isMock(player) then PlayerMock.read(player, "UserId") else player.UserId
 end
 
 return GroupRolePermissionProvider
