@@ -12,6 +12,8 @@
 
 local require = require(script.Parent.loader).load(script)
 
+local Workspace = game:GetService("Workspace")
+
 local ChatProviderService = require("ChatProviderService")
 local ChatTagConstants = require("ChatTagConstants")
 local ChatTagDataUtils = require("ChatTagDataUtils")
@@ -37,18 +39,18 @@ local DEMO_TAG = ChatTagDataUtils.createChatTagData({
 
 local remoteNameCounter = 0
 
-local function getTagCount(player: Player): number
-	local container = player:FindFirstChild(HasChatTagsConstants.TAG_CONTAINER_NAME)
-	return if container then #container:GetChildren() else 0
-end
+type SetupOptions = {
+	creatorUserId: number?,
+}
 
-local function setup(creatorUserId: number?)
+local function setup(options: SetupOptions?)
+	local creatorUserId = if options then options.creatorUserId else nil
 	local maid = Maid.new()
 
 	local serviceBag = ServiceBag.new()
 	local container = Instance.new("Folder")
 	container.Name = "ChatProviderServiceSpecContainer"
-	container.Parent = workspace
+	container.Parent = Workspace
 
 	local chatProviderService: any = serviceBag:GetService(ChatProviderService)
 	local permissionService: any = serviceBag:GetService(PermissionService)
@@ -101,6 +103,10 @@ local function setup(creatorUserId: number?)
 			return mock
 		end,
 		destroyBag = destroyBag,
+		getTagCount = function(player: Player): number
+			local tagContainer = player:FindFirstChild(HasChatTagsConstants.TAG_CONTAINER_NAME)
+			return if tagContainer then #tagContainer:GetChildren() else 0
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
@@ -120,6 +126,8 @@ describe("ChatProviderService.PromiseAddChatTag", function()
 
 		expect(tag:GetAttribute(ChatTagConstants.TAG_TEXT_ATTRIBUTE)).toBe(DEMO_TAG.TagText)
 		expect(tag:IsDescendantOf(player)).toBe(true)
+
+		controller:Destroy()
 	end)
 
 	it("drops the tag when the instance is destroyed", function()
@@ -130,6 +138,8 @@ describe("ChatProviderService.PromiseAddChatTag", function()
 		tag:Destroy()
 
 		expect(tag:IsDescendantOf(player)).toBe(false)
+
+		controller:Destroy()
 	end)
 end)
 
@@ -137,31 +147,32 @@ describe("ChatProviderService.SetDeveloperTag", function()
 	local CREATOR_USER_ID = 4242
 
 	it("tags the creator", function()
-		local controller = setup(CREATOR_USER_ID)
+		local controller = setup({ creatorUserId = CREATOR_USER_ID })
 		local player = controller.newMock(CREATOR_USER_ID)
 
-		expect(getTagCount(player)).toBe(1)
+		expect(controller.getTagCount(player)).toBe(1)
+
+		controller:Destroy()
 	end)
 
 	it("leaves everybody else alone", function()
-		local controller = setup(CREATOR_USER_ID)
+		local controller = setup({ creatorUserId = CREATOR_USER_ID })
 		local player = controller.newMock(CREATOR_USER_ID + 1)
 
-		expect(getTagCount(player)).toBe(0)
+		expect(controller.getTagCount(player)).toBe(0)
+
+		controller:Destroy()
 	end)
 
-	--[[
-		The tag holds a subscription to every player in the place, so without a Destroy it outlived its
-		own bag: a destroyed service went on resolving permissions and reaching for binders through
-		services it no longer owned.
-	]]
 	it("stops tagging once its bag is destroyed", function()
-		local controller = setup(CREATOR_USER_ID)
+		local controller = setup({ creatorUserId = CREATOR_USER_ID })
 		controller.destroyBag()
 
 		local player = controller.newMock(CREATOR_USER_ID)
 
-		expect(getTagCount(player)).toBe(0)
+		expect(controller.getTagCount(player)).toBe(0)
+
+		controller:Destroy()
 	end)
 end)
 
@@ -174,5 +185,7 @@ describe("ChatProviderService.ClearChatTags", function()
 		controller.chatProviderService:ClearChatTags(player)
 
 		expect(tag.Parent).toBe(nil)
+
+		controller:Destroy()
 	end)
 end)
