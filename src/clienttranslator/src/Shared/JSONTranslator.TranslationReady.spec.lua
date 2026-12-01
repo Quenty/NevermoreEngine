@@ -16,7 +16,7 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
-local function setupClientTranslator(jsonByLocale)
+local function setup(jsonByLocale)
 	local controller = TranslatorTestUtils.setup({ tieRealm = TieRealms.CLIENT })
 	controller.setForcedLocaleId("en")
 
@@ -68,7 +68,7 @@ describe("JSONTranslator:_observeTranslationReady", function()
 	end)
 
 	it("re-emits for the new locale when the locale swaps", function()
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -88,7 +88,7 @@ describe("JSONTranslator:_observeTranslationReady", function()
 	end)
 
 	it("emits without waiting when swapping back to an already loaded locale", function()
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -590,7 +590,7 @@ describe("JSONTranslator:ObserveFormatByKey readiness", function()
 	end)
 
 	it("translates a locale swap without any explicit flush", function()
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -607,7 +607,7 @@ describe("JSONTranslator:ObserveFormatByKey readiness", function()
 	end)
 
 	it("never falls back to the source while a swapped-to locale is still queued", function()
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hello" },
 			it = { greeting = "Ciao" },
 		})
@@ -627,7 +627,7 @@ describe("JSONTranslator:ObserveFormatByKey readiness", function()
 	end)
 
 	it("translates a swap back to an already loaded locale", function()
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 			it = { greeting = "Ciao" },
@@ -655,7 +655,7 @@ describe("JSONTranslator:ObserveFormatByKey readiness", function()
 	end)
 
 	it("keeps translating for the locale asked for, not the one a translator was built for", function()
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -704,7 +704,7 @@ describe("JSONTranslator:ObserveFormatByKey readiness", function()
 		-- Starts in French, not the source locale, so a fallback to English is distinguishable
 		-- from the correct text. Swapping from the source locale would render the same string
 		-- either way and prove nothing.
-		local controller, translator = setupClientTranslator({
+		local controller, translator = setup({
 			en = { greeting = "Hi {name}" },
 			fr = { greeting = "Salut {name}" },
 			it = { greeting = "Ciao {name}" },
