@@ -243,7 +243,7 @@ function AccessPolicyService.RegisterPolicy(self: AccessPolicyService, policy: A
 			return
 		end
 
-		self._enabled[policyName] = nil
+		self._enabled:Remove(policyName)
 		for _, playerMaid in self._playerMaids do
 			playerMaid[policyName] = nil
 		end
