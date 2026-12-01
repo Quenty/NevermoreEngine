@@ -1,7 +1,11 @@
 --!nonstrict
+--[=[
+	@class JecsImmediateCoreComponents
 
--- These components are assumed to exist in any ImmediateRuntime world. (they're required.)
--- Component files like these should be factory functions because they have to directly apply and call stuff on the jecs world.
+	Factory for the components every immediate runtime world has. It's a
+	function of the world, rather than a table, because each component id is
+	created by calling into that world.
+]=]
 
 local require = require(script.Parent.loader).load(script)
 
