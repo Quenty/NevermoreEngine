@@ -1,3 +1,16 @@
+# v14.57.0 (Tue Dec 01 2026)
+
+#### 🚀 Enhancement
+
+- feat(permissionprovider): Grant permissions by group role id [#852](https://github.com/Quenty/NevermoreEngine/pull/852) ([@oiisin](https://github.com/oiisin) [@Quenty](https://github.com/Quenty))
+
+#### Authors: 2
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+- Oisin ([@oiisin](https://github.com/oiisin))
+
+---
+
 # Change Log
 
 All notable changes to this project will be documented in this file.

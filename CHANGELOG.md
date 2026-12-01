@@ -1,5 +1,19 @@
 # (Tue Dec 01 2026)
 
+#### 🚀 Enhancement
+
+- `@quenty/grouputils@10.36.0`, `@quenty/permissionprovider@14.57.0`
+  - feat(permissionprovider): Grant permissions by group role id [#852](https://github.com/Quenty/NevermoreEngine/pull/852) ([@oiisin](https://github.com/oiisin) [@Quenty](https://github.com/Quenty))
+
+#### Authors: 2
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+- Oisin ([@oiisin](https://github.com/oiisin))
+
+---
+
+# (Tue Dec 01 2026)
+
 #### 🐛 Bug Fix
 
 - `@quenty/sounds@10.31.1`
