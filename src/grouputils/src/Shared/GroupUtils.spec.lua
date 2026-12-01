@@ -1,10 +1,5 @@
 --!strict
 --[[
-	Coverage for GroupUtils rank/role resolution using PlayerMock players. Only the GroupService
-	engine calls are intercepted (raw result shapes injected via PlayerMock.writeLookup /
-	GroupTestUtils.assignGroupInfo), so the highest-role scan, GetGroupsAsync fallback ordering,
-	and reject paths all execute for real.
-
 	@class GroupUtils.spec.lua
 ]]
 
