@@ -32,10 +32,17 @@ export type GameConfigAssetBase =
 			_nameTranslationKey: AttributeValue.AttributeValue<string>,
 			_descriptionTranslationKey: AttributeValue.AttributeValue<string>,
 			_configTranslator: JSONTranslator.JSONTranslator,
+			_cloudDataObservable: Observable.Observable<any?>?,
 		},
 		{} :: typeof({ __index = GameConfigAssetBase })
 	))
 	& BaseObject.BaseObject
+
+export type GameConfigAssetState = {
+	assetId: number,
+	assetKey: string,
+	assetType: GameConfigAssetTypes.GameConfigAssetType,
+}
 
 --[=[
 	Constructs a new GameConfigAssetBase. Should be done via binder. This is a base class.
@@ -164,15 +171,9 @@ function GameConfigAssetBase:GetAssetKey(): string
 	return self._obj.Name
 end
 
-export type GameConfigAssetState = {
-	assetId: number,
-	assetKey: string,
-	assetType: GameConfigAssetTypes.GameConfigAssetType,
-}
-
 --[=[
 	Observes the asset state
-	@return any
+	@return Observable<GameConfigAssetState>
 ]=]
 function GameConfigAssetBase:ObserveState(): Observable.Observable<GameConfigAssetState>
 	return Rx.combineLatest({
@@ -192,13 +193,14 @@ function GameConfigAssetBase:PromiseCloudPriceInRobux(cancelToken: CancelToken.C
 end
 
 --[=[
-	Promises the cloud price in Robux
+	Promises the cloud name
 	@param cancelToken CancelToken
 	@return Promise<string?>
 ]=]
 function GameConfigAssetBase:PromiseCloudName(cancelToken: CancelToken.CancelToken): Promise.Promise<string>
 	return Rx.toPromise(self:ObserveCloudName(), cancelToken)
 end
+
 --[=[
 	Promises the color of the game asset (for dialog and other systems)
 	@param _cancelToken CancelToken
@@ -243,7 +245,7 @@ function GameConfigAssetBase:ObserveCloudName(): Observable.Observable<string?>
 end
 
 --[=[
-	Observes the cloud name. See [GameConfigAssetBase.ObserveDescriptionTranslationKey] for
+	Observes the cloud description. See [GameConfigAssetBase.ObserveDescriptionTranslationKey] for
 	translation keys.
 	@return Observable<string?>
 ]=]
@@ -260,6 +262,7 @@ function GameConfigAssetBase:ObserveCloudPriceInRobux(): Observable.Observable<n
 end
 
 --[=[
+	Observes the cloud icon image asset id.
 	@return Observable<number?>
 ]=]
 function GameConfigAssetBase:ObserveCloudIconImageAssetId(): Observable.Observable<number?>

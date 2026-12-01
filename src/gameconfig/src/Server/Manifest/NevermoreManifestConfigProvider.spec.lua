@@ -26,69 +26,76 @@ local it = Jest.Globals.it
 
 local PLACE: GameConfigAssetTypes.GameConfigAssetType = GameConfigAssetTypes.PLACE
 
-local function newProvider()
+local function setup()
 	local serviceBag = ServiceBag.new()
 	local gameConfigService: GameConfigService.GameConfigService = serviceBag:GetService(GameConfigService) :: any
 	local provider: NevermoreManifestConfigProvider.NevermoreManifestConfigProvider =
 		serviceBag:GetService(NevermoreManifestConfigProvider) :: any
 	serviceBag:Init()
 	serviceBag:Start()
-	return serviceBag, gameConfigService, provider, gameConfigService:GetConfigPicker()
+
+	return {
+		gameConfigService = gameConfigService,
+		provider = provider,
+		picker = gameConfigService:GetConfigPicker(),
+		Destroy = function(_self)
+			serviceBag:Destroy()
+		end,
+	}
 end
 
 describe("NevermoreManifestConfigProvider", function()
 	it("registers a named place as a resolvable PLACE asset", function()
-		local serviceBag, _, provider, picker = newProvider()
+		local controller = setup()
 
-		provider:_applyPlaces({
+		controller.provider:_applyPlaces({
 			{ name = "provChapterA", placeId = 555, universeId = 1 },
 		})
 
-		local asset = picker:FindFirstActiveAssetOfKey(PLACE, "provChapterA")
+		local asset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "provChapterA")
 		expect(asset).never.toBeNil()
 		assert(asset, "no asset")
 		expect(asset:GetAssetId()).toEqual(555)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("wins over a hand-authored place sharing the key", function()
-		local serviceBag, gameConfigService, provider, picker = newProvider()
+		local controller = setup()
 
-		gameConfigService:AddPlace("provChapterB", 111) -- hand-authored, priority 0
-		provider:_applyPlaces({
+		controller.gameConfigService:AddPlace("provChapterB", 111) -- hand-authored, priority 0
+		controller.provider:_applyPlaces({
 			{ name = "provChapterB", placeId = 999, universeId = 1 },
 		})
 
-		local asset = picker:FindFirstActiveAssetOfKey(PLACE, "provChapterB")
+		local asset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "provChapterB")
 		assert(asset, "no asset")
 		expect(asset:GetAssetId()).toEqual(999)
 		expect(asset:GetPriority() > 0).toEqual(true)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("skips nameless (single-place-target) entries", function()
-		local serviceBag, _, provider, picker = newProvider()
+		local controller = setup()
 
 		expect(function()
-			provider:_applyPlaces({
+			controller.provider:_applyPlaces({
 				{ placeId = 777, universeId = 1 },
 			})
 		end).never.toThrow()
 
-		-- Nameless places have no config key to bind to, so nothing is registered.
-		expect(picker:FindFirstActiveAssetOfId(PLACE, 777)).toBeNil()
+		expect(controller.picker:FindFirstActiveAssetOfId(PLACE, 777)).toBeNil()
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("registers nothing for an empty place table", function()
-		local serviceBag, _, provider, picker = newProvider()
+		local controller = setup()
 
-		provider:_applyPlaces({})
-		expect(picker:FindFirstActiveAssetOfKey(PLACE, "provNeverAdded")).toBeNil()
+		controller.provider:_applyPlaces({})
+		expect(controller.picker:FindFirstActiveAssetOfKey(PLACE, "provNeverAdded")).toBeNil()
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 end)
