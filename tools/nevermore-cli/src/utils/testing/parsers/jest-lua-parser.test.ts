@@ -215,6 +215,24 @@ describe('parseJestLuaOutput', () => {
     });
   });
 
+  it('skips a runtime error the test declared it would cause', () => {
+    const input = [
+      'Throttled',
+      'Stack Begin',
+      "Script 'ServerScriptService.friendutils.Shared.RxFriendUtils.spec', Line 180",
+      'Stack End',
+      '[JestUtils] Expected error: Throttled',
+    ].join('\n');
+
+    const result = parseJestLuaOutput(input, {
+      packageName: '@quenty/friendutils',
+      repoRoot: REPO_ROOT,
+      workspace,
+    });
+
+    expect(result).toEqual([]);
+  });
+
   it('parses mixed Jest failures and runtime errors', () => {
     const input = [
       '  ● Suite > assertion test',

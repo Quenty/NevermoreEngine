@@ -13,6 +13,9 @@ export interface AttributedTraceback {
   count: number;
 }
 
+/** Printed by `JestUtils.expectLoggedError` once for each error a test said it would cause. */
+export const EXPECTED_ERROR_MARKER = '[JestUtils] Expected error: ';
+
 const STACK_BEGIN = /^\s*Stack Begin\s*$/;
 const STACK_END = /^\s*Stack End\s*$/;
 // Script 'ServerScriptService.EggHunt2026.game.Server.Foo', Line 365 - function bar
@@ -34,6 +37,7 @@ export function parseTracebacks(rawOutput: string): AttributedTraceback[] {
   }
 
   const lines = OutputHelper.stripAnsi(rawOutput).split('\n');
+  const expectedErrors = ExpectedErrorBudget.fromLines(lines);
   const bySignature = new Map<string, AttributedTraceback>();
 
   for (let i = 0; i < lines.length; i++) {
@@ -43,6 +47,9 @@ export function parseTracebacks(rawOutput: string): AttributedTraceback[] {
 
     // The error text sits on the line above "Stack Begin".
     const message = (lines[i - 1] ?? '').trim();
+    if (expectedErrors.tryConsume(message)) {
+      continue;
+    }
 
     const frames: string[] = [];
     let source: string | undefined;
@@ -79,6 +86,46 @@ export function parseTracebacks(rawOutput: string): AttributedTraceback[] {
   }
 
   return [...bySignature.values()];
+}
+
+/**
+ * The errors tests declared they would cause, each excusing one traceback.
+ *
+ * The engine logs an error even when the caller catches it, so a test of an
+ * error path cannot avoid a traceback. It declares the error instead, and each
+ * declaration excuses exactly one traceback with the same message: an extra
+ * copy, or a different error, still fails the run.
+ */
+export class ExpectedErrorBudget {
+  private readonly _remainingByMessage = new Map<string, number>();
+
+  public static fromLines(lines: string[]): ExpectedErrorBudget {
+    const budget = new ExpectedErrorBudget();
+    for (const line of lines) {
+      const index = line.indexOf(EXPECTED_ERROR_MARKER);
+      if (index !== -1) {
+        budget._add(line.slice(index + EXPECTED_ERROR_MARKER.length).trim());
+      }
+    }
+    return budget;
+  }
+
+  /** Spends one declaration matching this traceback message, if any is left. */
+  public tryConsume(message: string): boolean {
+    const remaining = this._remainingByMessage.get(message) ?? 0;
+    if (remaining === 0) {
+      return false;
+    }
+    this._remainingByMessage.set(message, remaining - 1);
+    return true;
+  }
+
+  private _add(message: string): void {
+    this._remainingByMessage.set(
+      message,
+      (this._remainingByMessage.get(message) ?? 0) + 1
+    );
+  }
 }
 
 /**

@@ -40,6 +40,36 @@ describe('parseTracebacks', () => {
     expect(parseTracebacks([TRACEBACK, other].join('\n'))).toHaveLength(2);
   });
 
+  it('leaves out a traceback a test declared it would cause', () => {
+    const declared = [
+      TRACEBACK,
+      '[JestUtils] Expected error: PlayerBadgeHelper: attempt to index nil with UserId',
+    ].join('\n');
+
+    expect(parseTracebacks(declared)).toEqual([]);
+  });
+
+  it('excuses one traceback per declaration', () => {
+    const declared = [
+      TRACEBACK,
+      TRACEBACK,
+      '[JestUtils] Expected error: PlayerBadgeHelper: attempt to index nil with UserId',
+    ].join('\n');
+
+    const tracebacks = parseTracebacks(declared);
+
+    expect(tracebacks).toHaveLength(1);
+    expect(tracebacks[0].count).toBe(1);
+  });
+
+  it('does not excuse a different error', () => {
+    const declared = [TRACEBACK, '[JestUtils] Expected error: Throttled'].join(
+      '\n'
+    );
+
+    expect(parseTracebacks(declared)).toHaveLength(1);
+  });
+
   it('finds nothing in clean output', () => {
     expect(parseTracebacks('Tests: 10 passed, 10 total')).toEqual([]);
   });
