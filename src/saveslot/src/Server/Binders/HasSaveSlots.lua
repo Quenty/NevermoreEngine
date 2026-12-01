@@ -87,7 +87,7 @@ export type HasSaveSlots =
 			-- A HasSaveSlotsDataStore. Untyped for the reason given on GetSlotsDataStore.
 			_slotsDataStore: any,
 			_remoting: any,
-			_summaryProviders: ObservableMap.ObservableMap<string, SummaryProvider>,
+			_summaryProviderByName: ObservableMap.ObservableMap<string, SummaryProvider>,
 			_teleportDataService: any,
 			_sharedSaveSlotDataStoreService: any,
 		},
@@ -103,7 +103,7 @@ function HasSaveSlots.new(player: Player, serviceBag: ServiceBag.ServiceBag): Ha
 	self._teleportDataService = self._serviceBag:GetService(TeleportDataService)
 	self._sharedSaveSlotDataStoreService = self._serviceBag:GetService(SaveSlotSharedDataStoreService)
 
-	self._summaryProviders = self._maid:Add(ObservableMap.new())
+	self._summaryProviderByName = self._maid:Add(ObservableMap.new())
 
 	-- UserId is read defensively because it is not indexable on every stand-in a binder can be bound to.
 	local okUserId, userId = pcall(function()
@@ -187,22 +187,6 @@ end
 ]=]
 function HasSaveSlots.PromiseHasSlot(self: HasSaveSlots, slotId: SaveSlotData.SlotId?): Promise.Promise<boolean>
 	return self._slotsDataStore:PromiseHasSlot(slotId)
-end
-
--- SaveSlotService owns the callbacks and runs them. Reached through the module instance rather than by
--- name, because `require("SaveSlotService")` from here -- at any depth, even inside this function -- is a
--- cyclic module dependency: SaveSlotService requires this module. A binder bound without the service in
--- its bag has nothing to ask, and allows the selection.
-function HasSaveSlots._promisePreSelectFromSaveSlotService(
-	self: HasSaveSlots,
-	slotId: SaveSlotData.SlotId
-): Promise.Promise<boolean>
-	local serviceModule = script.Parent.Parent:FindFirstChild("SaveSlotService")
-	if not serviceModule or not self._serviceBag:HasService(serviceModule) then
-		return (Promise :: any).resolved(true)
-	end
-
-	return self._serviceBag:GetService(serviceModule):PromisePreSelect(self._obj, slotId, self.ActiveSlotId.Value)
 end
 
 --[=[
@@ -551,7 +535,7 @@ function HasSaveSlots.RegisterSummaryProvider(self: HasSaveSlots, name: string, 
 	assert(type(name) == "string", "Bad name")
 	assert(type(provider) == "function", "Bad provider")
 
-	return self._summaryProviders:Set(name, provider :: any)
+	return self._summaryProviderByName:Set(name, provider :: any)
 end
 
 -- Server realm hook for HasSaveSlotsBase: the incoming slot id is whatever the player teleported in
@@ -568,6 +552,22 @@ function HasSaveSlots.PromiseIncomingSlotId(self: HasSaveSlots): Promise.Promise
 			end
 			return nil
 		end)
+end
+
+-- SaveSlotService owns the callbacks and runs them. Reached through the module instance rather than by
+-- name, because `require("SaveSlotService")` from here -- at any depth, even inside this function -- is a
+-- cyclic module dependency: SaveSlotService requires this module. A binder bound without the service in
+-- its bag has nothing to ask, and allows the selection.
+function HasSaveSlots._promisePreSelectFromSaveSlotService(
+	self: HasSaveSlots,
+	slotId: SaveSlotData.SlotId
+): Promise.Promise<boolean>
+	local serviceModule = script.Parent.Parent:FindFirstChild("SaveSlotService")
+	if not serviceModule or not self._serviceBag:HasService(serviceModule) then
+		return (Promise :: any).resolved(true)
+	end
+
+	return self._serviceBag:GetService(serviceModule):PromisePreSelect(self._obj, slotId, self.ActiveSlotId.Value)
 end
 
 function HasSaveSlots._setupSummary(self: HasSaveSlots): ()
@@ -600,7 +600,7 @@ function HasSaveSlots._observeSummary(
 	self: HasSaveSlots,
 	slotStore: DataStoreStage.DataStoreStage
 ): Observable.Observable<SaveSlotData.SaveSlotSummary>
-	return self._summaryProviders:ObserveKeyList():Pipe({
+	return self._summaryProviderByName:ObserveKeyList():Pipe({
 		Rx.switchMap(function(names: { string })
 			if #names == 0 then
 				return Rx.of({}) :: any
@@ -634,7 +634,7 @@ function HasSaveSlots._observeProviderValue(
 	name: string,
 	slotStore: DataStoreStage.DataStoreStage
 ): Observable.Observable<any>
-	return self._summaryProviders:ObserveAtKey(name):Pipe({
+	return self._summaryProviderByName:ObserveAtKey(name):Pipe({
 		Rx.switchMap(function(provider: SummaryProvider?)
 			if not provider then
 				return Rx.of(NONE) :: any
@@ -662,76 +662,28 @@ function HasSaveSlots._observeProviderValue(
 end
 
 function HasSaveSlots._setupRemotes(self: HasSaveSlots): ()
-	self._maid:GiveTask(self._remoting.PromiseHasSlot:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseHasSlot(...)
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
+	self:_bindOwnPlayerRemote("PromiseHasSlot", HasSaveSlots.PromiseHasSlot)
+	self:_bindOwnPlayerRemote("PromiseSelectSlot", HasSaveSlots.PromiseSelectSlot)
+	self:_bindOwnPlayerRemote("PromiseCreateSlot", HasSaveSlots.PromiseCreateSlot)
+	self:_bindOwnPlayerRemote("PromiseDeleteSlot", HasSaveSlots.PromiseDeleteSlot)
+	self:_bindOwnPlayerRemote("PromiseSetSlotMetadata", HasSaveSlots.PromiseSetSlotMetadata)
+	self:_bindOwnPlayerRemote("PromiseGetSlotMetadata", HasSaveSlots.PromiseGetSlotMetadata)
+	self:_bindOwnPlayerRemote("PromiseSlotIdFromIndex", HasSaveSlots.PromiseSlotIdFromIndex)
+	self:_bindOwnPlayerRemote("PromiseLastActiveSlotId", HasSaveSlots.PromiseLastActiveSlotId)
+	self:_bindOwnPlayerRemote("PromiseDeselectSlot", HasSaveSlots.PromiseDeselectSlot)
+end
 
-	self._maid:GiveTask(self._remoting.PromiseSelectSlot:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseSelectSlot(...)
-		else
+function HasSaveSlots._bindOwnPlayerRemote(
+	self: HasSaveSlots,
+	remoteName: string,
+	method: (HasSaveSlots, ...any) -> any
+): ()
+	self._maid:GiveTask(self._remoting[remoteName]:Bind(function(remotePlayer: Player, ...)
+		if remotePlayer ~= self._obj then
 			return (Promise :: any).rejected("Bad player")
 		end
-	end))
 
-	self._maid:GiveTask(self._remoting.PromiseCreateSlot:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseCreateSlot(...)
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
-
-	self._maid:GiveTask(self._remoting.PromiseDeleteSlot:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseDeleteSlot(...)
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
-
-	self._maid:GiveTask(self._remoting.PromiseSetSlotMetadata:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseSetSlotMetadata(...)
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
-
-	self._maid:GiveTask(self._remoting.PromiseGetSlotMetadata:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseGetSlotMetadata(...)
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
-
-	self._maid:GiveTask(self._remoting.PromiseSlotIdFromIndex:Bind(function(remotePlayer: Player, ...)
-		if remotePlayer == self._obj then
-			return self:PromiseSlotIdFromIndex(...)
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
-
-	self._maid:GiveTask(self._remoting.PromiseLastActiveSlotId:Bind(function(remotePlayer: Player)
-		if remotePlayer == self._obj then
-			return self:PromiseLastActiveSlotId()
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
-	end))
-
-	self._maid:GiveTask(self._remoting.PromiseDeselectSlot:Bind(function(remotePlayer: Player)
-		if remotePlayer == self._obj then
-			return self:PromiseDeselectSlot()
-		else
-			return (Promise :: any).rejected("Bad player")
-		end
+		return method(self, ...)
 	end))
 end
 

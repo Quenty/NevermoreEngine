@@ -9,10 +9,9 @@ local RelativeTimeUtils = require("RelativeTimeUtils")
 local SaveSlotConstants = require("SaveSlotConstants")
 local SaveSlotData = require("SaveSlotData")
 local SaveSlotUtils = require("SaveSlotUtils")
+local Table = require("Table")
 local Time = require("Time")
 local TimeDurationUtils = require("TimeDurationUtils")
-
-local SaveSlotCmdrUtils = {}
 
 -- How deep a summary value is expanded before it collapses to "...". Summaries come out of a
 -- JSON-encoded attribute, so they are shallow in practice; this only guards a pathological one.
@@ -25,6 +24,16 @@ local COMPACT_DURATION_STRINGS: TimeDurationUtils.DurationStringOverrides = {
 	seconds = { one = "%ds", other = "%ds" },
 }
 
+local SaveSlotCmdrUtils = {}
+
+--[=[
+	Registers the `slotIndex` and `slotIndices` Cmdr types. Autocomplete offers the executor's own
+	slots, `.` means their current slot, and any whole number is accepted so a command can name a slot
+	on another player.
+
+	@param cmdr Cmdr
+	@param saveSlotDataService SaveSlotDataService
+]=]
 function SaveSlotCmdrUtils.registerSlotIndexType(cmdr, saveSlotDataService)
 	local slotIndex = {
 		Transform = function(text: string, player: Player)
@@ -91,49 +100,6 @@ function SaveSlotCmdrUtils.registerSlotIndexType(cmdr, saveSlotDataService)
 	cmdr.Registry:RegisterType("slotIndices", cmdr.Util.MakeListableType(slotIndex))
 end
 
-local function formatNumber(value: number): string
-	-- Datastore round-trips integers as floats, so print whole numbers without a decimal tail.
-	if value % 1 == 0 and math.abs(value) < 1e15 then
-		return string.format("%d", value)
-	end
-
-	return string.format("%.2f", value)
-end
-
-local function isArray(value: { [any]: any }): boolean
-	local count = 0
-	for _ in value do
-		count += 1
-	end
-
-	return count == #value
-end
-
-local function formatTableInner(value: { [any]: any }, depth: number): string
-	local parts = {}
-
-	if isArray(value) then
-		for _, item in value do
-			table.insert(parts, SaveSlotCmdrUtils.formatValue(item, depth - 1))
-		end
-	else
-		-- Sorted so repeated listings of the same slot read the same way.
-		local entries = {}
-		for key, item in value do
-			table.insert(entries, { key = tostring(key), value = item })
-		end
-		table.sort(entries, function(a, b)
-			return a.key < b.key
-		end)
-
-		for _, entry in entries do
-			table.insert(parts, `{entry.key} = {SaveSlotCmdrUtils.formatValue(entry.value, depth - 1)}`)
-		end
-	end
-
-	return table.concat(parts, ", ")
-end
-
 --[=[
 	Renders a JSON-shaped value on a single line, for console output. Tables become `{a = 1, b = 2}`
 	and arrays `[1, 2]`, nested up to `depth` levels before collapsing to "...".
@@ -146,7 +112,7 @@ function SaveSlotCmdrUtils.formatValue(value: any, depth: number?): string
 	local remaining = depth or MAX_VALUE_DEPTH
 
 	if type(value) == "number" then
-		return formatNumber(value)
+		return SaveSlotCmdrUtils._formatNumber(value)
 	elseif type(value) ~= "table" then
 		return tostring(value)
 	end
@@ -155,8 +121,8 @@ function SaveSlotCmdrUtils.formatValue(value: any, depth: number?): string
 		return "..."
 	end
 
-	local inner = formatTableInner(value, remaining)
-	if isArray(value) then
+	local inner = SaveSlotCmdrUtils._formatTableInner(value, remaining)
+	if Table.isArray(value) then
 		return `[{inner}]`
 	end
 
@@ -216,7 +182,7 @@ function SaveSlotCmdrUtils.formatSummaryLines(summary: SaveSlotData.SaveSlotSumm
 		-- A provider's own table is unwrapped, so its fields sit next to the provider name rather than
 		-- inside a second pair of braces.
 		local text = if type(value) == "table" and next(value) ~= nil
-			then formatTableInner(value, MAX_VALUE_DEPTH)
+			then SaveSlotCmdrUtils._formatTableInner(value, MAX_VALUE_DEPTH)
 			else SaveSlotCmdrUtils.formatValue(value)
 		table.insert(lines, `{name}: {text}`)
 	end
@@ -247,7 +213,7 @@ function SaveSlotCmdrUtils.formatSlotBlock(
 		table.insert(played, `played {SaveSlotCmdrUtils.formatDuration(metadata.TimePlayed)}`)
 	end
 	if metadata.PlayCount and metadata.PlayCount > 0 then
-		table.insert(played, `{formatNumber(metadata.PlayCount)} session(s)`)
+		table.insert(played, `{SaveSlotCmdrUtils._formatNumber(metadata.PlayCount)} session(s)`)
 	end
 	if metadata.LastPlayedTime then
 		table.insert(played, `last played {SaveSlotCmdrUtils.formatTimestamp(metadata.LastPlayedTime, now)}`)
@@ -265,6 +231,40 @@ function SaveSlotCmdrUtils.formatSlotBlock(
 	end
 
 	return table.concat(lines, "\n")
+end
+
+function SaveSlotCmdrUtils._formatNumber(value: number): string
+	-- Datastore round-trips integers as floats, so print whole numbers without a decimal tail.
+	if value % 1 == 0 and math.abs(value) < 1e15 then
+		return string.format("%d", value)
+	end
+
+	return string.format("%.2f", value)
+end
+
+function SaveSlotCmdrUtils._formatTableInner(value: { [any]: any }, depth: number): string
+	local parts = {}
+
+	if Table.isArray(value) then
+		for _, item in value do
+			table.insert(parts, SaveSlotCmdrUtils.formatValue(item, depth - 1))
+		end
+	else
+		-- Sorted so repeated listings of the same slot read the same way.
+		local entries = {}
+		for key, item in value do
+			table.insert(entries, { key = tostring(key), value = item })
+		end
+		table.sort(entries, function(a, b)
+			return a.key < b.key
+		end)
+
+		for _, entry in entries do
+			table.insert(parts, `{entry.key} = {SaveSlotCmdrUtils.formatValue(entry.value, depth - 1)}`)
+		end
+	end
+
+	return table.concat(parts, ", ")
 end
 
 return SaveSlotCmdrUtils
