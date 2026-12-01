@@ -78,30 +78,12 @@ local DEFAULT_CONFIG: ResolvedGameVersionStringConfig = {
 	},
 }
 
-local function resolveConfig(config: GameVersionStringConfig?): ResolvedGameVersionStringConfig
-	if not config then
-		return DEFAULT_CONFIG
-	end
-
-	return {
-		separator = config.separator or DEFAULT_CONFIG.separator,
-		placeVersionPrefix = config.placeVersionPrefix or DEFAULT_CONFIG.placeVersionPrefix,
-		undeployedLabel = config.undeployedLabel or DEFAULT_CONFIG.undeployedLabel,
-		unknownTargetLabel = config.unknownTargetLabel or DEFAULT_CONFIG.unknownTargetLabel,
-		defaultBranches = config.defaultBranches or DEFAULT_CONFIG.defaultBranches,
-	}
-end
-
 --[=[
 	Gets the game build
 	@return string
 ]=]
 function GameVersionUtils.getBuild(): string
-	if RunService:IsStudio() then
-		return "studio"
-	else
-		return string.format("%d", game.PlaceVersion)
-	end
+	return GameVersionUtils._getBuildForPlaceVersion(game.PlaceVersion)
 end
 
 --[=[
@@ -201,7 +183,7 @@ function GameVersionUtils.formatVersionString(
 	assert(type(build) == "string", "Bad build")
 	assert(config == nil or type(config) == "table", "Bad config")
 
-	local resolved = resolveConfig(config)
+	local resolved = GameVersionUtils._resolveConfig(config)
 	local parts = {}
 
 	if metadata.packageVersion then
@@ -269,12 +251,34 @@ function GameVersionUtils.observeVersionString(config: GameVersionStringConfig?)
 
 	return (observable :: any):Pipe({
 		Rx.map(function(state: any): any
-			local build = if RunService:IsStudio() then "studio" else string.format("%d", state.placeVersion)
+			local build = GameVersionUtils._getBuildForPlaceVersion(state.placeVersion)
 
 			return GameVersionUtils.formatVersionString(state.metadata, build, config)
 		end) :: any,
 		Rx.distinct() :: any,
 	}) :: any
+end
+
+function GameVersionUtils._getBuildForPlaceVersion(placeVersion: number): string
+	if RunService:IsStudio() then
+		return "studio"
+	end
+
+	return string.format("%d", placeVersion)
+end
+
+function GameVersionUtils._resolveConfig(config: GameVersionStringConfig?): ResolvedGameVersionStringConfig
+	if not config then
+		return DEFAULT_CONFIG
+	end
+
+	return {
+		separator = config.separator or DEFAULT_CONFIG.separator,
+		placeVersionPrefix = config.placeVersionPrefix or DEFAULT_CONFIG.placeVersionPrefix,
+		undeployedLabel = config.undeployedLabel or DEFAULT_CONFIG.undeployedLabel,
+		unknownTargetLabel = config.unknownTargetLabel or DEFAULT_CONFIG.unknownTargetLabel,
+		defaultBranches = config.defaultBranches or DEFAULT_CONFIG.defaultBranches,
+	}
 end
 
 return GameVersionUtils
