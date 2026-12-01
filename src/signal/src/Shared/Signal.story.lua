@@ -12,22 +12,22 @@ local Signal = require("Signal")
 return function(_target)
 	local signal = Signal.new()
 
-	local connections = {}
-	local disconnect = { [5] = true, [1] = true }
-	local connect = 5
+	local connectionList = {}
+	local disconnectingIndexSet = { [5] = true, [1] = true }
+	local connectingIndex = 5
 	local fireCount = 0
-	for i = 1, 5 do
-		connections[i] = signal:Connect(function()
+	for index = 1, 5 do
+		connectionList[index] = signal:Connect(function()
 			fireCount += 1
 
-			if i == connect then
+			if index == connectingIndex then
 				signal:Connect(function()
 					fireCount += 1
 				end)
 			end
 
-			if disconnect[i] then
-				connections[i]:Disconnect()
+			if disconnectingIndexSet[index] then
+				connectionList[index]:Disconnect()
 			end
 		end)
 	end
