@@ -73,14 +73,23 @@ function InfluxDBWriteBuffer.Add(self: InfluxDBWriteBuffer, entry: string): ()
 
 	table.insert(self._entries, entry)
 
-	self._bytes = self._bytes + #entry + 1
-	self._length = self._length + 1
+	self._bytes += #entry + 1
+	self._length += 1
 
 	if self._length >= self._writeOptions.batchSize or self._bytes >= self._writeOptions.maxBatchBytes then
 		self:_promiseFlushAll()
 	else
 		self:_queueNextSend()
 	end
+end
+
+--[=[
+	Flushes all entries in the buffer. Returns a promise that resolves when the flush is complete.
+
+	@return Promise<()>
+]=]
+function InfluxDBWriteBuffer.PromiseFlush(self: InfluxDBWriteBuffer): Promise.Promise<()>
+	return self:_promiseFlushAll()
 end
 
 function InfluxDBWriteBuffer._queueNextSend(self: InfluxDBWriteBuffer): ()
@@ -116,15 +125,6 @@ function InfluxDBWriteBuffer._promiseFlushAll(self: InfluxDBWriteBuffer): Promis
 	else
 		return Promise.resolved()
 	end
-end
-
---[=[
-	Flushes all entries in the buffer. Returns a promise that resolves when the flush is complete.
-
-	@return Promise<()>
-]=]
-function InfluxDBWriteBuffer.PromiseFlush(self: InfluxDBWriteBuffer): Promise.Promise<()>
-	return self:_promiseFlushAll()
 end
 
 return InfluxDBWriteBuffer

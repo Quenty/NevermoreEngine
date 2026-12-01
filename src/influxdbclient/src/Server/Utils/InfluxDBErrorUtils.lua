@@ -7,6 +7,8 @@ local require = require(script.Parent.loader).load(script)
 
 local JSONUtils = require("JSONUtils")
 
+local InfluxDBErrorUtils = {}
+
 --[=[
 	InfluxDB error type.
 	@interface InfluxDBError
@@ -18,8 +20,6 @@ export type InfluxDBError = {
 	code: string,
 	message: string,
 }
-
-local InfluxDBErrorUtils = {}
 
 --[=[
 	Tries to parse the error body from InfluxDB.

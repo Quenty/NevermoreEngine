@@ -9,6 +9,7 @@ local InfluxDBPoint = require("InfluxDBPoint")
 local InfluxDBRequestHandlerMock = require("InfluxDBRequestHandlerMock")
 local InfluxDBWriteAPI = require("InfluxDBWriteAPI")
 local Jest = require("Jest")
+local JestUtils = require("JestUtils")
 local Maid = require("Maid")
 local Promise = require("Promise")
 local PromiseTestUtils = require("PromiseTestUtils")
@@ -18,61 +19,80 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
--- A fixed timestamp keeps the emitted line protocol (and therefore the request body) deterministic.
 local FIXED_TIMESTAMP = DateTime.fromUnixTimestampMillis(1600000000000)
-
-local function newPoint(): InfluxDBPoint.InfluxDBPoint
-	local point = InfluxDBPoint.new("temperature")
-	point:SetTimestamp(FIXED_TIMESTAMP)
-	point:AddFloatField("value", 23.5)
-	return point
-end
-
--- Line protocol produced by newPoint() with default (empty) point settings.
 local POINT_LINE = "temperature value=23.5 1600000000000"
 
--- Builds a write API wired to a request mock (so nothing hits the network) with a client config set.
-local function newConfiguredAPI(configOverrides: { [string]: any }?)
-	local mock = InfluxDBRequestHandlerMock.new()
-	local api = InfluxDBWriteAPI.new("my-org", "my-bucket", nil, mock.Handler)
+local function setup()
+	local maid = Maid.new()
 
-	local config = {
-		url = "https://example.com",
-		token = "my-token",
+	local controller = {
+		maid = maid,
+		newPoint = function(): InfluxDBPoint.InfluxDBPoint
+			local point = InfluxDBPoint.new("temperature")
+			point:SetTimestamp(FIXED_TIMESTAMP)
+			point:AddFloatField("value", 23.5)
+			return point
+		end,
+		newAPI = function(
+			org: string,
+			bucket: string,
+			precision: string?,
+			requestHandler: InfluxDBWriteAPI.InfluxDBRequestHandler?
+		)
+			return maid:Add(InfluxDBWriteAPI.new(org, bucket, precision, requestHandler))
+		end,
+		newConfiguredAPI = function(configOverrides: { [string]: any }?)
+			local mock = InfluxDBRequestHandlerMock.new()
+			local api = maid:Add(InfluxDBWriteAPI.new("my-org", "my-bucket", nil, mock.Handler))
+
+			local config = {
+				url = "https://example.com",
+				token = "my-token",
+			}
+			for key, value in configOverrides or ({} :: { [string]: any }) do
+				config[key] = value
+			end
+			api:SetClientConfig(config)
+
+			return api, mock
+		end,
+		Destroy = function(_self)
+			maid:DoCleaning()
+		end,
 	}
-	for key, value in configOverrides or ({} :: { [string]: any }) do
-		config[key] = value
-	end
-	api:SetClientConfig(config)
 
-	return api, mock
+	maid:GiveTask(JestUtils.afterThis(controller))
+
+	return controller
 end
 
 describe("InfluxDBWriteAPI.new", function()
 	it("should default the precision to ms in the write url", function()
-		local api, mock = newConfiguredAPI()
-		api:QueuePoint(newPoint())
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
+		api:QueuePoint(controller.newPoint())
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 
 		expect((mock:GetLastRequest() :: any).Url).toEqual(
 			"https://example.com/api/v2/write?org=my-org&bucket=my-bucket&precision=ms"
 		)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should use a provided precision in the write url", function()
 		local mock = InfluxDBRequestHandlerMock.new()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket", "ns", mock.Handler)
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket", "ns", mock.Handler)
 		api:SetClientConfig({ url = "https://example.com", token = "my-token" })
-		api:QueuePoint(newPoint())
+		api:QueuePoint(controller.newPoint())
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 
 		expect((mock:GetLastRequest() :: any).Url).toEqual(
 			"https://example.com/api/v2/write?org=my-org&bucket=my-bucket&precision=ns"
 		)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should throw on a non-string org", function()
@@ -102,132 +122,143 @@ end)
 
 describe("InfluxDBWriteAPI.SetClientConfig", function()
 	it("should throw on an invalid config", function()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket")
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket")
 
 		expect(function()
 			api:SetClientConfig({ url = "https://example.com" } :: any)
 		end).toThrow("Bad clientConfig")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("InfluxDBWriteAPI.SetPrintDebugWriteEnabled", function()
 	it("should throw on a non-boolean value", function()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket")
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket")
 
 		expect(function()
 			api:SetPrintDebugWriteEnabled("yes" :: any)
 		end).toThrow("Bad printDebugEnabled")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("InfluxDBWriteAPI.QueuePoint", function()
 	it("should throw on a non-point", function()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket")
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket")
 
 		expect(function()
 			api:QueuePoint({} :: any)
 		end).toThrow("Bad point")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should not send a request until flushed", function()
-		local api, mock = newConfiguredAPI()
-		api:QueuePoint(newPoint())
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
+		api:QueuePoint(controller.newPoint())
 
 		expect(#mock:GetRequests()).toEqual(0)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("InfluxDBWriteAPI.QueuePoints", function()
 	it("should throw on a non-table", function()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket")
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket")
 
 		expect(function()
 			api:QueuePoints("nope" :: any)
 		end).toThrow("Bad points")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should throw on a non-point entry in the list", function()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket")
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket")
 
 		expect(function()
 			api:QueuePoints({ {} :: any })
 		end).toThrow("Bad point")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should batch every queued point into a single newline-joined body", function()
-		local api, mock = newConfiguredAPI()
-		api:QueuePoints({ newPoint(), newPoint() })
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
+		api:QueuePoints({ controller.newPoint(), controller.newPoint() })
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 
 		expect(#mock:GetRequests()).toEqual(1)
 		expect((mock:GetLastRequest() :: any).Body).toEqual(POINT_LINE .. "\n" .. POINT_LINE)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("InfluxDBWriteAPI.PromiseFlush", function()
 	it("should reject with no client configuration when none is set", function()
 		local mock = InfluxDBRequestHandlerMock.new()
-		local api = InfluxDBWriteAPI.new("my-org", "my-bucket", nil, mock.Handler)
-		api:QueuePoint(newPoint())
+		local controller = setup()
+		local api = controller.newAPI("my-org", "my-bucket", nil, mock.Handler)
+		api:QueuePoint(controller.newPoint())
 
 		local outcome, payload = PromiseTestUtils.awaitOutcome(api:PromiseFlush())
 		expect(outcome).toEqual("rejected")
 		expect(payload).toEqual("No client configuration")
-		-- The batch is abandoned before a request is ever built.
 		expect(#mock:GetRequests()).toEqual(0)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should send the buffered line protocol as the request body", function()
-		local api, mock = newConfiguredAPI()
-		api:QueuePoint(newPoint())
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
+		api:QueuePoint(controller.newPoint())
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 
 		expect((mock:GetLastRequest() :: any).Method).toEqual("POST")
 		expect((mock:GetLastRequest() :: any).Body).toEqual(POINT_LINE)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should send a Token-prefixed authorization header for a string token", function()
-		local api, mock = newConfiguredAPI()
-		api:QueuePoint(newPoint())
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
+		api:QueuePoint(controller.newPoint())
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 
 		expect((mock:GetLastRequest() :: any).Headers.Authorization).toEqual("Token my-token")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should strip a trailing slash from the configured url", function()
-		local api, mock = newConfiguredAPI({ url = "https://example.com/" })
-		api:QueuePoint(newPoint())
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI({ url = "https://example.com/" })
+		api:QueuePoint(controller.newPoint())
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 
 		expect((mock:GetLastRequest() :: any).Url).toEqual(
 			"https://example.com/api/v2/write?org=my-org&bucket=my-bucket&precision=ms"
 		)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should resolve and fire RequestFinished on a successful response", function()
-		local api, mock = newConfiguredAPI()
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
 
 		local response = {
 			Success = true,
@@ -240,21 +271,20 @@ describe("InfluxDBWriteAPI.PromiseFlush", function()
 			return Promise.resolved(response)
 		end)
 
-		local maid = Maid.new()
-		local finished = SignalTestUtils.collectFireList(maid, api.RequestFinished)
+		local finished = SignalTestUtils.collectFireList(controller.maid, api.RequestFinished)
 
-		api:QueuePoint(newPoint())
+		api:QueuePoint(controller.newPoint())
 		local outcome = PromiseTestUtils.awaitOutcome(api:PromiseFlush())
 
 		expect(outcome).toEqual("resolved")
 		expect(finished).toEqual({ response })
 
-		maid:DoCleaning()
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should reject with the parsed InfluxDB error when the body is a known error", function()
-		local api, mock = newConfiguredAPI()
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
 		mock:SetResponder(function()
 			return Promise.rejected({
 				Success = false,
@@ -265,18 +295,19 @@ describe("InfluxDBWriteAPI.PromiseFlush", function()
 			})
 		end)
 
-		api:QueuePoint(newPoint())
+		api:QueuePoint(controller.newPoint())
 
 		local outcome, payload = PromiseTestUtils.awaitOutcome(api:PromiseFlush())
 		expect(outcome).toEqual("rejected")
 		expect(payload.code).toEqual("unauthorized")
 		expect(payload.message).toEqual("token required")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should reject with a formatted string when the error body is not a known error", function()
-		local api, mock = newConfiguredAPI()
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
 		mock:SetResponder(function()
 			return Promise.rejected({
 				Success = false,
@@ -287,37 +318,39 @@ describe("InfluxDBWriteAPI.PromiseFlush", function()
 			})
 		end)
 
-		api:QueuePoint(newPoint())
+		api:QueuePoint(controller.newPoint())
 
 		local outcome, payload = PromiseTestUtils.awaitOutcome(api:PromiseFlush())
 		expect(outcome).toEqual("rejected")
 		expect(type(payload)).toEqual("string")
 		expect(string.find(payload, "500", 1, true) ~= nil).toEqual(true)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should reject with the raw error when it is not an http response", function()
-		local api, mock = newConfiguredAPI()
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
 		mock:SetResponder(function()
 			return Promise.rejected("connection refused")
 		end)
 
-		api:QueuePoint(newPoint())
+		api:QueuePoint(controller.newPoint())
 
 		local outcome, payload = PromiseTestUtils.awaitOutcome(api:PromiseFlush())
 		expect(outcome).toEqual("rejected")
 		expect(payload).toEqual("connection refused")
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 
 	it("should resolve without a request when nothing is buffered", function()
-		local api, mock = newConfiguredAPI()
+		local controller = setup()
+		local api, mock = controller.newConfiguredAPI()
 
 		expect(PromiseTestUtils.awaitSettled(api:PromiseFlush())).toEqual(true)
 		expect(#mock:GetRequests()).toEqual(0)
 
-		api:Destroy()
+		controller:Destroy()
 	end)
 end)

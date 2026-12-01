@@ -47,16 +47,6 @@ export type InfluxDBRequestHandlerMock = typeof(setmetatable(
 	{} :: typeof({ __index = InfluxDBRequestHandlerMock })
 ))
 
-local function defaultResponse(): HttpPromise.HTTPResponse
-	return {
-		Success = true,
-		StatusCode = 204,
-		StatusMessage = "No Content",
-		Headers = {},
-		Body = "",
-	}
-end
-
 --[=[
 	Returns whether the given value is an [InfluxDBRequestHandlerMock].
 
@@ -84,19 +74,6 @@ function InfluxDBRequestHandlerMock.new(): InfluxDBRequestHandlerMock
 	end
 
 	return self
-end
-
-function InfluxDBRequestHandlerMock._handleRequest(
-	self: InfluxDBRequestHandlerMock,
-	request: HttpPromise.HTTPRequest
-): Promise.Promise<HttpPromise.HTTPResponse>
-	table.insert(self._requests, request)
-
-	if self._responder then
-		return self._responder(request)
-	end
-
-	return Promise.resolved(defaultResponse())
 end
 
 --[=[
@@ -127,6 +104,29 @@ end
 ]=]
 function InfluxDBRequestHandlerMock.GetLastRequest(self: InfluxDBRequestHandlerMock): HttpPromise.HTTPRequest?
 	return self._requests[#self._requests]
+end
+
+function InfluxDBRequestHandlerMock._handleRequest(
+	self: InfluxDBRequestHandlerMock,
+	request: HttpPromise.HTTPRequest
+): Promise.Promise<HttpPromise.HTTPResponse>
+	table.insert(self._requests, request)
+
+	if self._responder then
+		return self._responder(request)
+	end
+
+	return Promise.resolved(self:_newDefaultResponse())
+end
+
+function InfluxDBRequestHandlerMock._newDefaultResponse(_self: InfluxDBRequestHandlerMock): HttpPromise.HTTPResponse
+	return {
+		Success = true,
+		StatusCode = 204,
+		StatusMessage = "No Content",
+		Headers = {},
+		Body = "",
+	}
 end
 
 return InfluxDBRequestHandlerMock
