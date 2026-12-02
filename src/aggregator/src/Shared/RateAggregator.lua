@@ -70,13 +70,13 @@ end
 	@return Observable<T>
 ]=]
 function RateAggregator.Promise<TArgs..., T...>(self: RateAggregator<TArgs..., T...>, ...: T...): Promise.Promise<T...>
-	local promise = self._maid:GivePromise(Promise.new())
-
 	local tuple = self._tupleLookup:ToTuple(...)
 	local found = self._promisesLruCache:get(tuple)
 	if found then
 		return found
 	end
+
+	local promise = self._maid:GivePromise(Promise.new())
 
 	self._queue:PushRight({
 		tuple = tuple,
@@ -109,7 +109,11 @@ function RateAggregator._startQueue<TArgs..., T...>(self: RateAggregator<TArgs..
 			self._lastQueryTime = os.clock()
 
 			task.spawn(function()
-				data.promise:Resolve(self._promiseQuery(data.tuple:Unpack()))
+				local queryPromise = self._promiseQuery(data.tuple:Unpack())
+				queryPromise:Catch(function()
+					self:_forgetPromise(data.tuple, data.promise)
+				end)
+				data.promise:Resolve(queryPromise)
 			end)
 
 			local thisStepWaitTime = 1 / self._maxRequestsPerSecond
@@ -131,6 +135,16 @@ function RateAggregator._startQueue<TArgs..., T...>(self: RateAggregator<TArgs..
 		self._queueRunning = false
 		self._maid._processing = nil
 	end)
+end
+
+function RateAggregator._forgetPromise<TArgs..., T...>(
+	self: RateAggregator<TArgs..., T...>,
+	tuple: Tuple.Tuple<TArgs...>,
+	promise: Promise.Promise<T...>
+): ()
+	if self._promisesLruCache:get(tuple) == promise then
+		self._promisesLruCache:delete(tuple)
+	end
 end
 
 return RateAggregator

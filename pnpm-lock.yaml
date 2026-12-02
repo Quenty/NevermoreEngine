@@ -449,12 +449,21 @@ importers:
       '@quenty/baseobject':
         specifier: workspace:*
         version: link:../baseobject
+      '@quenty/jestutils':
+        specifier: workspace:*
+        version: link:../jest-utils
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
       '@quenty/lrucache':
         specifier: workspace:*
         version: link:../lrucache
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
+      '@quenty/nevermore-test-runner':
+        specifier: workspace:*
+        version: link:../nevermore-test-runner
       '@quenty/promise':
         specifier: workspace:*
         version: link:../promise
@@ -467,6 +476,9 @@ importers:
       '@quenty/tuple':
         specifier: workspace:*
         version: link:../tuple
+      '@quentystudios/jest-lua':
+        specifier: 3.10.0-quenty.3
+        version: 3.10.0-quenty.3
 
   src/animationgroup:
     dependencies:
