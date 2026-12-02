@@ -2950,12 +2950,21 @@ importers:
       '@quenty/humanoidtracker':
         specifier: workspace:*
         version: link:../humanoidtracker
+      '@quenty/jestutils':
+        specifier: workspace:*
+        version: link:../jest-utils
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
       '@quenty/maid':
         specifier: workspace:*
         version: link:../maid
+      '@quenty/nevermore-test-runner':
+        specifier: workspace:*
+        version: link:../nevermore-test-runner
+      '@quenty/playermock':
+        specifier: workspace:*
+        version: link:../player-mock
       '@quenty/ragdoll':
         specifier: workspace:*
         version: link:../ragdoll
@@ -2971,12 +2980,18 @@ importers:
       '@quenty/statestack':
         specifier: workspace:*
         version: link:../statestack
+      '@quenty/steputils':
+        specifier: workspace:*
+        version: link:../steputils
       '@quenty/valuebaseutils':
         specifier: workspace:*
         version: link:../valuebaseutils
       '@quenty/valueobject':
         specifier: workspace:*
         version: link:../valueobject
+      '@quentystudios/jest-lua':
+        specifier: 3.10.0-quenty.3
+        version: 3.10.0-quenty.3
 
   src/ik:
     dependencies:
