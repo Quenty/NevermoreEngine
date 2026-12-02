@@ -18,6 +18,7 @@ local RxTestUtils = require("RxTestUtils")
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
+local jest = Jest.Globals.jest
 
 local function setup()
 	local maid = Maid.new()
@@ -40,6 +41,10 @@ local function setup()
 		PlayerMock.callMethod(observer, "StarterGui.GetCore", coreName):Fire(otherPlayer)
 	end
 
+	local function bindFriendshipRead(player: Player, callback: () -> boolean): ()
+		maid:GiveTask(PlayerMock.bindMethod(player, "Player.IsFriendsWithAsync", callback))
+	end
+
 	local function trackBrios(observer: Player): { Brio.Brio<Player> }
 		return RxTestUtils.collectList(maid, RxFriendUtils.observeFriendsInServerAsBrios(observer))
 	end
@@ -48,6 +53,7 @@ local function setup()
 		newMock = newMock,
 		newLocalMock = newLocalMock,
 		fireCoreFriendship = fireCoreFriendship,
+		bindFriendshipRead = bindFriendshipRead,
 		trackBrios = trackBrios,
 		Destroy = function(_self)
 			maid:DoCleaning()
@@ -154,6 +160,34 @@ describe("RxFriendUtils.observeFriendsInServerAsBrios", function()
 
 		local friend = controller.newMock(90051012)
 
+		expect(#emissions).toBe(1)
+		expect(emissions[1]:GetValue()).toBe(friend)
+
+		controller:Destroy()
+	end)
+
+	it("retries a refused friendship read", function()
+		JestUtils.useFakeTimers()
+		local controller = setup()
+
+		local observer = controller.newMock(90051015)
+		local friend = controller.newMock(90051016)
+
+		local readCount = 0
+		controller.bindFriendshipRead(observer, function()
+			readCount += 1
+			if readCount == 1 then
+				error("Throttled", 0)
+			end
+			return true
+		end)
+
+		local emissions = controller.trackBrios(observer)
+		expect(#emissions).toBe(0)
+
+		jest.advanceTimersByTime(10000)
+
+		expect(readCount).toBe(2)
 		expect(#emissions).toBe(1)
 		expect(emissions[1]:GetValue()).toBe(friend)
 

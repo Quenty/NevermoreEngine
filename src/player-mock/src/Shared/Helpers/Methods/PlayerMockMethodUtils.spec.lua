@@ -404,6 +404,20 @@ describe("PlayerMockMethodUtils.bindMethod", function()
 		player:Destroy()
 	end)
 
+	it("raises a bound callback's error at the caller", function()
+		local player = PlayerMock.new()
+
+		PlayerMockMethodUtils.bindMethod(player, "Player.IsFriendsWithAsync", function()
+			error("Throttled", 0)
+		end)
+
+		expect(function()
+			PlayerMockMethodUtils.call(player, "Player.IsFriendsWithAsync", 1)
+		end).toThrow("Throttled")
+
+		player:Destroy()
+	end)
+
 	it("hands tables across by reference rather than as copies", function()
 		local player = PlayerMock.new()
 		local friends = { { Id = 1, Username = "A", DisplayName = "A", IsOnline = true } }

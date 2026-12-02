@@ -16,9 +16,13 @@ local CoreGuiUtils = require("CoreGuiUtils")
 local Maid = require("Maid")
 local Observable = require("Observable")
 local PlayerMock = require("PlayerMock")
+local Promise = require("Promise")
+local PromiseRetryUtils = require("PromiseRetryUtils")
 
 local MAX_GET_CORE_ATTEMPTS = 5
 local GET_CORE_INITIAL_WAIT_TIME = 0.5
+local MAX_FRIENDSHIP_READ_ATTEMPTS = 3
+local FRIENDSHIP_READ_INITIAL_WAIT_SECONDS = 5
 
 local RxFriendUtils = {}
 
@@ -68,6 +72,12 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 	return Observable.new(function(sub)
 		local maid = Maid.new()
 
+		-- Friendship reads and core lookups can resolve after cleanup.
+		local cancelled = false
+		maid:GiveTask(function()
+			cancelled = true
+		end)
+
 		local function handleFriendState(otherPlayer: Player, isFriendsWith: boolean)
 			if otherPlayer == Players.LocalPlayer then
 				return
@@ -91,25 +101,27 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 				return
 			end
 
-			local isFriendsWith = false
-			local ok = pcall(function()
-				isFriendsWith = readFriendship(observedPlayer, otherPlayer)
-			end)
-			if not ok then
-				warn(
-					string.format(
-						"[RxFriendUtils.observeFriendsInServerAsBrios] Couldn't get friendship status with %q!",
-						otherPlayer.Name
+			maid:GivePromise(RxFriendUtils._promiseIsFriendsWith(observedPlayer, otherPlayer))
+				:Then(function(isFriendsWith: boolean)
+					if otherPlayer.Parent == nil then
+						return
+					end
+
+					handleFriendState(otherPlayer, isFriendsWith)
+				end, function()
+					if cancelled then
+						return
+					end
+
+					warn(
+						string.format(
+							"[RxFriendUtils.observeFriendsInServerAsBrios] Couldn't get friendship status with %q!",
+							otherPlayer.Name
+						)
 					)
-				)
 
-				-- If the call failed, then 'isFriendsWith' will be nil.
-				-- We'll assume that this player isn't a friend on failure.
-				handleFriendState(otherPlayer, false)
-				return
-			end
-
-			handleFriendState(otherPlayer, isFriendsWith)
+					handleFriendState(otherPlayer, false)
+				end)
 		end
 
 		local function handlePlayerRemoving(otherPlayer: Player)
@@ -144,12 +156,6 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 		-- Only allow this while the game is running too
 		local localPlayer = Players.LocalPlayer or PlayerMock.getMockedLocalPlayer()
 		if observedPlayer == localPlayer and (RunService:IsRunning() or PlayerMock.isMock(observedPlayer)) then
-			-- Getting the core yields, so the subscription may be cleaned up before it resolves.
-			local cancelled = false
-			maid:GiveTask(function()
-				cancelled = true
-			end)
-
 			local function connectCoreEvent(coreName: string, isFriendsWith: boolean)
 				local promise = maid:GivePromise(
 					CoreGuiUtils.promiseRetryGetCore(MAX_GET_CORE_ATTEMPTS, GET_CORE_INITIAL_WAIT_TIME, coreName)
@@ -178,6 +184,23 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 
 		return maid
 	end) :: any
+end
+
+function RxFriendUtils._promiseIsFriendsWith(observedPlayer: Player, otherPlayer: Player): Promise.Promise<boolean>
+	return PromiseRetryUtils.retry(function()
+		return Promise.spawn(function(resolve, reject)
+			local ok, result = pcall(readFriendship, observedPlayer, otherPlayer)
+			if ok then
+				resolve(result == true)
+			else
+				reject(result)
+			end
+		end)
+	end, {
+		initialWaitTime = FRIENDSHIP_READ_INITIAL_WAIT_SECONDS,
+		maxAttempts = MAX_FRIENDSHIP_READ_ATTEMPTS,
+		printWarning = false,
+	})
 end
 
 return RxFriendUtils
