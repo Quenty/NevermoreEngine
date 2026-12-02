@@ -1,0 +1,107 @@
+--!strict
+--[[
+	@class PlayerSettings.spec.lua
+]]
+
+local require = require(script.Parent.loader).load(script)
+
+local Workspace = game:GetService("Workspace")
+
+local Jest = require("Jest")
+local JestUtils = require("JestUtils")
+local Maid = require("Maid")
+local PlayerMock = require("PlayerMock")
+local PlayerSettings = require("PlayerSettings")
+local PlayerSettingsUtils = require("PlayerSettingsUtils")
+local PromiseTestUtils = require("PromiseTestUtils")
+local Remoting = require("Remoting")
+local ServiceBag = require("ServiceBag")
+local SettingsDataService = require("SettingsDataService")
+
+local describe = Jest.Globals.describe
+local expect = Jest.Globals.expect
+local it = Jest.Globals.it
+
+local DEFAULT_VOLUME = 0.5
+
+local function setup()
+	local maid = Maid.new()
+
+	local serviceBag = maid:Add(ServiceBag.new())
+	serviceBag:GetService(SettingsDataService)
+	local playerSettingsBinder = serviceBag:GetService(PlayerSettings)
+	serviceBag:Init()
+	serviceBag:Start()
+
+	local player = maid:Add(PlayerMock.new({ UserId = 1 }))
+	player.Parent = Workspace
+	maid:GiveTask(PlayerMock.setMockedLocalPlayer(player))
+
+	local folder = maid:Add(PlayerSettingsUtils.create())
+	folder.Parent = player
+
+	local playerSettings = assert(playerSettingsBinder:Bind(folder), "No playerSettings")
+	playerSettings:EnsureInitialized("volume", DEFAULT_VOLUME)
+
+	local clientRemoting: any = maid:Add(Remoting.new(folder, "PlayerSettings", Remoting.Realms.CLIENT))
+
+	local controller = {
+		maid = maid,
+		getVolume = function(): any
+			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("volume"))
+		end,
+		requestUpdateSettings = function(settingsMap: { [string]: any }): ()
+			PromiseTestUtils.awaitFulfilled(clientRemoting.RequestUpdateSettings:PromiseInvokeServer(settingsMap))
+		end,
+		Destroy = function(_self)
+			maid:DoCleaning()
+		end,
+	}
+
+	maid:GiveTask(JestUtils.afterThis(controller))
+
+	return controller
+end
+
+describe("PlayerSettings client updates", function()
+	it("applies a value of the setting's type", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ volume = 0.75 })
+
+		expect(controller.getVolume()).toEqual(0.75)
+
+		controller:Destroy()
+	end)
+
+	it("refuses a value of the wrong type", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ volume = "loud" })
+
+		expect(controller.getVolume()).toEqual(DEFAULT_VOLUME)
+
+		controller:Destroy()
+	end)
+
+	it("refuses NaN", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ volume = 0 / 0 })
+
+		expect(controller.getVolume()).toEqual(DEFAULT_VOLUME)
+
+		controller:Destroy()
+	end)
+
+	it("refuses infinity", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ volume = math.huge })
+		controller.requestUpdateSettings({ volume = -math.huge })
+
+		expect(controller.getVolume()).toEqual(DEFAULT_VOLUME)
+
+		controller:Destroy()
+	end)
+end)
