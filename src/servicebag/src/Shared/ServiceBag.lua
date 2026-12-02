@@ -34,6 +34,8 @@ local BaseObject = require("BaseObject")
 local ServiceInitLogger = require("ServiceInitLogger")
 local Signal = require("Signal")
 
+local INIT_FRAME_BUDGET_PAUSE = table.freeze({})
+
 --[=[
 	@interface Service
 	.Init: (serviceBag: ServiceBag) -> ()?
@@ -67,6 +69,10 @@ export type ServiceBag =
 			_serviceStartLogger: ServiceInitLogger.ServiceInitLogger,
 
 			_destroyingSignal: Signal.Signal<()>,
+
+			_initFrameBudgetSeconds: number?,
+			_frameStartClockSeconds: number,
+			_budgetedInitThreadSet: { [thread]: true },
 		},
 		{} :: typeof({ __index = ServiceBag })
 	))
@@ -91,6 +97,10 @@ function ServiceBag.new(parentProvider: ServiceBag?): ServiceBag
 
 	self._initRunAllowed = false
 	self._destructing = false
+
+	self._initFrameBudgetSeconds = nil
+	self._frameStartClockSeconds = 0
+	self._budgetedInitThreadSet = setmetatable({}, { __mode = "k" }) :: any
 
 	self._serviceInitLogger = ServiceInitLogger.new("initialized")
 	self._serviceStartLogger = ServiceInitLogger.new("started")
@@ -175,6 +185,33 @@ function ServiceBag.HasService<T>(self: ServiceBag, serviceType: T): boolean
 end
 
 --[=[
+	Spreads [ServiceBag.Init] and [ServiceBag.Start] over several frames. Before each service
+	initializes or starts, if the current frame has already spent `seconds`, the bag waits a frame
+	first. Services still initialize and start in the same order, so a large bag, such as a client
+	joining with a hundred or more services, no longer does all of its work in one long frame.
+
+	With a budget set, [ServiceBag.Init] and [ServiceBag.Start] yield, so call them from a thread that
+	can yield. A service that yields in its own `Init` still errors, and an error in a service's `Init`
+	stops [ServiceBag.Init].
+
+	```lua
+	local serviceBag = ServiceBag.new()
+	serviceBag:SetInitFrameBudget(0.012)
+	serviceBag:GetService(require("MyServiceClient"))
+	serviceBag:Init()
+	serviceBag:Start()
+	```
+
+	@param seconds number? -- Work allowed per frame. `nil` (the default) does everything at once.
+]=]
+function ServiceBag.SetInitFrameBudget(self: ServiceBag, seconds: number?): ()
+	assert(seconds == nil or (type(seconds) == "number" and seconds > 0), "Bad seconds")
+	assert(not self._initRunAllowed and self._serviceTypesToInitializeSet, "Set the budget before Init")
+
+	self._initFrameBudgetSeconds = seconds
+end
+
+--[=[
 	Initializes the service bag and ensures recursive initialization
 	can occur
 ]=]
@@ -182,6 +219,7 @@ function ServiceBag.Init(self: ServiceBag)
 	assert(not self._initRunAllowed, "Already initializing")
 	assert(self._serviceTypesToInitializeSet, "Already initialized")
 	self._initRunAllowed = true
+	self._frameStartClockSeconds = os.clock()
 
 	while next(self._serviceTypesToInitializeSet) do
 		local serviceType = next(self._serviceTypesToInitializeSet)
@@ -201,8 +239,10 @@ function ServiceBag.Start(self: ServiceBag)
 	assert(not self._serviceTypesToInitializeSet, "Not initialized yet. Call serviceBag:Init() first.")
 
 	self._initRunAllowed = false
+	self._frameStartClockSeconds = os.clock()
 
 	while next(self._serviceTypesToStartSet) do
+		self:_pauseIfOverFrameBudget()
 		local serviceType = table.remove(self._serviceTypesToStartSet)
 		local service = assert(self._services[serviceType], "No service")
 		local serviceName = self:_getServiceName(serviceType)
@@ -313,6 +353,7 @@ function ServiceBag._ensureInitialization<T>(self: ServiceBag, serviceType: T)
 		end
 
 		self._initializedServiceTypeSet[serviceType] = true
+		self:_pauseIfOverFrameBudget()
 		self:_initService(serviceType)
 	elseif self._serviceTypesToInitializeSet then
 		self._serviceTypesToInitializeSet[serviceType] = true
@@ -328,7 +369,9 @@ function ServiceBag._initService(self: ServiceBag, serviceType)
 	local service = assert(self._services[serviceType], "No service")
 	local serviceName = self:_getServiceName(serviceType)
 
-	if service.Init then
+	if service.Init and self._initFrameBudgetSeconds then
+		self:_initServiceOverFrames(service, serviceName)
+	elseif service.Init then
 		local current
 		task.spawn(function()
 			debug.setmemorycategory(serviceName)
@@ -351,6 +394,50 @@ function ServiceBag._initService(self: ServiceBag, serviceType)
 	-- initializing before it does, via the GetService recursion), so record it for teardown.
 	table.insert(self._initializedServiceTypeList, serviceType)
 	table.insert(self._serviceTypesToStartSet, serviceType)
+end
+
+function ServiceBag._initServiceOverFrames(self: ServiceBag, service: any, serviceName: string): ()
+	local current
+	local resume: () -> any = coroutine.wrap(function()
+		debug.setmemorycategory(serviceName)
+
+		local stopClock = self._serviceInitLogger:StartInitClock(serviceName)
+
+		current = coroutine.running()
+		self._budgetedInitThreadSet[current] = true
+		service:Init(self)
+		self._budgetedInitThreadSet[current] = nil
+
+		stopClock()
+
+		return true
+	end)
+
+	local finished = resume()
+	while finished == INIT_FRAME_BUDGET_PAUSE do
+		self:_pauseForFrameBudget()
+		finished = resume()
+	end
+
+	if finished ~= true then
+		error(debug.traceback(current, string.format("Initializing service %q yielded", serviceName)))
+	end
+end
+
+function ServiceBag._pauseIfOverFrameBudget(self: ServiceBag): ()
+	local budgetSeconds = self._initFrameBudgetSeconds
+	if budgetSeconds and os.clock() - self._frameStartClockSeconds >= budgetSeconds then
+		self:_pauseForFrameBudget()
+	end
+end
+
+function ServiceBag._pauseForFrameBudget(self: ServiceBag): ()
+	if self._budgetedInitThreadSet[coroutine.running()] then
+		coroutine.yield(INIT_FRAME_BUDGET_PAUSE)
+	else
+		task.wait()
+		self._frameStartClockSeconds = os.clock()
+	end
 end
 
 --[=[
