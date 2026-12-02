@@ -79,11 +79,20 @@ function CameraStackService.Start(self: CameraStackService): ()
 	RunService:BindToRenderStep("CameraStackUpdateInternal" .. self._key, self:GetRenderPriority(), function()
 		debug.profilebegin("camerastackservice")
 
-		local state = self:GetTopState()
+		local isIdle = not self._doNotUseDefaultCamera
+			and not self._cameraStack:IsDisabled()
+			and self._cameraStack:GetTopCamera() == self._defaultCamera
+			and self._impulseCamera:IsIdle()
 
-		if state then
-			self._rawDefaultCamera:SetLastSetCameraFrame(state.CameraFrame)
-			state:Set(Workspace.CurrentCamera)
+		if not (isIdle and self._rawDefaultCamera:MarkPassthrough()) then
+			local state = self:GetTopState()
+
+			if state then
+				self._rawDefaultCamera:SetLastSetCameraFrame(state.CameraFrame)
+				state:Set(Workspace.CurrentCamera)
+			else
+				self._rawDefaultCamera:ClearPassthrough()
+			end
 		end
 
 		debug.profileend()

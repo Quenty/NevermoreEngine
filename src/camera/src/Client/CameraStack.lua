@@ -65,6 +65,14 @@ function CameraStack.PushDisable(self: CameraStack): () -> ()
 end
 
 --[=[
+	Returns whether anything has disabled the camera stack
+	@return boolean
+]=]
+function CameraStack.IsDisabled(self: CameraStack): boolean
+	return next(self._disabledSet) ~= nil
+end
+
+--[=[
 	Outputs the camera stack. Intended for diagnostics.
 ]=]
 function CameraStack.PrintCameraStack(self: CameraStack): ()
