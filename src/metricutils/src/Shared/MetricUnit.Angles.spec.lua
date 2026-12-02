@@ -7,19 +7,11 @@ local require = require(script.Parent.loader).load(script)
 
 local Jest = require("Jest")
 local MetricUnit = require("MetricUnit")
+local MetricUnitTestUtils = require("MetricUnitTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
-
--- Formatting puts a no-break space between a number and its unit; these compare it as a plain space
-local function plain(text: string): string
-	return (string.gsub(text, "\u{00A0}", " "))
-end
-
-local function format(value: any, options: MetricUnit.FormatOptions?): string
-	return plain(MetricUnit.format(value, options))
-end
 
 describe("MetricUnit angles", function()
 	it("converts between radians, degrees and revolutions", function()
@@ -62,13 +54,15 @@ describe("MetricUnit angles", function()
 	end)
 
 	it("formats angles in degrees by default", function()
-		expect(format(MetricUnit.degrees(45))).toBe("45°")
-		expect(format(MetricUnit.radians(1))).toBe("57.296°")
-		expect(format(MetricUnit.radians(1), { unit = "radian" })).toBe("1 rad")
-		expect(format(MetricUnit.degrees(2), { unitDisplay = "long" })).toBe("2 degrees")
-		expect(format(MetricUnit.degrees(1), { unitDisplay = "long" })).toBe("1 degree")
-		expect(format(MetricUnit.new(60, "revolutionPerMinute"))).toBe("360 °/s")
-		expect(format(MetricUnit.new(60, "revolutionPerMinute"), { unit = "revolutionPerMinute" })).toBe("60 rpm")
+		expect(MetricUnitTestUtils.format(MetricUnit.degrees(45))).toBe("45°")
+		expect(MetricUnitTestUtils.format(MetricUnit.radians(1))).toBe("57.296°")
+		expect(MetricUnitTestUtils.format(MetricUnit.radians(1), { unit = "radian" })).toBe("1 rad")
+		expect(MetricUnitTestUtils.format(MetricUnit.degrees(2), { unitDisplay = "long" })).toBe("2 degrees")
+		expect(MetricUnitTestUtils.format(MetricUnit.degrees(1), { unitDisplay = "long" })).toBe("1 degree")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(60, "revolutionPerMinute"))).toBe("360 °/s")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(60, "revolutionPerMinute"), { unit = "revolutionPerMinute" })).toBe(
+			"60 rpm"
+		)
 		expect(tostring(MetricUnit.degrees(45))).toBe("45°")
 	end)
 end)

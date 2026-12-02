@@ -104,9 +104,8 @@ end
 	Sets the measurement name
 
 	@param name string?
-	@return boolean
 ]=]
-function InfluxDBPoint.SetMeasurementName(self: InfluxDBPoint, name: string)
+function InfluxDBPoint.SetMeasurementName(self: InfluxDBPoint, name: string?)
 	assert(type(name) == "string" or name == nil, "Bad name")
 
 	self._measurementName = name
@@ -268,7 +267,6 @@ function InfluxDBPoint.ToLineProtocol(
 		table.insert(fields, InfluxDBEscapeUtils.tag(key) .. "=" .. value)
 	end
 
-	-- No fields
 	if #fields == 0 then
 		warn("[InfluxDBPoint] - Cannot transform point without fields")
 		return nil

@@ -35,15 +35,15 @@ export type GameConfigBase =
 			_setupObservation: boolean,
 			_gameConfigBindersServer: any,
 			_gameId: AttributeValue.AttributeValue<number>,
-			_assetTypeToAssetConfig: any,
-			_assetTypeToAssetKeyMappings: {
+			_assetConfigsByType: any,
+			_assetConfigsByKeyByType: {
 				[GameConfigAssetType]: any,
 			},
-			_assetTypeToAssetIdMappings: {
+			_assetConfigsByIdByType: {
 				[GameConfigAssetType]: any,
 			},
-			_assetKeyToAssetConfig: any,
-			_assetIdToAssetConfig: any,
+			_assetConfigsByKey: any,
+			_assetConfigsById: any,
 		},
 		{} :: typeof({ __index = GameConfigBase })
 	))
@@ -59,23 +59,18 @@ function GameConfigBase.new(folder: Folder): GameConfigBase
 
 	self._gameId = AttributeValue.new(self._obj, GameConfigConstants.GAME_ID_ATTRIBUTE, game.GameId)
 
-	-- Setup observable indexes
-	self._assetTypeToAssetConfig = self._maid:Add(ObservableMapSet.new())
-	self._assetKeyToAssetConfig = self._maid:Add(ObservableMapSet.new())
-	self._assetIdToAssetConfig = self._maid:Add(ObservableMapSet.new())
+	self._assetConfigsByType = self._maid:Add(ObservableMapSet.new())
+	self._assetConfigsByKey = self._maid:Add(ObservableMapSet.new())
+	self._assetConfigsById = self._maid:Add(ObservableMapSet.new())
 
-	self._assetTypeToAssetKeyMappings = {}
-	self._assetTypeToAssetIdMappings = {}
+	self._assetConfigsByKeyByType = {}
+	self._assetConfigsByIdByType = {}
 
-	-- Setup assetType mappings to key mapping observations
 	for _, assetType in GameConfigAssetTypes:GetMap() do
-		self._assetTypeToAssetKeyMappings[assetType] = ObservableMapSet.new()
-		self._maid:GiveTask(self._assetTypeToAssetKeyMappings[assetType])
+		self._assetConfigsByKeyByType[assetType] = self._maid:Add(ObservableMapSet.new())
+		self._assetConfigsByIdByType[assetType] = self._maid:Add(ObservableMapSet.new())
 
-		self._assetTypeToAssetIdMappings[assetType] = ObservableMapSet.new()
-		self._maid:GiveTask(self._assetTypeToAssetIdMappings[assetType])
-
-		self._maid:GiveTask(self._assetTypeToAssetConfig:ObserveItemsForKeyBrio(assetType):Subscribe(function(brio)
+		self._maid:GiveTask(self._assetConfigsByType:ObserveItemsForKeyBrio(assetType):Subscribe(function(brio)
 			if brio:IsDead() then
 				return
 			end
@@ -84,10 +79,10 @@ function GameConfigBase.new(folder: Folder): GameConfigBase
 			local maid = brio:ToMaid()
 
 			maid:GiveTask(
-				self._assetTypeToAssetKeyMappings[assetType]:Push(gameAssetConfig:ObserveAssetKey(), gameAssetConfig)
+				self._assetConfigsByKeyByType[assetType]:Push(gameAssetConfig:ObserveAssetKey(), gameAssetConfig)
 			)
 			maid:GiveTask(
-				self._assetTypeToAssetIdMappings[assetType]:Push(gameAssetConfig:ObserveAssetId(), gameAssetConfig)
+				self._assetConfigsByIdByType[assetType]:Push(gameAssetConfig:ObserveAssetId(), gameAssetConfig)
 			)
 		end))
 	end
@@ -110,7 +105,7 @@ end
 function GameConfigBase.GetAssetsOfType(self: GameConfigBase, assetType: GameConfigAssetType): { GameConfigAssetBase }
 	assert(GameConfigAssetTypeUtils.isAssetType(assetType), "Bad assetType")
 
-	return self._assetTypeToAssetConfig:GetListForKey(assetType)
+	return self._assetConfigsByType:GetListForKey(assetType)
 end
 
 --[=[
@@ -123,7 +118,7 @@ function GameConfigBase.GetAssetsOfTypeAndKey(self: GameConfigBase, assetType: G
 	assert(GameConfigAssetTypeUtils.isAssetType(assetType), "Bad assetType")
 	assert(type(assetKey) == "string", "Bad assetKey")
 
-	return self._assetTypeToAssetKeyMappings[assetType]:GetListForKey(assetKey)
+	return self._assetConfigsByKeyByType[assetType]:GetListForKey(assetKey)
 end
 
 --[=[
@@ -136,7 +131,7 @@ function GameConfigBase.GetAssetsOfTypeAndId(self: GameConfigBase, assetType: Ga
 	assert(GameConfigAssetTypeUtils.isAssetType(assetType), "Bad assetType")
 	assert(type(assetId) == "number", "Bad assetId")
 
-	return self._assetTypeToAssetIdMappings[assetType]:GetListForKey(assetId)
+	return self._assetConfigsByIdByType[assetType]:GetListForKey(assetId)
 end
 
 --[=[
@@ -153,7 +148,7 @@ function GameConfigBase.ObserveAssetByTypeAndKeyBrio(
 	assert(GameConfigAssetTypeUtils.isAssetType(assetType), "Bad assetType")
 	assert(type(assetKey) == "string", "Bad assetKey")
 
-	return self._assetTypeToAssetKeyMappings[assetType]:ObserveItemsForKeyBrio(assetKey)
+	return self._assetConfigsByKeyByType[assetType]:ObserveItemsForKeyBrio(assetKey)
 end
 
 --[=[
@@ -170,7 +165,7 @@ function GameConfigBase.ObserveAssetByTypeAndIdBrio(
 	assert(GameConfigAssetTypeUtils.isAssetType(assetType), "Bad assetType")
 	assert(type(assetId) == "number", "Bad assetId")
 
-	return self._assetTypeToAssetIdMappings[assetType]:ObserveItemsForKeyBrio(assetId)
+	return self._assetConfigsByIdByType[assetType]:ObserveItemsForKeyBrio(assetId)
 end
 
 --[=[
@@ -184,7 +179,7 @@ function GameConfigBase.ObserveAssetByIdBrio(
 ): Observable.Observable<Brio.Brio<GameConfigAssetBase>>
 	assert(type(assetId) == "number", "Bad assetId")
 
-	return self._assetIdToAssetConfig:ObserveItemsForKeyBrio(assetId)
+	return self._assetConfigsById:ObserveItemsForKeyBrio(assetId)
 end
 
 --[=[
@@ -198,7 +193,7 @@ function GameConfigBase.ObserveAssetByKeyBrio(
 ): Observable.Observable<Brio.Brio<GameConfigAssetBase>>
 	assert(type(assetKey) == "string", "Bad assetKey")
 
-	return self._assetKeyToAssetConfig:ObserveItemsForKeyBrio(assetKey)
+	return self._assetConfigsByKey:ObserveItemsForKeyBrio(assetKey)
 end
 
 --[=[
@@ -212,7 +207,7 @@ function GameConfigBase.ObserveAssetByTypeBrio(
 ): Observable.Observable<Brio.Brio<GameConfigAssetBase>>
 	assert(GameConfigAssetTypeUtils.isAssetType(assetType), "Bad assetType")
 
-	return self._assetTypeToAssetConfig:ObserveItemsForKeyBrio(assetType)
+	return self._assetConfigsByType:ObserveItemsForKeyBrio(assetType)
 end
 
 --[=[
@@ -237,7 +232,6 @@ function GameConfigBase.InitObservation(self: GameConfigBase)
 		)
 	end
 
-	-- hook up mapping
 	self._maid:GiveTask(Rx.merge(observables):Subscribe(function(brio)
 		if brio:IsDead() then
 			return
@@ -246,9 +240,9 @@ function GameConfigBase.InitObservation(self: GameConfigBase)
 		local gameAssetConfig = brio:GetValue()
 		local maid = brio:ToMaid()
 
-		maid:GiveTask(self._assetTypeToAssetConfig:Push(gameAssetConfig:ObserveAssetType(), gameAssetConfig))
-		maid:GiveTask(self._assetKeyToAssetConfig:Push(gameAssetConfig:ObserveAssetKey(), gameAssetConfig))
-		maid:GiveTask(self._assetIdToAssetConfig:Push(gameAssetConfig:ObserveAssetId(), gameAssetConfig))
+		maid:GiveTask(self._assetConfigsByType:Push(gameAssetConfig:ObserveAssetType(), gameAssetConfig))
+		maid:GiveTask(self._assetConfigsByKey:Push(gameAssetConfig:ObserveAssetKey(), gameAssetConfig))
+		maid:GiveTask(self._assetConfigsById:Push(gameAssetConfig:ObserveAssetId(), gameAssetConfig))
 	end))
 end
 

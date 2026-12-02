@@ -94,20 +94,6 @@ function SaveSlotDataService.GetLastActiveSlotId(self: SaveSlotDataService, play
 	return hasSaveSlots.ActiveSlotId.Value or hasSaveSlots.LastActiveSlotId.Value
 end
 
--- Ephemeral slots share the replicated container with real ones (so the client can resolve the active
--- slot's metadata), but they are throwaway sessions rather than saves -- every list read drops them.
--- This runs on the current metadata of each slot, so a slot whose IsEphemeral attribute lands after its
--- folder leaves the list as soon as the flag arrives, rather than sticking around as a phantom save.
-local function withoutEphemeral(slotList: { SaveSlotData.SaveSlotMetadata }): { SaveSlotData.SaveSlotMetadata }
-	local filtered = {}
-	for _, metadata in slotList do
-		if not metadata.IsEphemeral then
-			table.insert(filtered, metadata)
-		end
-	end
-	return filtered
-end
-
 --[=[
 	Observes the player's active slot list. Ephemeral slots (see
 	[HasSaveSlots.PromiseSelectEphemeralSlot]) are excluded -- observe the active slot's metadata
@@ -117,7 +103,7 @@ end
 	a slot is added or removed or any slot's own metadata changes.
 ]=]
 function SaveSlotDataService.ObserveSlotList(
-	_self: SaveSlotDataService,
+	self: SaveSlotDataService,
 	player: Player
 ): Observable.Observable<{ SaveSlotData.SaveSlotMetadata }?>
 	return (
@@ -154,7 +140,7 @@ function SaveSlotDataService.ObserveSlotList(
 							table.insert(slotList, metadata)
 						end
 					end
-					return withoutEphemeral(slotList)
+					return self:_withoutEphemeral(slotList)
 				end) :: any,
 			}) :: any
 		end) :: any,
@@ -167,7 +153,7 @@ end
 	[HasSaveSlots.PromiseSelectEphemeralSlot]) are excluded -- read the active slot's metadata directly
 	with [SaveSlotDataService.GetSlotMetadata] to see one.
 ]=]
-function SaveSlotDataService.GetSlotList(_self: SaveSlotDataService, player: Player): { SaveSlotData.SaveSlotMetadata }
+function SaveSlotDataService.GetSlotList(self: SaveSlotDataService, player: Player): { SaveSlotData.SaveSlotMetadata }
 	local slotList = {}
 
 	local slotContainer = player:FindFirstChild(SaveSlotConstants.METADATA_CONTAINER_NAME)
@@ -177,7 +163,7 @@ function SaveSlotDataService.GetSlotList(_self: SaveSlotDataService, player: Pla
 		end
 	end
 
-	return withoutEphemeral(slotList)
+	return self:_withoutEphemeral(slotList)
 end
 
 --[=[
@@ -314,6 +300,23 @@ function SaveSlotDataService.GetSlotIdFromIndex(
 		end
 	end
 	return nil
+end
+
+-- Ephemeral slots share the replicated container with real ones (so the client can resolve the active
+-- slot's metadata), but they are throwaway sessions rather than saves -- every list read drops them.
+-- This runs on the current metadata of each slot, so a slot whose IsEphemeral attribute lands after its
+-- folder leaves the list as soon as the flag arrives, rather than sticking around as a phantom save.
+function SaveSlotDataService._withoutEphemeral(
+	_self: SaveSlotDataService,
+	slotList: { SaveSlotData.SaveSlotMetadata }
+): { SaveSlotData.SaveSlotMetadata }
+	local filtered = {}
+	for _, metadata in slotList do
+		if not metadata.IsEphemeral then
+			table.insert(filtered, metadata)
+		end
+	end
+	return filtered
 end
 
 return SaveSlotDataService

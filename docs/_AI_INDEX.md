@@ -14,7 +14,7 @@ This file is an index for AI agents. The `_` prefix keeps it out of Docusaurus. 
 ### When updating documentation
 
 1. Find the right doc (use quick reference below)
-2. Write human-first (context before rules, annotated examples)
+2. Write human-first (context before rules, annotated examples), and make the page easy to scan (see [conventions/writing-docs.md](conventions/writing-docs.md))
 3. Add Docusaurus frontmatter (`title`, `sidebar_position`) to new docs
 4. Update this index if you created or renamed a doc
 5. **Check**: Does the quick reference cover this case? If not, add a row.
@@ -71,9 +71,20 @@ consumer-facing page has a matching package doc, link to it so readers can find 
 | [architecture/](architecture/index.md) | Architecture: workspace layout, design philosophy, ServiceBag, dependency injection |
 | [architecture/patterns.md](architecture/patterns.md) | Core patterns: Maid, BaseObject, Binder, Rx, Brio, Blend, AdorneeData, TieDefinition; Brio pipeline pitfalls |
 | [build.md](build.md) | Contributing: local setup, tools, versioning, custom Rojo |
-| [testing/](testing/index.md) | Testing: Jest3, deploy config, CLI commands, credentials, CI |
-| [testing/integration-testing.md](testing/integration-testing.md) | Integration testing: full-game tests, base place merging, deploy pipeline |
-| [conventions/luau.md](conventions/luau.md) | Strict typing patterns, class structure, common type imports |
+| [testing/](testing/index.md) | Testing overview: why it works the way it does, and a map of the guides |
+| [testing/writing-tests/](testing/writing-tests/index.md) | Writing specs: example, frame-free waits, cleanup and the setup() controller, observables, consuming rejections, TestEZ migration |
+| [testing/writing-tests/writing-player-mock-tests.md](testing/writing-tests/writing-player-mock-tests.md) | PlayerMock: quick and full-flow tests, server and client bags, adding a seam to a package, known limits |
+| [testing/writing-tests/writing-tests-with-roblox-signals.md](testing/writing-tests/writing-tests-with-roblox-signals.md) | Which engine signals and behaviors work in a headless test place |
+| [testing/writing-tests/writing-tests-in-an-untested-package-or-game.md](testing/writing-tests/writing-tests-in-an-untested-package-or-game.md) | Making a package testable: deploy config, Rojo project, script template, jest.config.lua, NevermoreTestRunnerUtils |
+| [testing/writing-tests/writing-integration-tests.md](testing/writing-tests/writing-integration-tests.md) | Integration testing: full-game tests, base place merging, deploy pipeline |
+| [testing/running-tests/](testing/running-tests/index.md) | `nevermore test` / `batch test`, credential resolution, Linux headless |
+| [testing/running-tests/running-tests-in-ci-cd.md](testing/running-tests/running-tests-in-ci-cd.md) | Failure annotations, CI design principles, PRs from forks |
+| [conventions/luau/](conventions/luau/index.md) | File structure ordering, strict typing patterns, class structure, module and method naming, common type imports. |
+| [conventions/luau/folder-and-file-layout.md](conventions/luau/folder-and-file-layout.md) | Organizing realm folders and subfolders: concept vs. role folders, mirroring across realms, binders, nesting, package names |
+| [conventions/luau/concept-naming.md](conventions/luau/concept-naming.md) | Naming by concept, unaliased requires, collection/unit/service names |
+| [conventions/luau/avoiding-concept-proliferation.md](conventions/luau/avoiding-concept-proliferation.md) | Don't create a third standard: reuse libraries, fix them at the root, Rx over hand-wired events, no module state, standard patterns table |
+| [conventions/luau/docs-and-comments.md](conventions/luau/docs-and-comments.md) | Docstrings for public API only; no referential, history or rule comments |
+| [conventions/writing-docs.md](conventions/writing-docs.md) | Writing scannable docs pages: when to use callouts (`:::tip`, `:::note`, `:::warning` …), headings, tables, lists |
 | [conventions/typescript.md](conventions/typescript.md) | CLI tool conventions: naming, commands, error handling, dryrun |
 | [conventions/git-workflow.md](conventions/git-workflow.md) | Git conventions: conventional commits, interactive rebase, branching |
 | [conventions/templates.md](conventions/templates.md) | Template conventions: directory layout, placeholder pattern, path resolution |

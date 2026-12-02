@@ -184,6 +184,23 @@ function String.startsWith(str: string, prefix: string): boolean
 end
 
 --[=[
+	Replaces the first occurrence of `search` in `str`, matching it as plain text rather than as a
+	pattern. Returns `str` unchanged if `search` isn't found.
+
+	@param str string
+	@param search string
+	@param replacement string
+	@return string
+]=]
+function String.replaceFirst(str: string, search: string, replacement: string): string
+	local start, finish = string.find(str, search, 1, true)
+	if start and finish then
+		return string.sub(str, 1, start - 1) .. replacement .. string.sub(str, finish + 1)
+	end
+	return str
+end
+
+--[=[
 	Adds commas to a number. Not culture aware.
 
 	See [NumberLocalizationUtils.abbreviate] for a culture aware version.

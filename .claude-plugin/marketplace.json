@@ -10,7 +10,7 @@
     {
       "name": "nevermore-claude",
       "source": "./tools/nevermore-claude",
-      "description": "Ships the strict-typing-luau skill for converting Luau files to --!strict following Nevermore's typing conventions."
+      "description": "Skills for writing, testing, documenting and reviewing Luau code built on Nevermore."
     }
   ]
 }

@@ -40,6 +40,7 @@ type Controller = {
 		feature: AccessFeature.AccessFeature
 	) -> ObservableSpy.ObservableSpy<AccessStateUtils.AccessState>,
 	report: (player: Player, factName: string) -> AccessDataService.AccessFactReport,
+	findLayer: (report: AccessDataService.AccessFactReport, source: string) -> AccessDataService.AccessFactLayerReport,
 	Destroy: (self: Controller) -> (),
 }
 
@@ -77,6 +78,15 @@ local function setup(): Controller
 		report = function(player, factName)
 			return maid:Add(ObservableSpy.new(accessDataService:ObserveFactReport(player, factName))):GetLastValue()
 		end,
+		findLayer = function(report, source)
+			for _, layer in report.layers do
+				if layer.source == source then
+					return layer
+				end
+			end
+
+			error(`No {source} layer in the report`)
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
@@ -85,19 +95,6 @@ local function setup(): Controller
 	maid:GiveTask(JestUtils.afterThis(controller))
 
 	return controller
-end
-
-local function findLayer(
-	report: AccessDataService.AccessFactReport,
-	source: string
-): AccessDataService.AccessFactLayerReport
-	for _, layer in report.layers do
-		if layer.source == source then
-			return layer
-		end
-	end
-
-	error(`No {source} layer in the report`)
 end
 
 describe("AccessFactServerOverrideBehavior.combine", function()
@@ -179,7 +176,7 @@ describe("AccessDataService.SetServerFactValue", function()
 		expect(report.serverValue).toEqual(true)
 		expect(report.value).toEqual(true)
 		expect(report.decidedBy).toEqual("replicated")
-		expect(findLayer(report, "default").value).toEqual(false)
+		expect(controller.findLayer(report, "default").value).toEqual(false)
 
 		controller:Destroy()
 	end)
@@ -425,7 +422,7 @@ describe("AccessDataService.SetReplicatedFactOverrides", function()
 
 		local report = controller.report(player, "ownsGame")
 		expect(report.decidedBy).toEqual("override")
-		expect(findLayer(report, "override").metadata).toEqual({ replicated = true })
+		expect(controller.findLayer(report, "override").metadata).toEqual({ replicated = true })
 
 		controller:Destroy()
 	end)

@@ -7,6 +7,7 @@ local require = require(script.Parent.loader).load(script)
 local DataStoreTestUtils = require("DataStoreTestUtils")
 local InMemoryDataStore = require("InMemoryDataStore")
 local Jest = require("Jest")
+local JestUtils = require("JestUtils")
 local Maid = require("Maid")
 local ObservableSpy = require("ObservableSpy")
 local PromiseTestUtils = require("PromiseTestUtils")
@@ -15,49 +16,58 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
-local function newInMemoryController()
+local CASE_NAME_BY_BACKEND = {
+	DataStore = "matrix: DataStore over DataStoreMock",
+	InMemoryDataStore = "matrix: InMemoryDataStore",
+}
+
+local function setup(options: { backend: "DataStore" | "InMemoryDataStore" })
 	local maid = Maid.new()
-	return {
-		makeStore = function()
+
+	local newStore
+	if options.backend == "DataStore" then
+		local dataStoreController = maid:Add(DataStoreTestUtils.setup())
+		newStore = function()
+			return dataStoreController.newDataStore()
+		end
+	else
+		newStore = function()
 			return maid:Add(InMemoryDataStore.new())
-		end,
+		end
+	end
+
+	local controller = {
+		maid = maid,
+		newStore = newStore,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
 	}
+
+	maid:GiveTask(JestUtils.afterThis(controller))
+
+	return controller
 end
 
-local function newDataStoreController()
-	local controller = DataStoreTestUtils.setup()
-	return {
-		makeStore = function()
-			return controller.newDataStore()
-		end,
-		Destroy = function(_self)
-			controller:Destroy()
-		end,
-	}
-end
-
-local function describeSharedBehavior(caseName: string, newController)
-	describe(caseName, function()
+for _, backend in { "DataStore", "InMemoryDataStore" } do
+	describe(CASE_NAME_BY_BACKEND[backend], function()
 		it("loads the default value when the key is empty", function()
-			local c = newController()
-			expect(PromiseTestUtils.awaitFulfilled(c.makeStore():Load("coins", 99))).toEqual(99)
-			c:Destroy()
+			local controller = setup({ backend = backend })
+			expect(PromiseTestUtils.awaitFulfilled(controller.newStore():Load("coins", 99))).toEqual(99)
+			controller:Destroy()
 		end)
 
 		it("round-trips a stored value", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:Store("coins", 5)
 			expect(PromiseTestUtils.awaitFulfilled(store:Load("coins"))).toEqual(5)
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("round-trips multiple keys and loads defaults for missing ones", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:Store("coins", 5)
 			store:Store("gems", 10)
 
@@ -65,12 +75,12 @@ local function describeSharedBehavior(caseName: string, newController)
 			expect(all.coins).toEqual(5)
 			expect(all.gems).toEqual(10)
 			expect(PromiseTestUtils.awaitFulfilled(store:Load("missing", "default"))).toEqual("default")
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("deletes a key so it no longer loads", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:Store("a", 1)
 			store:Store("b", 2)
 			store:Delete("a")
@@ -78,12 +88,12 @@ local function describeSharedBehavior(caseName: string, newController)
 			local all = PromiseTestUtils.awaitFulfilled(store:LoadAll())
 			expect(all.a).toEqual(nil)
 			expect(all.b).toEqual(2)
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("overwrites the whole view", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:Store("a", 1)
 			store:Store("b", 2)
 			store:Overwrite({ c = 3 })
@@ -92,59 +102,58 @@ local function describeSharedBehavior(caseName: string, newController)
 			expect(all.a).toEqual(nil)
 			expect(all.b).toEqual(nil)
 			expect(all.c).toEqual(3)
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("wipes to empty", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:Store("a", 1)
 			store:Wipe()
 			expect(PromiseTestUtils.awaitFulfilled(store:LoadAll({}))).toEqual({})
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("round-trips substore values and nests them under the parent", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:GetSubStore("inventory"):Store("sword", true)
 
 			expect(PromiseTestUtils.awaitFulfilled(store:GetSubStore("inventory"):Load("sword"))).toEqual(true)
 
 			local all = PromiseTestUtils.awaitFulfilled(store:LoadAll())
 			expect(all.inventory.sword).toEqual(true)
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("lists the top-level keys", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			store:Store("a", 1)
 			store:Store("b", 2)
 
 			local keys = PromiseTestUtils.awaitFulfilled(store:PromiseKeyList())
 			table.sort(keys)
 			expect(keys).toEqual({ "a", "b" })
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("stores table values by deep copy, immune to later mutation of the source", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 			local source = { count = 1 }
 			store:Store("data", source)
 			source.count = 999
 
 			expect(PromiseTestUtils.awaitFulfilled(store:Load("data")).count).toEqual(1)
-			c:Destroy()
+			controller:Destroy()
 		end)
 
 		it("observes a key: emits the initial value then updates on store", function()
-			local c = newController()
-			local store = c.makeStore()
+			local controller = setup({ backend = backend })
+			local store = controller.newStore()
 
-			local maid = Maid.new()
-			local seen = maid:Add(ObservableSpy.new(store:Observe("coins", 0)))
+			local seen = controller.maid:Add(ObservableSpy.new(store:Observe("coins", 0)))
 
 			expect(#seen >= 1).toBe(true)
 			expect(seen[1]).toEqual(0)
@@ -152,19 +161,15 @@ local function describeSharedBehavior(caseName: string, newController)
 			store:Store("coins", 7)
 			expect(seen[#seen]).toEqual(7)
 
-			maid:DoCleaning()
-			c:Destroy()
+			controller:Destroy()
 		end)
 	end)
 end
 
-describeSharedBehavior("matrix: DataStore over DataStoreMock", newDataStoreController)
-describeSharedBehavior("matrix: InMemoryDataStore", newInMemoryController)
-
 describe("matrix: cross-implementation consistency", function()
 	it("yields the same view for the same op sequence on both roots", function()
-		local dataStoreController = newDataStoreController()
-		local inMemoryController = newInMemoryController()
+		local dataStoreController = setup({ backend = "DataStore" })
+		local inMemoryController = setup({ backend = "InMemoryDataStore" })
 
 		local function runOps(store)
 			store:Store("coins", 5)
@@ -174,8 +179,8 @@ describe("matrix: cross-implementation consistency", function()
 			return PromiseTestUtils.awaitFulfilled(store:LoadAll())
 		end
 
-		local persistedView = runOps(dataStoreController.makeStore())
-		local inMemoryView = runOps(inMemoryController.makeStore())
+		local persistedView = runOps(dataStoreController.newStore())
+		local inMemoryView = runOps(inMemoryController.newStore())
 
 		expect(inMemoryView).toEqual(persistedView)
 
@@ -186,34 +191,34 @@ end)
 
 describe("InMemoryDataStore isolation and non-persistence", function()
 	it("does not share data between separate instances", function()
-		local maid = Maid.new()
-		local first = maid:Add(InMemoryDataStore.new())
+		local controller = setup({ backend = "InMemoryDataStore" })
+		local first = controller.newStore()
 		first:Store("coins", 5)
 
-		local second = maid:Add(InMemoryDataStore.new())
+		local second = controller.newStore()
 		expect(PromiseTestUtils.awaitFulfilled(second:Load("coins", 0))).toEqual(0)
 
-		maid:DoCleaning()
+		controller:Destroy()
 	end)
 
 	it("resolves Save as a no-op", function()
-		local maid = Maid.new()
-		local store = maid:Add(InMemoryDataStore.new())
+		local controller = setup({ backend = "InMemoryDataStore" })
+		local store = controller.newStore()
 		store:Store("coins", 5)
 
 		expect(PromiseTestUtils.awaitFulfilled(store:Save())).toEqual(nil)
 		expect(PromiseTestUtils.awaitFulfilled(store:Load("coins"))).toEqual(5)
 
-		maid:DoCleaning()
+		controller:Destroy()
 	end)
 
 	it("resolves reads immediately with no parent to sync from", function()
-		local maid = Maid.new()
-		local store = maid:Add(InMemoryDataStore.new())
+		local controller = setup({ backend = "InMemoryDataStore" })
+		local store = controller.newStore()
 
 		expect(PromiseTestUtils.awaitFulfilled(store:LoadAll({}))).toEqual({})
 
-		maid:DoCleaning()
+		controller:Destroy()
 	end)
 end)
 

@@ -103,12 +103,22 @@ function InfluxDBWriteAPI.new(
 	return self
 end
 
+--[=[
+	Prints each queued point and sent batch, for debugging.
+
+	@param printDebugEnabled boolean
+]=]
 function InfluxDBWriteAPI.SetPrintDebugWriteEnabled(self: InfluxDBWriteAPI, printDebugEnabled: boolean): ()
 	assert(type(printDebugEnabled) == "boolean", "Bad printDebugEnabled")
 
 	self._printDebugWriteEnabled = printDebugEnabled
 end
 
+--[=[
+	Sets the client config used to send batches. [InfluxDBClient] sets this for its write APIs.
+
+	@param clientConfig InfluxDBClientConfig
+]=]
 function InfluxDBWriteAPI.SetClientConfig(
 	self: InfluxDBWriteAPI,
 	clientConfig: InfluxDBClientConfigUtils.InfluxDBClientConfig
@@ -176,6 +186,15 @@ function InfluxDBWriteAPI.QueuePoints(self: InfluxDBWriteAPI, points: { InfluxDB
 	end
 end
 
+--[=[
+	Sends every queued point now. Resolves when the request finishes.
+
+	@return Promise<()>
+]=]
+function InfluxDBWriteAPI.PromiseFlush(self: InfluxDBWriteAPI): Promise.Promise<()>
+	return self._writeBuffer:PromiseFlush()
+end
+
 function InfluxDBWriteAPI._promiseSendBatch(self: InfluxDBWriteAPI, toSend: { string }): Promise.Promise<()>
 	assert(type(toSend) == "table", "Bad toSend")
 
@@ -184,7 +203,6 @@ function InfluxDBWriteAPI._promiseSendBatch(self: InfluxDBWriteAPI, toSend: { st
 		return Promise.rejected("No client configuration")
 	end
 
-	-- Transform to "Token %s".
 	local authHeader: string | Secret
 	if typeof(clientConfig.token) == "string" and #clientConfig.token > 0 then
 		authHeader = "Token " .. clientConfig.token
@@ -262,17 +280,13 @@ function InfluxDBWriteAPI._promiseSendBatch(self: InfluxDBWriteAPI, toSend: { st
 		end)
 end
 
-function InfluxDBWriteAPI.PromiseFlush(self: InfluxDBWriteAPI): Promise.Promise<()>
-	return self._writeBuffer:PromiseFlush()
-end
-
 function InfluxDBWriteAPI._getWriteUrl(self: InfluxDBWriteAPI): string
 	local config = self._clientConfig.Value
 	local url: string = config.url
 
 	assert(type(url) == "string", "Bad url")
 
-	-- escape trailing slashes
+	-- strip trailing slashes
 	url = string.match(url, "(.-)[\\/]*$") or ""
 
 	return string.format("%s/api/v2/write?org=%s&bucket=%s&precision=%s", url, self._org, self._bucket, self._precision)

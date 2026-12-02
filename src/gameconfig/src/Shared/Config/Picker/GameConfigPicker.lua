@@ -29,7 +29,7 @@ export type GameConfigPicker =
 			_serviceBag: ServiceBag.ServiceBag,
 			_gameConfigBinder: Binder.Binder<any>,
 			_gameConfigAssetBinder: Binder.Binder<any>,
-			_gameIdToConfigSet: any,
+			_configsByGameId: any,
 		},
 		{} :: typeof({ __index = GameConfigPicker })
 	))
@@ -55,7 +55,7 @@ function GameConfigPicker.new(
 	self._gameConfigAssetBinder = assert(gameConfigAssetBinder, "No gameConfigAssetBinder")
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 
-	self._gameIdToConfigSet = self._maid:Add(ObservableMapSet.new())
+	self._configsByGameId = self._maid:Add(ObservableMapSet.new())
 
 	self._maid:GiveTask((RxBinderUtils.observeAllBrio(self._gameConfigBinder) :: any):Subscribe(function(brio: any)
 		if brio:IsDead() then
@@ -65,7 +65,7 @@ function GameConfigPicker.new(
 		local gameConfig = brio:GetValue()
 		local maid = brio:ToMaid()
 
-		maid:GiveTask(self._gameIdToConfigSet:Push(gameConfig:ObserveGameId(), gameConfig))
+		maid:GiveTask(self._configsByGameId:Push(gameConfig:ObserveGameId(), gameConfig))
 	end))
 
 	return self
@@ -179,7 +179,7 @@ function GameConfigPicker.ObserveActiveAssetOfKeyBrio(
 end
 
 --[=[
-	Observes all active active assets
+	Observes all active configs
 
 	@return Observable<Brio<GameConfigAssetBase>>
 ]=]
@@ -223,7 +223,7 @@ function GameConfigPicker.FindFirstActiveAssetOfId(
 end
 
 --[=[
-	Find the first asset of a given key
+	Promises the price in Robux of an asset, by id or key.
 
 	@param assetType string
 	@param assetIdOrKey string | number
@@ -270,9 +270,9 @@ end
 
 	When several active assets share the type and key, the one with the highest
 	[GameConfigAssetBase.GetPriority] wins; equal priorities keep the first
-	iterated (so a lone hand-authored asset resolves exactly as before, and a
-	higher-priority asset registered in code -- e.g. from the deploy manifest --
-	overrides it). Returns nil when no active asset matches.
+	iterated, so a higher-priority asset registered in code -- e.g. from the
+	deploy manifest -- overrides a hand-authored one. Returns nil when no active
+	asset matches.
 
 	@param assetType
 	@param assetKey
@@ -319,21 +319,6 @@ function GameConfigPicker.GetAllActiveAssetsOfType(
 		end
 	end
 	return assetList
-end
-
-function GameConfigPicker._observeConfigsForGameIdBrio(
-	self: GameConfigPicker,
-	gameId: number
-): Observable.Observable<Brio.Brio<GameConfigAssetBase>>
-	assert(type(gameId) == "number", "Bad gameId")
-
-	return self._gameIdToConfigSet:ObserveItemsForKeyBrio(gameId)
-end
-
-function GameConfigPicker._getConfigsForGameId(self: GameConfigPicker, gameId: number)
-	assert(type(gameId) == "number", "Bad gameId")
-
-	return self._gameIdToConfigSet:GetListForKey(gameId)
 end
 
 --[=[
@@ -389,6 +374,21 @@ function GameConfigPicker.ObserveToAssetIdBrio(
 	else
 		error("Bad idOrKey")
 	end
+end
+
+function GameConfigPicker._observeConfigsForGameIdBrio(
+	self: GameConfigPicker,
+	gameId: number
+): Observable.Observable<Brio.Brio<GameConfigAssetBase>>
+	assert(type(gameId) == "number", "Bad gameId")
+
+	return self._configsByGameId:ObserveItemsForKeyBrio(gameId)
+end
+
+function GameConfigPicker._getConfigsForGameId(self: GameConfigPicker, gameId: number)
+	assert(type(gameId) == "number", "Bad gameId")
+
+	return self._configsByGameId:GetListForKey(gameId)
 end
 
 return GameConfigPicker

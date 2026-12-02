@@ -40,11 +40,10 @@ function HasChatTags.new(player: Player, serviceBag: ServiceBag.ServiceBag): Has
 	self._chatProviderService = self._serviceBag:GetService((require :: any)("ChatProviderService"))
 	self._chatTagBinder = self._serviceBag:GetService(ChatTag)
 
-	self._chatTagsContainer = Instance.new("Folder")
+	self._chatTagsContainer = self._maid:Add(Instance.new("Folder"))
 	self._chatTagsContainer.Name = HasChatTagsConstants.TAG_CONTAINER_NAME
 	self._chatTagsContainer.Archivable = false
 	self._chatTagsContainer.Parent = self._obj
-	self._maid:GiveTask(self._chatTagsContainer)
 
 	self._maid:GiveTask(self:ObserveLastChatTags():Subscribe(function(tagDataList)
 		-- Legacy chat needs this...

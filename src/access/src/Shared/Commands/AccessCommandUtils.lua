@@ -9,13 +9,21 @@
 	@class AccessCommandUtils
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
+local RxAccessStateUtils = require("RxAccessStateUtils")
+local Table = require("Table")
+
+local DECIDED_MARKER = " <-- decided"
+local SOURCE_WIDTH = 16
+local NAMED_LIMIT = 4
+
 local AccessCommandUtils = {}
 
 --[=[
-	The three things an override can be set to. `unresolved` is spelled out rather than left as an empty
-	argument because forcing a fact to "nobody knows" is a deliberate thing to do, not a missing value.
+	The two states a policy toggle accepts.
 
-	@prop OverrideValues { TRUE: string, FALSE: string, UNRESOLVED: string }
+	@prop ToggleValues { ON: string, OFF: string }
 	@within AccessCommandUtils
 ]=]
 AccessCommandUtils.ToggleValues = {
@@ -37,29 +45,18 @@ AccessCommandUtils.RealmValues = {
 	BOTH = "both",
 }
 
+--[=[
+	The three things an override can be set to. `unresolved` is spelled out rather than left as an empty
+	argument because forcing a fact to "nobody knows" is a deliberate thing to do, not a missing value.
+
+	@prop OverrideValues { TRUE: string, FALSE: string, UNRESOLVED: string }
+	@within AccessCommandUtils
+]=]
 AccessCommandUtils.OverrideValues = {
 	TRUE = "true",
 	FALSE = "false",
 	UNRESOLVED = "unresolved",
 }
-
-local DECIDED_MARKER = " <-- decided"
-local SOURCE_WIDTH = 16
-local NAMED_LIMIT = 4
-
---[[
-	GOTCHA: keeps the LAST emission, not the first. A fact opens on unresolved before anything is looked
-	up, so taking the first would print "unresolved" for everything however well resolved it is.
-]]
-local function readOnce(observable: any): any
-	local captured = nil
-	local subscription = observable:Subscribe(function(value)
-		captured = value
-	end)
-	subscription:Destroy()
-
-	return captured
-end
 
 --[=[
 	How a tri-state reads to a human. Never blank -- an empty column in a readout looks like a bug in the
@@ -169,11 +166,7 @@ end
 	@return string
 ]=]
 function AccessCommandUtils.formatFeatureReport(report: any, subject: any?): string
-	local state = report.state
-	local verdict = if state.type == "allowed"
-		then `allowed (granted by {table.concat(state.grantedBy, ", ")})`
-		else `disallowed ({state.reason})`
-
+	local verdict = AccessCommandUtils._describeVerdict(report.state)
 	local lines = { `{report.featureName}{AccessCommandUtils.describeSubject(subject)} = {verdict}` }
 
 	for _, line in AccessCommandUtils.formatContext(report.context) do
@@ -184,10 +177,7 @@ function AccessCommandUtils.formatFeatureReport(report: any, subject: any?): str
 		table.insert(lines, line)
 	end
 
-	local factNames = {}
-	for factName in report.facts do
-		table.insert(factNames, factName)
-	end
+	local factNames = Table.keys(report.facts)
 	table.sort(factNames)
 
 	if #factNames == 0 then
@@ -213,10 +203,7 @@ function AccessCommandUtils.formatContext(context: { [string]: any }?): { string
 		return {}
 	end
 
-	local names = {}
-	for name in context do
-		table.insert(names, name)
-	end
+	local names = Table.keys(context)
 	table.sort(names)
 
 	local lines = {}
@@ -242,18 +229,12 @@ function AccessCommandUtils.formatFeatureInputs(features: { [string]: any }?): {
 		return {}
 	end
 
-	local names = {}
-	for name in features do
-		table.insert(names, name)
-	end
+	local names = Table.keys(features)
 	table.sort(names)
 
 	local lines = {}
 	for _, name in names do
-		local state = features[name]
-		local verdict = if state.type == "allowed"
-			then `allowed (granted by {table.concat(state.grantedBy, ", ")})`
-			else `disallowed ({state.reason})`
+		local verdict = AccessCommandUtils._describeVerdict(features[name])
 		table.insert(lines, string.format("  %-" .. SOURCE_WIDTH .. "s %s", name, verdict))
 	end
 
@@ -310,12 +291,7 @@ function AccessCommandUtils.formatPlayerState(
 	end
 
 	for _, report in featureReports do
-		local state = report.state
-		local verdict = if state.type == "allowed"
-			then `allowed (granted by {table.concat(state.grantedBy, ", ")})`
-			else `disallowed ({state.reason})`
-
-		table.insert(lines, `  {report.featureName} = {verdict}`)
+		table.insert(lines, `  {report.featureName} = {AccessCommandUtils._describeVerdict(report.state)}`)
 	end
 
 	for _, featureName in (featureNamesNeedingSubject or {}) :: { string } do
@@ -330,10 +306,7 @@ function AccessCommandUtils.formatPlayerState(
 	table.insert(lines, "")
 	table.insert(lines, "FACTS")
 
-	local factNames = {}
-	for factName in factReports do
-		table.insert(factNames, factName)
-	end
+	local factNames = Table.keys(factReports)
 	table.sort(factNames)
 
 	if #factNames == 0 then
@@ -432,23 +405,9 @@ function AccessCommandUtils.collectPlayerState(accessDataService: any, accessPol
 			-- a verdict for a question nobody asked -- worse than saying the question needs an argument.
 			table.insert(needSubject, featureName)
 		elseif feature then
-			local report = readOnce(accessDataService:ObserveFeatureReport(player, feature))
+			local report = RxAccessStateUtils.getLatestValue(accessDataService:ObserveFeatureReport(player, feature))
 			if report then
 				table.insert(featureReports, report)
-			end
-		end
-	end
-
-	local policies = {}
-	if accessPolicyService then
-		for _, policyName in accessPolicyService:GetPolicyNames() do
-			local policy = accessPolicyService:GetPolicy(policyName)
-			if policy then
-				table.insert(policies, {
-					policyName = policyName,
-					enabled = accessPolicyService:IsPolicyEnabled(policyName),
-					facts = policy:GetFactNames(),
-				})
 			end
 		end
 	end
@@ -456,9 +415,34 @@ function AccessCommandUtils.collectPlayerState(accessDataService: any, accessPol
 	return {
 		featureReports = featureReports,
 		featureNamesNeedingSubject = needSubject,
-		factReports = readOnce(accessDataService:ObserveFactReports(player)) or {},
-		policies = policies,
+		factReports = RxAccessStateUtils.getLatestValue(accessDataService:ObserveFactReports(player)) or {},
+		policies = if accessPolicyService then AccessCommandUtils.collectPolicies(accessPolicyService) else {},
 	}
+end
+
+--[=[
+	Every registered policy, whether it is enabled, and what it reads, in the shape
+	[AccessCommandUtils.formatPolicies] renders.
+
+	@param accessPolicyService AccessPolicyService
+	@return { { policyName: string, enabled: boolean, facts: { string } } }
+]=]
+function AccessCommandUtils.collectPolicies(accessPolicyService: any): { any }
+	assert(accessPolicyService, "No accessPolicyService")
+
+	local policies = {}
+	for _, policyName in accessPolicyService:GetPolicyNames() do
+		local policy = accessPolicyService:GetPolicy(policyName)
+		if policy then
+			table.insert(policies, {
+				policyName = policyName,
+				enabled = accessPolicyService:IsPolicyEnabled(policyName),
+				facts = policy:GetFactNames(),
+			})
+		end
+	end
+
+	return policies
 end
 
 --[=[
@@ -491,52 +475,19 @@ function AccessCommandUtils.registerTypes(cmdr: any, accessDataService: any, get
 	assert(accessDataService, "No accessDataService")
 	assert(type(getPolicyNames) == "function" or getPolicyNames == nil, "Bad getPolicyNames")
 
-	local factName = {
-		Transform = function(text: string)
-			-- An empty search matches everything, which is what makes `*` expand: Cmdr builds the wildcard
-			-- from this type's autocomplete over an empty segment.
-			return cmdr.Util.MakeFuzzyFinder(accessDataService:GetFactNames())(text)
-		end,
-		Validate = function(keys)
-			return #keys > 0, "No fact registered by that name."
-		end,
-		Autocomplete = function(keys)
-			return keys
-		end,
-		Parse = function(keys)
-			return keys[1]
-		end,
-	}
+	-- An empty search matches everything, which is what makes `*` expand: Cmdr builds the wildcard from a
+	-- type's autocomplete over an empty segment.
+	local factName = AccessCommandUtils._makeNameType(cmdr, function()
+		return accessDataService:GetFactNames()
+	end, "No fact registered by that name.")
 
-	local featureName = {
-		Transform = function(text: string)
-			return cmdr.Util.MakeFuzzyFinder(accessDataService:GetFeatureNames())(text)
-		end,
-		Validate = function(keys)
-			return #keys > 0, "No feature registered by that name."
-		end,
-		Autocomplete = function(keys)
-			return keys
-		end,
-		Parse = function(keys)
-			return keys[1]
-		end,
-	}
+	local featureName = AccessCommandUtils._makeNameType(cmdr, function()
+		return accessDataService:GetFeatureNames()
+	end, "No feature registered by that name.")
 
-	local policyName = {
-		Transform = function(text: string)
-			return cmdr.Util.MakeFuzzyFinder(if getPolicyNames then getPolicyNames() else { text })(text)
-		end,
-		Validate = function(keys)
-			return #keys > 0, "No policy registered by that name."
-		end,
-		Autocomplete = function(keys)
-			return keys
-		end,
-		Parse = function(keys)
-			return keys[1]
-		end,
-	}
+	local policyName = AccessCommandUtils._makeNameType(cmdr, function(text: string)
+		return if getPolicyNames then getPolicyNames() else { text }
+	end, "No policy registered by that name.")
 
 	cmdr.Registry:RegisterType("accessFactName", factName)
 	-- Listable, which is what buys `access-override . * false`: Cmdr only expands `*` and `**` for a type
@@ -587,6 +538,35 @@ function AccessCommandUtils.registerTypes(cmdr: any, accessDataService: any, get
 			AccessCommandUtils.OverrideValues.UNRESOLVED,
 		})
 	)
+end
+
+function AccessCommandUtils._describeVerdict(state: any): string
+	if state.type == "allowed" then
+		return `allowed (granted by {table.concat(state.grantedBy, ", ")})`
+	end
+
+	return `disallowed ({state.reason})`
+end
+
+function AccessCommandUtils._makeNameType(
+	cmdr: any,
+	getNames: (text: string) -> { string },
+	invalidMessage: string
+): { [string]: any }
+	return {
+		Transform = function(text: string)
+			return cmdr.Util.MakeFuzzyFinder(getNames(text))(text)
+		end,
+		Validate = function(keys)
+			return #keys > 0, invalidMessage
+		end,
+		Autocomplete = function(keys)
+			return keys
+		end,
+		Parse = function(keys)
+			return keys[1]
+		end,
+	}
 end
 
 return AccessCommandUtils

@@ -39,6 +39,8 @@
     "@quenty/loader": "workspace:*",
     "@quenty/nevermore-test-runner": "workspace:*",
     "@quenty/rx": "workspace:*",
+    "@quenty/string": "workspace:*",
+    "@quenty/table": "workspace:*",
     "@quenty/time": "workspace:*",
     "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },

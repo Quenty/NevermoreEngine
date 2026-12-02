@@ -16,7 +16,7 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
-local function setupClientTranslator(jsonByLocale)
+local function setup(jsonByLocale)
 	local controller = TranslatorTestUtils.setup({ tieRealm = TieRealms.CLIENT })
 	controller.setForcedLocaleId("en")
 
@@ -29,7 +29,7 @@ end
 
 describe("JSONTranslator lazy locale loading (client)", function()
 	it("writes only the source locale at init, deferring other locales", function()
-		local controller = setupClientTranslator({
+		local controller = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -41,7 +41,7 @@ describe("JSONTranslator lazy locale loading (client)", function()
 	end)
 
 	it("writes a locale's data when the locale is swapped to", function()
-		local controller = setupClientTranslator({
+		local controller = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -78,7 +78,7 @@ describe("JSONTranslator lazy locale loading (client)", function()
 	end)
 
 	it("resolves a regional locale to the closest available file", function()
-		local controller = setupClientTranslator({
+		local controller = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})
@@ -116,7 +116,7 @@ describe("JSONTranslator lazy locale loading (client)", function()
 	end)
 
 	it("does not decode or write a locale again once it has been loaded", function()
-		local controller, folder = setupClientTranslator({
+		local controller, folder = setup({
 			en = { greeting = "Hello" },
 			fr = { greeting = "Bonjour" },
 		})

@@ -7,6 +7,7 @@ local require = require(script.Parent.loader).load(script)
 
 local Jest = require("Jest")
 local MetricUnit = require("MetricUnit")
+local MetricUnitTestUtils = require("MetricUnitTestUtils")
 local TimeDurationUtils = require("TimeDurationUtils")
 local TimeLocalizationUtils = require("TimeLocalizationUtils")
 
@@ -17,85 +18,83 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
--- Formatting puts a no-break space between a number and its unit; these compare it as a plain space
-local function plain(text: string): string
-	return (string.gsub(text, "\u{00A0}", " "))
-end
-
-local function format(value: any, options: MetricUnit.FormatOptions?): string
-	return plain(MetricUnit.format(value, options))
-end
-
 describe("MetricUnit.format durations", function()
 	it("writes averaged years and months whole", function()
-		expect(format(MetricUnit.years(1))).toBe("1 year")
-		expect(format(MetricUnit.months(1))).toBe("1 month")
-		expect(format(MetricUnit.years(1) / 12)).toBe("1 month")
-		expect(format(MetricUnit.months(12))).toBe("1 year")
-		expect(format(MetricUnit.years(100))).toBe("100 years")
-		expect(format(MetricUnit.years(1) + MetricUnit.days(1))).toBe("1 year, 1 day")
+		expect(MetricUnitTestUtils.format(MetricUnit.years(1))).toBe("1 year")
+		expect(MetricUnitTestUtils.format(MetricUnit.months(1))).toBe("1 month")
+		expect(MetricUnitTestUtils.format(MetricUnit.years(1) / 12)).toBe("1 month")
+		expect(MetricUnitTestUtils.format(MetricUnit.months(12))).toBe("1 year")
+		expect(MetricUnitTestUtils.format(MetricUnit.years(100))).toBe("100 years")
+		expect(MetricUnitTestUtils.format(MetricUnit.years(1) + MetricUnit.days(1))).toBe("1 year, 1 day")
 	end)
 
 	it("breaks a duration into its two largest units", function()
-		expect(format(MetricUnit.minutes(90))).toBe("1 hour, 30 minutes")
-		expect(format(MetricUnit.days(1.5))).toBe("1 day, 12 hours")
-		expect(format(MetricUnit.hours(36.6))).toBe("1 day, 13 hours")
-		expect(format(MetricUnit.seconds(45))).toBe("45 seconds")
-		expect(format(MetricUnit.years(1234))).toBe("1,234 years")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90))).toBe("1 hour, 30 minutes")
+		expect(MetricUnitTestUtils.format(MetricUnit.days(1.5))).toBe("1 day, 12 hours")
+		expect(MetricUnitTestUtils.format(MetricUnit.hours(36.6))).toBe("1 day, 13 hours")
+		expect(MetricUnitTestUtils.format(MetricUnit.seconds(45))).toBe("45 seconds")
+		expect(MetricUnitTestUtils.format(MetricUnit.years(1234))).toBe("1,234 years")
 	end)
 
 	it("carries a rounded unit into the next larger one", function()
-		expect(format(MetricUnit.days(1) + MetricUnit.hours(23) + MetricUnit.minutes(59.7))).toBe("2 days")
-		expect(format(MetricUnit.minutes(59.9), { maxParts = 1 })).toBe("1 hour")
+		expect(MetricUnitTestUtils.format(MetricUnit.days(1) + MetricUnit.hours(23) + MetricUnit.minutes(59.7))).toBe(
+			"2 days"
+		)
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(59.9), { maxParts = 1 })).toBe("1 hour")
 	end)
 
 	it("takes how many units to show and the separator", function()
-		expect(format(MetricUnit.minutes(90), { maxParts = 1 })).toBe("2 hours")
-		expect(format(MetricUnit.days(1) + MetricUnit.hours(2) + MetricUnit.minutes(3), { maxParts = 3 })).toBe(
-			"1 day, 2 hours, 3 minutes"
-		)
-		expect(format(MetricUnit.minutes(90), { separator = " " })).toBe("1 hour 30 minutes")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90), { maxParts = 1 })).toBe("2 hours")
+		expect(
+			MetricUnitTestUtils.format(
+				MetricUnit.days(1) + MetricUnit.hours(2) + MetricUnit.minutes(3),
+				{ maxParts = 3 }
+			)
+		).toBe("1 day, 2 hours, 3 minutes")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90), { separator = " " })).toBe("1 hour 30 minutes")
 	end)
 
 	it("writes zero, milliseconds and less than a millisecond", function()
-		expect(format(MetricUnit.seconds(0))).toBe("0 seconds")
-		expect(format(MetricUnit.milliseconds(250))).toBe("250 milliseconds")
-		expect(format(MetricUnit.new(40, "microsecond"))).toBe("40 microseconds")
+		expect(MetricUnitTestUtils.format(MetricUnit.seconds(0))).toBe("0 seconds")
+		expect(MetricUnitTestUtils.format(MetricUnit.milliseconds(250))).toBe("250 milliseconds")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(40, "microsecond"))).toBe("40 microseconds")
 	end)
 
 	it("signs a negative duration once", function()
-		expect(format(-MetricUnit.minutes(90))).toBe("-1 hour, 30 minutes")
+		expect(MetricUnitTestUtils.format(-MetricUnit.minutes(90))).toBe("-1 hour, 30 minutes")
 	end)
 
 	it("writes one fixed time unit with a fractional amount", function()
-		expect(format(MetricUnit.minutes(90), { unit = "hour" })).toBe("1.5 hours")
-		expect(format(MetricUnit.hours(1), { unit = "hour" })).toBe("1 hour")
-		expect(format(MetricUnit.hours(36), { unit = "day", locale = "es-es" })).toBe("1,5 días")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90), { unit = "hour" })).toBe("1.5 hours")
+		expect(MetricUnitTestUtils.format(MetricUnit.hours(1), { unit = "hour" })).toBe("1 hour")
+		expect(MetricUnitTestUtils.format(MetricUnit.hours(36), { unit = "day", locale = "es-es" })).toBe("1,5 días")
 	end)
 
 	it("uses @quenty/time's localized duration words", function()
-		expect(format(MetricUnit.minutes(90), { locale = "es-es" })).toBe("1 hora, 30 minutos")
-		expect(format(MetricUnit.days(2), { locale = "fr-fr" })).toBe("2 jours")
-		expect(format(MetricUnit.hours(2), { locale = "ru-ru" })).toBe("2 часа")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90), { locale = "es-es" })).toBe("1 hora, 30 minutos")
+		expect(MetricUnitTestUtils.format(MetricUnit.days(2), { locale = "fr-fr" })).toBe("2 jours")
+		expect(MetricUnitTestUtils.format(MetricUnit.hours(2), { locale = "ru-ru" })).toBe("2 часа")
 		local hours: TimeLocalizationUtils.DurationPhrase = { one = "%d hr", other = "%d hrs" }
-		expect(format(MetricUnit.minutes(90), { durationStrings = { hours = hours } })).toBe("1 hr, 30 minutes")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90), { durationStrings = { hours = hours } })).toBe(
+			"1 hr, 30 minutes"
+		)
 	end)
 end)
 
 describe("MetricUnit.format clock durations", function()
 	it("writes a clock, minutes and seconds under an hour", function()
-		expect(format(MetricUnit.minutes(90), { durationStyle = "clock" })).toBe("1:30:00")
-		expect(format(MetricUnit.seconds(45), { durationStyle = "clock" })).toBe("0:45")
-		expect(format(MetricUnit.seconds(3725), { durationStyle = "clock" })).toBe("1:02:05")
-		expect(format(MetricUnit.hours(30), { durationStyle = "clock" })).toBe("30:00:00")
+		expect(MetricUnitTestUtils.format(MetricUnit.minutes(90), { durationStyle = "clock" })).toBe("1:30:00")
+		expect(MetricUnitTestUtils.format(MetricUnit.seconds(45), { durationStyle = "clock" })).toBe("0:45")
+		expect(MetricUnitTestUtils.format(MetricUnit.seconds(3725), { durationStyle = "clock" })).toBe("1:02:05")
+		expect(MetricUnitTestUtils.format(MetricUnit.hours(30), { durationStyle = "clock" })).toBe("30:00:00")
 	end)
 
 	it("passes a template to TimeDurationUtils, refusing years and months", function()
-		expect(format(MetricUnit.seconds(90), { durationTemplate = "mm:ss" })).toBe("01:30")
-		expect(format(MetricUnit.days(2), { durationTemplate = "d __" })).toBe("2 days")
-		expect(format(MetricUnit.seconds(90), { durationTemplate = "[at] m:ss" })).toBe("at 1:30")
+		expect(MetricUnitTestUtils.format(MetricUnit.seconds(90), { durationTemplate = "mm:ss" })).toBe("01:30")
+		expect(MetricUnitTestUtils.format(MetricUnit.days(2), { durationTemplate = "d __" })).toBe("2 days")
+		expect(MetricUnitTestUtils.format(MetricUnit.seconds(90), { durationTemplate = "[at] m:ss" })).toBe("at 1:30")
 		expect(function()
-			format(MetricUnit.years(1), { durationTemplate = "y __" })
+			MetricUnitTestUtils.format(MetricUnit.years(1), { durationTemplate = "y __" })
 		end).toThrow("counts years or months")
 	end)
 end)
@@ -197,6 +196,6 @@ describe("MetricUnit instants", function()
 
 	it("writes an instant apart from a span", function()
 		expect(tostring(MetricUnit.instant(90))).toBe("epoch + " .. tostring(MetricUnit.seconds(90)))
-		expect(format(MetricUnit.instant(5400))).toBe("1 hour, 30 minutes")
+		expect(MetricUnitTestUtils.format(MetricUnit.instant(5400))).toBe("1 hour, 30 minutes")
 	end)
 end)

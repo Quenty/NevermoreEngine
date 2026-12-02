@@ -21,32 +21,25 @@
 	@class MessagingServiceMock
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
 local HttpService = game:GetService("HttpService")
+
+local MessagingServiceUtils = require("MessagingServiceUtils")
 
 local MessagingServiceMock = {}
 MessagingServiceMock.ClassName = "MessagingServiceMock"
 MessagingServiceMock.__index = MessagingServiceMock
 
-type SubscriptionData = {
-	Data: any,
-	Sent: number,
-}
+type SubscriptionData = MessagingServiceUtils.SubscriptionData
 
 export type MessagingServiceMock = typeof(setmetatable(
 	{} :: {
-		_subscribers: { [string]: { [number]: (SubscriptionData) -> () } },
-		_nextConnectionId: number,
+		_subscribersByTopic: { [string]: { [number]: (SubscriptionData) -> () } },
+		_connectionIdCounter: number,
 	},
 	{} :: typeof({ __index = MessagingServiceMock })
 ))
-
-local function roundTrip(message: any): any
-	if type(message) ~= "table" then
-		return message
-	end
-
-	return HttpService:JSONDecode(HttpService:JSONEncode(message))
-end
 
 --[=[
 	Returns whether the given value is a [MessagingServiceMock].
@@ -66,8 +59,8 @@ end
 function MessagingServiceMock.new(): MessagingServiceMock
 	local self = setmetatable({}, MessagingServiceMock)
 
-	self._subscribers = {}
-	self._nextConnectionId = 0
+	self._subscribersByTopic = {}
+	self._connectionIdCounter = 0
 
 	return self
 end
@@ -83,7 +76,7 @@ end
 function MessagingServiceMock.PublishAsync(self: MessagingServiceMock, topic: string, message: any?): ()
 	assert(type(topic) == "string", "Bad topic")
 
-	local subscribers = self._subscribers[topic]
+	local subscribers = self._subscribersByTopic[topic]
 	if not subscribers then
 		return
 	end
@@ -98,7 +91,7 @@ function MessagingServiceMock.PublishAsync(self: MessagingServiceMock, topic: st
 	for _, callback in callbacks do
 		task.defer(function()
 			callback({
-				Data = roundTrip(message),
+				Data = self:_roundTrip(message),
 				Sent = sent,
 			})
 		end)
@@ -121,14 +114,14 @@ function MessagingServiceMock.SubscribeAsync(
 	assert(type(topic) == "string", "Bad topic")
 	assert(type(callback) == "function", "Bad callback")
 
-	local subscribers = self._subscribers[topic]
+	local subscribers = self._subscribersByTopic[topic]
 	if not subscribers then
 		subscribers = {}
-		self._subscribers[topic] = subscribers
+		self._subscribersByTopic[topic] = subscribers
 	end
 
-	self._nextConnectionId += 1
-	local connectionId = self._nextConnectionId
+	self._connectionIdCounter += 1
+	local connectionId = self._connectionIdCounter
 	subscribers[connectionId] = callback
 
 	local connection
@@ -138,11 +131,11 @@ function MessagingServiceMock.SubscribeAsync(
 		end
 		connection.Connected = false
 
-		local topicSubscribers = self._subscribers[topic]
+		local topicSubscribers = self._subscribersByTopic[topic]
 		if topicSubscribers then
 			topicSubscribers[connectionId] = nil
 			if next(topicSubscribers) == nil then
-				self._subscribers[topic] = nil
+				self._subscribersByTopic[topic] = nil
 			end
 		end
 	end
@@ -154,6 +147,14 @@ function MessagingServiceMock.SubscribeAsync(
 	}
 
 	return connection
+end
+
+function MessagingServiceMock._roundTrip(_self: MessagingServiceMock, message: any): any
+	if type(message) ~= "table" then
+		return message
+	end
+
+	return HttpService:JSONDecode(HttpService:JSONEncode(message))
 end
 
 return MessagingServiceMock

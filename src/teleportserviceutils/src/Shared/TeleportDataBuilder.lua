@@ -4,8 +4,7 @@
 	[TeleportDataBuilder.PromiseBuildTeleportData]. Both [TeleportDataService] (server) and
 	[TeleportDataServiceClient] (client) own one of these and delegate their build surface to it, so a
 	teleport authored on either realm goes through the *same* providers and produces the *same* envelope
-	shape. That symmetry is the point: a client-initiated teleport can no longer forget shared data or
-	hand-roll a divergent table.
+	shape, so a client-initiated teleport cannot forget shared data or hand-roll a divergent table.
 
 	Pure -- it performs no teleport and touches no [Player] state beyond the injected UserId resolver --
 	so it is unit tested without any real player.
@@ -119,77 +118,11 @@ function TeleportDataBuilder.RegisterPerPlayerTeleportDataProvider(
 	end
 end
 
--- Merges already-resolved provider contributions (plain tables; nil/non-table/Promise entries are
--- skipped) into the per-player envelope, applying precedence (shared providers, then baseData, then
--- per-player) and the size guard. Used by [TeleportDataBuilder.PromiseBuildTeleportData] to produce the
--- envelope.
-function TeleportDataBuilder._assembleEnvelope(
-	self: TeleportDataBuilder,
-	sharedContributions: { any },
-	perPlayerContributions: { { player: Player, contributions: { any } } },
-	baseData: { [string]: any }?
-): { [string]: any }
-	local function mergeInto(target: { [string]: any }, contributed: any)
-		-- A Promise is itself a table, so guard against merging an un-awaited one into the envelope.
-		if type(contributed) == "table" and not Promise.isPromise(contributed) then
-			for key, value in contributed do
-				target[key] = value
-			end
-		end
-	end
-
-	local sharedSlice: { [string]: any } = {}
-	for _, contributed in sharedContributions do
-		mergeInto(sharedSlice, contributed)
-	end
-	if baseData ~= nil then
-		for key, value in baseData do
-			sharedSlice[key] = value
-		end
-	end
-
-	local perPlayerByUserId: { [string]: { [string]: any } } = {}
-	for _, entry in perPlayerContributions do
-		local slice: { [string]: any } = {}
-		for _, contributed in entry.contributions do
-			mergeInto(slice, contributed)
-		end
-
-		if next(slice) ~= nil then
-			perPlayerByUserId[tostring(self._getUserId(entry.player))] = slice
-		end
-	end
-
-	local envelope = TeleportDataEnvelopeUtils.build(sharedSlice, perPlayerByUserId)
-
-	local classification = TeleportDataEnvelopeUtils.classifySize(envelope)
-	if classification.level == "over" then
-		error(
-			string.format(
-				"[TeleportDataBuilder] teleport data is %d bytes, over the %d byte cap for %d player(s); reduce provider payloads",
-				classification.bytes,
-				TeleportDataEnvelopeUtils.MAX_TELEPORT_DATA_BYTES,
-				#perPlayerContributions
-			)
-		)
-	elseif classification.level == "warn" then
-		warn(
-			string.format(
-				"[TeleportDataBuilder] teleport data is %d bytes, approaching the %d byte cap for %d player(s)",
-				classification.bytes,
-				TeleportDataEnvelopeUtils.MAX_TELEPORT_DATA_BYTES,
-				#perPlayerContributions
-			)
-		)
-	end
-
-	return envelope
-end
-
 --[=[
 	Builds the teleport-data envelope, awaiting any provider that returns a Promise. Providers may return
-	a table, nil, or a Promise of either. Resolves to the assembled per-player envelope (see
-	[TeleportDataBuilder._assembleEnvelope] for precedence and the size guard).
+	a table, nil, or a Promise of either. Resolves to the assembled per-player envelope. On a key
+	conflict, `baseData` wins over shared providers, and a per-player provider wins over both for its
+	player. Errors when the envelope is over the size cap, and warns when it is close.
 
 	A provider whose Promise rejects rejects the whole build, so an asynchronous provider should handle
 	its own errors (e.g. resolve nil) when it would rather degrade than block the teleport.
@@ -258,6 +191,72 @@ function TeleportDataBuilder.PromiseBuildTeleportData(
 			return self:_assembleEnvelope(sharedContributions, perPlayerContributions, baseData)
 		end)
 	end)
+end
+
+-- Merges already-resolved provider contributions (plain tables; nil/non-table/Promise entries are
+-- skipped) into the per-player envelope, applying precedence (shared providers, then baseData, then
+-- per-player) and the size guard.
+function TeleportDataBuilder._assembleEnvelope(
+	self: TeleportDataBuilder,
+	sharedContributions: { any },
+	perPlayerContributions: { { player: Player, contributions: { any } } },
+	baseData: { [string]: any }?
+): { [string]: any }
+	local function mergeInto(target: { [string]: any }, contributed: any)
+		-- A Promise is itself a table, so guard against merging an un-awaited one into the envelope.
+		if type(contributed) == "table" and not Promise.isPromise(contributed) then
+			for key, value in contributed do
+				target[key] = value
+			end
+		end
+	end
+
+	local sharedSlice: { [string]: any } = {}
+	for _, contributed in sharedContributions do
+		mergeInto(sharedSlice, contributed)
+	end
+	if baseData ~= nil then
+		for key, value in baseData do
+			sharedSlice[key] = value
+		end
+	end
+
+	local perPlayerByUserId: { [string]: { [string]: any } } = {}
+	for _, entry in perPlayerContributions do
+		local slice: { [string]: any } = {}
+		for _, contributed in entry.contributions do
+			mergeInto(slice, contributed)
+		end
+
+		if next(slice) ~= nil then
+			perPlayerByUserId[tostring(self._getUserId(entry.player))] = slice
+		end
+	end
+
+	local envelope = TeleportDataEnvelopeUtils.build(sharedSlice, perPlayerByUserId)
+
+	local classification = TeleportDataEnvelopeUtils.classifySize(envelope)
+	if classification.level == "over" then
+		error(
+			string.format(
+				"[TeleportDataBuilder] teleport data is %d bytes, over the %d byte cap for %d player(s); reduce provider payloads",
+				classification.bytes,
+				TeleportDataEnvelopeUtils.MAX_TELEPORT_DATA_BYTES,
+				#perPlayerContributions
+			)
+		)
+	elseif classification.level == "warn" then
+		warn(
+			string.format(
+				"[TeleportDataBuilder] teleport data is %d bytes, approaching the %d byte cap for %d player(s)",
+				classification.bytes,
+				TeleportDataEnvelopeUtils.MAX_TELEPORT_DATA_BYTES,
+				#perPlayerContributions
+			)
+		)
+	end
+
+	return envelope
 end
 
 return TeleportDataBuilder

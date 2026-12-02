@@ -1,4 +1,7 @@
 --!strict
+--[[
+	@class SaveSlotUtils.spec.lua
+]]
 local require = require(script.Parent.loader).load(script)
 
 local Jest = require("Jest")

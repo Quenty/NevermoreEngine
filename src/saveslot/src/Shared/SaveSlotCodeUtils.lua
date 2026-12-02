@@ -40,20 +40,6 @@ export type CodeGeneratorContext = {
 ]=]
 export type CodeGenerator = (CodeGeneratorContext) -> string
 
--- Lowercases to alphanumeric, caps the length, and never returns empty -- so every component is a
--- safe datastore-key slug.
-local function slug(text: string, maxLength: number): string
-	local cleaned = (string.gsub(string.lower(text), "[^a-z0-9]", ""))
-	if #cleaned == 0 then
-		return "x"
-	end
-	return string.sub(cleaned, 1, maxLength)
-end
-
-local function shortToken(): string
-	return string.lower(string.sub((string.gsub(HttpService:GenerateGUID(false), "%-", "")), 1, 8))
-end
-
 --[=[
 	The default share-code generator: `<date>-<state>-<user>-<token>`.
 
@@ -62,9 +48,24 @@ end
 ]=]
 function SaveSlotCodeUtils.generateDefaultCode(context: CodeGeneratorContext): string
 	local date = os.date("!%Y%m%d")
-	local state = slug(context.slotName or (context.slotIndex and `slot{context.slotIndex}`) or "slot", 10)
-	local user = slug(context.userName or (context.userId and tostring(context.userId)) or "anon", 12)
-	return `{date}-{state}-{user}-{shortToken()}`
+	local state =
+		SaveSlotCodeUtils._slug(context.slotName or (context.slotIndex and `slot{context.slotIndex}`) or "slot", 10)
+	local user =
+		SaveSlotCodeUtils._slug(context.userName or (context.userId and tostring(context.userId)) or "anon", 12)
+	return `{date}-{state}-{user}-{SaveSlotCodeUtils._generateShortToken()}`
+end
+
+-- Never returns empty, so every component of a code is a usable datastore-key slug.
+function SaveSlotCodeUtils._slug(text: string, maxLength: number): string
+	local cleaned = (string.gsub(string.lower(text), "[^a-z0-9]", ""))
+	if #cleaned == 0 then
+		return "x"
+	end
+	return string.sub(cleaned, 1, maxLength)
+end
+
+function SaveSlotCodeUtils._generateShortToken(): string
+	return string.lower(string.sub((string.gsub(HttpService:GenerateGUID(false), "%-", "")), 1, 8))
 end
 
 return SaveSlotCodeUtils

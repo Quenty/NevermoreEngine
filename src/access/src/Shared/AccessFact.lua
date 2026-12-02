@@ -49,6 +49,8 @@ local ServiceBag = require("ServiceBag")
 local ValueBaseUtils = require("ValueBaseUtils")
 local ValueObject = require("ValueObject")
 
+local DEFAULT_SOURCE = "default"
+
 local AccessFact = setmetatable({}, BaseObject)
 AccessFact.ClassName = "AccessFact"
 AccessFact.__index = AccessFact
@@ -110,8 +112,7 @@ end
 	[AccessFactContributionState].ABSTAIN.
 
 	Distinct from returning `nil`, which means "I am answering, and my answer is that nobody knows yet".
-	One is silence and the other is an answer; they behave differently in the merge, and naming both is
-	what stopped that difference from living in a nil.
+	One is silence and the other is an answer, and they behave differently in the merge.
 
 	@prop ABSTAIN userdata
 	@within AccessFact
@@ -120,14 +121,14 @@ AccessFact.ABSTAIN = newproxy(false)
 
 --[=[
 	What a layer said: an [AccessFactContributionState] plus, for the states that carry one, the boolean
-	it means. Always a table -- there is no nil contribution any more, because a nil could not be told
-	apart from a layer that said nothing and could not survive being put in a map.
+	it means. Always a table, never nil: a nil could not be told apart from a layer that said nothing, and
+	could not survive being put in a map.
 
 	`metadata` is why it said so, in whatever shape the mechanism has: which friend granted access, which
 	gamepass was owned, which allowlist matched. Opaque to this package -- it is carried, printed and
 	handed back, never interpreted -- because only the mechanism knows what is worth attributing.
 
-	@type AccessFactContribution { value: boolean? }?
+	@type AccessFactContribution { state: string, value: boolean?, metadata: any? }
 	@within AccessFact
 ]=]
 export type AccessFactContribution = {
@@ -167,8 +168,6 @@ export type AccessFactOptions = {
 	source: string?,
 	serverOverrideBehavior: string?,
 }
-
-local DEFAULT_SOURCE = "default"
 
 export type AccessFact =
 	typeof(setmetatable(
@@ -310,7 +309,7 @@ function AccessFact.ObserveForPlayer(self: AccessFact, player: Player): Observab
 		RxAccessStateUtils.unresolvedOnError() :: any,
 		RxAccessStateUtils.startUnresolved() :: any,
 		-- Everything an author may hand back, named. A bare boolean or nil is normalised here so the merge
-		-- only ever sees states, and an unlabelled nil can no longer reach it.
+		-- only ever sees states, never an unlabelled nil.
 		Rx.map(function(value: any): AccessFactContribution
 			if value == AccessFact.ABSTAIN then
 				return AccessFact.contributionOfState(AccessFactContributionState.ABSTAIN)

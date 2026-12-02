@@ -1,10 +1,9 @@
---!nonstrict
+--!strict
 --[[
 	@class ImmediateHotReloadInstall.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
 
-local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -13,6 +12,7 @@ local ImmediateHotReloadInstall = require("ImmediateHotReloadInstall")
 local ImmediateScheduler = require("ImmediateScheduler")
 local Jest = require("Jest")
 local JestUtils = require("JestUtils")
+local Maid = require("Maid")
 local ServiceBag = require("ServiceBag")
 local StepUtils = require("StepUtils")
 
@@ -21,95 +21,133 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 local jest = Jest.Globals.jest
 
-local fixtures = script.Parent.fixtures
+local FIXTURES = script.Parent.fixtures
 
-local PLAY_SERVER = {
+local PLAY_SERVER: ImmediateHotReloadInstall.PlayContext = {
 	isStudioPlay = true,
 	isServer = true,
 }
 
-local PLAY_CLIENT = {
+local PLAY_CLIENT: ImmediateHotReloadInstall.PlayContext = {
 	isStudioPlay = true,
 	isServer = false,
 }
 
-local function cloneFixture(fixtureName: string, canonicalName: string, parent: Instance): ModuleScript
-	local fixture = fixtures:FindFirstChild(fixtureName)
-	assert(fixture and fixture:IsA("ModuleScript"), `missing fixture {fixtureName}`)
-	local copy = fixture:Clone()
-	copy.Name = canonicalName
-	copy.Parent = parent
-	return copy
-end
+type Runtime = ImmediateCoreUtils.ImmediateRuntime<{ [string]: any }>
 
-local function addLoader(parent: Instance)
-	cloneFixture("loader", "loader", parent)
-end
+local function setup()
+	local maid = Maid.new()
 
-local function makeRuntime()
-	local scheduler = ImmediateScheduler.new()
-	local rt = ImmediateCoreUtils.createImmediateRuntime(ServiceBag.new(), function(_path: string)
-		return nil
-	end, {})
-	return rt, scheduler
-end
+	local controller
+	controller = {
+		maid = maid,
+		_rootNameCounter = 0,
 
-local function dictionary(scheduler: ImmediateScheduler.ImmediateScheduler): { [string]: any }
-	return (scheduler :: any)._systemDictionary
-end
+		cloneFixture = function(fixtureName: string, canonicalName: string, parent: Instance): ModuleScript
+			local fixture = FIXTURES:FindFirstChild(fixtureName)
+			assert(fixture and fixture:IsA("ModuleScript"), `missing fixture {fixtureName}`)
+			local copy = fixture:Clone()
+			copy.Name = canonicalName
+			copy.Parent = parent
+			return copy
+		end,
 
-local function installLive(systems: Instance, playContext)
-	local rt, scheduler = makeRuntime()
-	local installer = ImmediateHotReloadInstall.install(systems, playContext :: any)
-	installer(rt, scheduler)
-	StepUtils.deferWait()
-	return rt, scheduler
-end
+		addLoader = function(parent: Instance)
+			controller.cloneFixture("loader", "loader", parent)
+		end,
 
-local function uniqueRootName(): string
-	return "ImmediateHR_" .. HttpService:GenerateGUID(false)
-end
+		newFolder = function(): Instance
+			return maid:Add(Instance.new("Folder"))
+		end,
 
-local function makeLiveSystemsUnderRS(): (Folder, Folder)
-	local root = Instance.new("Folder")
-	root.Name = uniqueRootName()
-	local systems = Instance.new("Folder")
-	systems.Name = "systems"
-	systems.Parent = root
-	addLoader(systems)
-	root.Parent = ReplicatedStorage
-	return root, systems
+		newRuntime = function(): (Runtime, ImmediateScheduler.ImmediateScheduler)
+			local scheduler = maid:Add(ImmediateScheduler.new())
+			local serviceBag = maid:Add(ServiceBag.new())
+			local rt = maid:Add(ImmediateCoreUtils.createImmediateRuntime(serviceBag, function(_path: string)
+				return nil
+			end, {} :: { [string]: any }))
+			return rt, scheduler
+		end,
+
+		getSystemsByName = function(scheduler: ImmediateScheduler.ImmediateScheduler): { [string]: any }
+			return (scheduler :: any)._systemsByName
+		end,
+
+		installLive = function(
+			systems: Instance,
+			playContext: ImmediateHotReloadInstall.PlayContext
+		): (Runtime, ImmediateScheduler.ImmediateScheduler)
+			local rt, scheduler = controller.newRuntime()
+			local installer = ImmediateHotReloadInstall.install(systems, playContext)
+			installer(rt, scheduler)
+			StepUtils.deferWait()
+			return rt, scheduler
+		end,
+
+		newLiveSystemsUnderReplicatedStorage = function(): (Instance, Instance)
+			controller._rootNameCounter = (controller._rootNameCounter :: number) + 1
+
+			local root = controller.newFolder()
+			root.Name = `ImmediateHR_{controller._rootNameCounter}`
+			local systems: Instance = Instance.new("Folder")
+			systems.Name = "systems"
+			systems.Parent = root
+			controller.addLoader(systems)
+			root.Parent = ReplicatedStorage
+			return root, systems
+		end,
+
+		newShadowRoot = function(rootName: string, fixtureName: string): Instance
+			local shadowRoot = controller.newFolder()
+			shadowRoot.Name = rootName
+			local shadowSystems: Instance = Instance.new("Folder")
+			shadowSystems.Name = "systems"
+			shadowSystems.Parent = shadowRoot
+			controller.addLoader(shadowSystems)
+			controller.cloneFixture(fixtureName, "sys_ok", shadowSystems)
+			shadowRoot.Parent = ServerScriptService
+			return shadowRoot
+		end,
+
+		Destroy = function(_self)
+			maid:DoCleaning()
+		end,
+	}
+
+	maid:GiveTask(JestUtils.afterThis(controller))
+
+	return controller
 end
 
 describe("ImmediateHotReloadInstall outside Studio play", function()
 	it("delegates to RegisterDescendantModuleScripts", function()
-		local systems = Instance.new("Folder")
-		addLoader(systems)
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local systems = controller.newFolder()
+		controller.addLoader(systems)
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = makeRuntime()
+		local rt, scheduler = controller.newRuntime()
 		local installer = ImmediateHotReloadInstall.install(systems, {
 			isStudioPlay = false,
 			isServer = true,
 		})
 		installer(rt, scheduler)
 
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
-		expect(dictionary(scheduler).sys_ok.system).toEqual(expect.any("function"))
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).sys_ok.system).toEqual(expect.any("function"))
 
-		scheduler:Destroy()
-		rt:Destroy()
-		systems:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("ImmediateHotReloadInstall live loading", function()
 	it("registers via an execution clone on first load", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
+		local rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
 
 		local sawExecutionClone = false
 		for _, child in systems:GetChildren() do
@@ -124,198 +162,182 @@ describe("ImmediateHotReloadInstall live loading", function()
 		scheduler:Tick(rt)
 		expect(rt.blackboard.version).toEqual(1)
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("replaces the same scheduler name and Destroy()s the previous system once", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		local first = cloneFixture("sys_counted", "sys_counted", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		local first = controller.cloneFixture("sys_counted", "sys_counted", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		local counted = dictionary(scheduler).sys_counted
+		local _rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		local counted = controller.getSystemsByName(scheduler).sys_counted
 		expect(counted).never.toEqual(nil)
 
 		first:Destroy()
-		cloneFixture("sys_counted", "sys_counted", systems)
+		controller.cloneFixture("sys_counted", "sys_counted", systems)
 		StepUtils.deferWait()
 
 		expect(counted.getDestroyCount()).toEqual(1)
-		expect(dictionary(scheduler).sys_counted).never.toEqual(counted)
+		expect(controller.getSystemsByName(scheduler).sys_counted).never.toEqual(counted)
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("normalizes explicit names and retires the previous name on change", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		local first = cloneFixture("sys_named", "sys_named", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		local first = controller.cloneFixture("sys_named", "sys_named", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).custom).never.toEqual(nil)
-		expect(dictionary(scheduler).sys_named).toEqual(nil)
+		local rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).custom).never.toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).sys_named).toEqual(nil)
 
 		first:Destroy()
-		cloneFixture("sys_named_v2", "sys_named", systems)
+		controller.cloneFixture("sys_named_v2", "sys_named", systems)
 		StepUtils.deferWait()
 
-		expect(dictionary(scheduler).custom).toEqual(nil)
-		expect(dictionary(scheduler).custom2).never.toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).custom).toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).custom2).never.toEqual(nil)
 
 		rt.blackboard.from = nil
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("named_v2")
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("rejects a duplicate scheduler name and keeps the first registration", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_dup_a", "sys_dup_a", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_dup_a", "sys_dup_a", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).sharedName).never.toEqual(nil)
+		local _rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).sharedName).never.toEqual(nil)
 
-		cloneFixture("sys_dup_b", "sys_dup_b", systems)
+		controller.cloneFixture("sys_dup_b", "sys_dup_b", systems)
 		StepUtils.deferWait()
 
-		expect(dictionary(scheduler).sharedName).never.toEqual(nil)
-		expect(dictionary(scheduler).sys_dup_b).toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).sharedName).never.toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).sys_dup_b).toEqual(nil)
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("keeps the previous version when a candidate fails, then recovers", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		local first = cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		local first = controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
+		local rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
 
 		first:Destroy()
-		cloneFixture("sys_fail", "sys_ok", systems)
+		local failing = controller.cloneFixture("sys_fail", "sys_ok", systems)
 		StepUtils.deferWait()
 
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
 		rt.blackboard.from = nil
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("ok")
 
-		systems:FindFirstChild("sys_ok"):Destroy()
-		cloneFixture("sys_ok_v2", "sys_ok", systems)
+		failing:Destroy()
+		controller.cloneFixture("sys_ok_v2", "sys_ok", systems)
 		StepUtils.deferWait()
 
 		rt.blackboard.from = nil
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("ok_v2")
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("unregisters when the canonical module is removed", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		local first = cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		local first = controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
+		local _rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
 
 		first:Destroy()
 		StepUtils.deferWait()
 
-		expect(dictionary(scheduler).sys_ok).toEqual(nil)
+		expect(controller.getSystemsByName(scheduler).sys_ok).toEqual(nil)
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("ignores a stale yielding require after a newer revision", function()
 		JestUtils.useFakeTimers()
-		local root, systems = makeLiveSystemsUnderRS()
-		local first = cloneFixture("sys_yield", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		local first = controller.cloneFixture("sys_yield", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).sys_ok).toEqual(nil)
+		local rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).sys_ok).toEqual(nil)
 
 		first:Destroy()
-		cloneFixture("sys_ok_v2", "sys_ok", systems)
+		controller.cloneFixture("sys_ok_v2", "sys_ok", systems)
 		StepUtils.deferWait()
 		jest.runOnlyPendingTimers()
 
-		local executionClones = 0
+		local executionCloneCount = 0
 		for _, child in systems:GetChildren() do
 			if string.sub(child.Name, 1, 4) == "_HR_" then
-				executionClones += 1
+				executionCloneCount += 1
 			end
 		end
-		expect(executionClones).toEqual(1)
+		expect(executionCloneCount).toEqual(1)
 
 		rt.blackboard.from = nil
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("ok_v2")
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("does not treat HotReloaded canonicals as ineligible", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		local module = cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		local module = controller.cloneFixture("sys_ok", "sys_ok", systems)
 		module:SetAttribute("HotReloaded", true)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
+		local _rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("does not register execution-clone instances as canonical systems", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
+		local _rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
 		local names = {}
-		for name in dictionary(scheduler) do
+		for name in controller.getSystemsByName(scheduler) do
 			table.insert(names, name)
 		end
 		expect(#names).toEqual(1)
 		expect(names[1]).toEqual("sys_ok")
 
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("ImmediateHotReloadInstall shadow publication", function()
 	it("discovers a late shadow tree and replaces live canonicals", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_SERVER)
-		expect(dictionary(scheduler).sys_ok).never.toEqual(nil)
+		local rt, scheduler = controller.installLive(systems, PLAY_SERVER)
+		expect(controller.getSystemsByName(scheduler).sys_ok).never.toEqual(nil)
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("ok")
 
-		local shadowRoot = Instance.new("Folder")
-		shadowRoot.Name = root.Name
-		local shadowSystems = Instance.new("Folder")
-		shadowSystems.Name = "systems"
-		shadowSystems.Parent = shadowRoot
-		addLoader(shadowSystems)
-		cloneFixture("sys_ok_v2", "sys_ok", shadowSystems)
-		shadowRoot.Parent = ServerScriptService
+		controller.newShadowRoot(root.Name, "sys_ok_v2")
 		StepUtils.deferWait()
 		StepUtils.deferWait()
 
@@ -323,37 +345,21 @@ describe("ImmediateHotReloadInstall shadow publication", function()
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("ok_v2")
 
-		shadowRoot:Destroy()
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("rebinds when the shadow folder is replaced", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_SERVER)
+		local rt, scheduler = controller.installLive(systems, PLAY_SERVER)
 
-		local shadowRoot = Instance.new("Folder")
-		shadowRoot.Name = root.Name
-		local shadowSystems = Instance.new("Folder")
-		shadowSystems.Name = "systems"
-		shadowSystems.Parent = shadowRoot
-		addLoader(shadowSystems)
-		cloneFixture("sys_ok", "sys_ok", shadowSystems)
-		shadowRoot.Parent = ServerScriptService
+		local firstShadowRoot = controller.newShadowRoot(root.Name, "sys_ok")
 		StepUtils.deferWait()
 
-		shadowRoot:Destroy()
-		local shadowRoot2 = Instance.new("Folder")
-		shadowRoot2.Name = root.Name
-		local shadowSystems2 = Instance.new("Folder")
-		shadowSystems2.Name = "systems"
-		shadowSystems2.Parent = shadowRoot2
-		addLoader(shadowSystems2)
-		cloneFixture("sys_ok_v2", "sys_ok", shadowSystems2)
-		shadowRoot2.Parent = ServerScriptService
+		firstShadowRoot:Destroy()
+		controller.newShadowRoot(root.Name, "sys_ok_v2")
 		StepUtils.deferWait()
 		StepUtils.deferWait()
 
@@ -361,39 +367,43 @@ describe("ImmediateHotReloadInstall shadow publication", function()
 		scheduler:Tick(rt)
 		expect(rt.blackboard.from).toEqual("ok_v2")
 
-		shadowRoot2:Destroy()
-		rt:Destroy()
-		scheduler:Destroy()
-		root:Destroy()
+		controller:Destroy()
 	end)
 
 	it("mirrorShadow is a no-op when the live folder is not under ReplicatedStorage", function()
-		local systems = Instance.new("Folder")
-		addLoader(systems)
+		local controller = setup()
+		local systems = controller.newFolder()
+		controller.addLoader(systems)
 		local cleanup = ImmediateHotReloadInstall.mirrorShadow(systems, PLAY_SERVER)
 		cleanup()
+
+		controller:Destroy()
 	end)
 end)
 
 describe("ImmediateHotReloadInstall cleanup", function()
 	it("runtime-first cleanup unregisters systems", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
-		rt:Destroy()
-		expect(dictionary(scheduler).sys_ok).toEqual(nil)
+		local rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
+		rt.Destroy()
+		expect(controller.getSystemsByName(scheduler).sys_ok).toEqual(nil)
 		scheduler:Destroy()
-		root:Destroy()
+
+		controller:Destroy()
 	end)
 
 	it("scheduler-first cleanup does not error", function()
-		local root, systems = makeLiveSystemsUnderRS()
-		cloneFixture("sys_ok", "sys_ok", systems)
+		local controller = setup()
+		local _root, systems = controller.newLiveSystemsUnderReplicatedStorage()
+		controller.cloneFixture("sys_ok", "sys_ok", systems)
 
-		local rt, scheduler = installLive(systems, PLAY_CLIENT)
+		local rt, scheduler = controller.installLive(systems, PLAY_CLIENT)
 		scheduler:Destroy()
-		rt:Destroy()
-		root:Destroy()
+		rt.Destroy()
+
+		controller:Destroy()
 	end)
 end)

@@ -36,6 +36,19 @@ local Promise = require("Promise")
 local SaveSlotCodeUtils = require("SaveSlotCodeUtils")
 local ValueObject = require("ValueObject")
 
+local OfflineSaveSlots = {}
+OfflineSaveSlots.ClassName = "OfflineSaveSlots"
+OfflineSaveSlots.__index = OfflineSaveSlots
+
+export type OfflineSaveSlots = typeof(setmetatable(
+	{} :: {
+		_maid: Maid.Maid,
+		_handle: any,
+		_slotsDataStore: any,
+	},
+	{} :: typeof({ __index = OfflineSaveSlots })
+))
+
 --[=[
 	@interface OfflineSaveSlotsOptions
 	.SharedDataStoreService any -- SaveSlotSharedDataStoreService
@@ -52,19 +65,6 @@ export type OfflineSaveSlotsOptions = {
 	UserId: number?,
 	UserName: string?,
 }
-
-local OfflineSaveSlots = {}
-OfflineSaveSlots.ClassName = "OfflineSaveSlots"
-OfflineSaveSlots.__index = OfflineSaveSlots
-
-export type OfflineSaveSlots = typeof(setmetatable(
-	{} :: {
-		_maid: Maid.Maid,
-		_handle: any,
-		_slotsDataStore: any,
-	},
-	{} :: typeof({ __index = OfflineSaveSlots })
-))
 
 --[=[
 	Builds the slot system over a borrowed datastore handle. Takes ownership of the handle: destroying

@@ -133,6 +133,7 @@ function AccessPlayer.ClearFactOverride(self: AccessPlayer, factName: string): (
 end
 
 --[=[
+	Clears every override in force for this player.
 ]=]
 function AccessPlayer.ClearFactOverrides(self: AccessPlayer): ()
 	return self._accessDataService:ClearFactOverrides(self._obj)

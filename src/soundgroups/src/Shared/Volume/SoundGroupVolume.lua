@@ -1,5 +1,4 @@
 --!strict
-local SoundGroupVolumeInterface = require(script.Parent.SoundGroupVolumeInterface)
 --[=[
 	@class SoundGroupVolume
 ]=]
@@ -9,6 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local BaseObject = require("BaseObject")
 local Binder = require("Binder")
 local ServiceBag = require("ServiceBag")
+local SoundGroupVolumeInterface = require("SoundGroupVolumeInterface")
 local SoundGroupVolumeProperties = require("SoundGroupVolumeProperties")
 local TieRealms = require("TieRealms")
 

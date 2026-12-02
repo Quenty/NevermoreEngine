@@ -2,9 +2,9 @@
 --[=[
 	What a fact layer said, named rather than encoded in a boolean and a nil.
 
-	`nil` used to carry two of these at once, which is the root of a whole family of bugs: a Lua table
-	cannot hold nil, so an unresolved fact simply vanished from any map it was put in, and
-	[Rx.combineLatest] dropped it on the floor. Every layer now says which of four things it means.
+	A bare `nil` cannot carry these: a Lua table cannot hold nil, so an unresolved fact would vanish from
+	any map it was put in, and [Rx.combineLatest] would drop it on the floor. So every layer says which of
+	four things it means.
 
 	* **ALLOW** -- yes.
 	* **DENY** -- no.

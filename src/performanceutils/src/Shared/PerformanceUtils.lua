@@ -7,14 +7,17 @@ local require = require(script.Parent.loader).load(script)
 
 local String = require("String")
 
-local PerformanceUtils = {}
+local DEFAULT_SITE_RANKING_LIMIT = 8
+local MAX_DUMPED_STACK_TRACES = 5
+local SKIP_SITE_PATTERNS = {
+	"PerformanceUtils",
+	"Maid%.lua",
+	"Maid:",
+	"BaseObject%.lua",
+	"BaseObject:",
+}
 
-local timeStack: { ProfilerStamp } = {}
-local counters: { [string]: CounterData } = {}
-local objectStacks = {}
-local objectLifetimeTrackers = setmetatable({}, { __mode = "k" })
-local lifetimeSiteCounts: { [string]: { [string]: number } } = {}
-local lifetimeSiteLastCounts: { [string]: { [string]: number } } = {}
+local PerformanceUtils = {}
 
 type Formatter = (number) -> string
 export type CounterData = {
@@ -26,8 +29,37 @@ export type ProfilerStamp = {
 	startTime: number,
 }
 
+--[=[
+	One construction site in [PerformanceUtils.getLifetimeSiteRanking].
+
+	@interface LifetimeSiteRank
+	.site string
+	.count number -- Objects from this site still alive
+	.delta number -- Change in `count` since the previous ranking or dump
+	@within PerformanceUtils
+]=]
+export type LifetimeSiteRank = {
+	site: string,
+	count: number,
+	delta: number,
+}
+
+local profilerStampList: { ProfilerStamp } = {}
+local counterByLabel: { [string]: CounterData } = {}
+local stackTraceCountsByObject = {}
+local lifetimeDumpByLabelByObject = setmetatable({}, { __mode = "k" })
+local siteCountMapByLabel: { [string]: { [string]: number } } = {}
+local lastSiteCountMapByLabel: { [string]: { [string]: number } } = {}
+
+--[=[
+	Starts timing `label`. Time until the matching [PerformanceUtils.profileTimeEnd] is added to the
+	label's counter.
+
+	@param label string
+	@return () -> () -- Ends the timing
+]=]
 function PerformanceUtils.profileTimeBegin(label: string): () -> ()
-	table.insert(timeStack, {
+	table.insert(profilerStampList, {
 		label = label,
 		startTime = os.clock(),
 	})
@@ -37,13 +69,23 @@ function PerformanceUtils.profileTimeBegin(label: string): () -> ()
 	end
 end
 
+--[=[
+	Ends the most recent [PerformanceUtils.profileTimeBegin].
+]=]
 function PerformanceUtils.profileTimeEnd(): ()
-	local value = table.remove(timeStack)
+	local value = table.remove(profilerStampList)
 	if value then
 		PerformanceUtils.incrementCounter(value.label, os.clock() - value.startTime)
 	end
 end
 
+--[=[
+	Adds `amount` (default 1) to a counter.
+
+	@param label string
+	@param amount number?
+	@return () -> () -- Undoes the increment
+]=]
 function PerformanceUtils.incrementCounter(label: string, amount: number?): () -> ()
 	local change = amount or 1
 	PerformanceUtils.getOrCreateCounter(label).total += change
@@ -53,14 +95,26 @@ function PerformanceUtils.incrementCounter(label: string, amount: number?): () -
 	end
 end
 
+--[=[
+	Returns a counter's current total.
+
+	@param label string
+	@return number
+]=]
 function PerformanceUtils.readCounter(label: string): number
 	return PerformanceUtils.getOrCreateCounter(label).total
 end
 
+--[=[
+	Returns the counter for `label`, creating it at zero if needed.
+
+	@param label string
+	@return CounterData
+]=]
 function PerformanceUtils.getOrCreateCounter(label: string): CounterData
 	assert(type(label) == "string", "Bad label")
 
-	local data = counters[label]
+	local data = counterByLabel[label]
 	if data then
 		return data
 	else
@@ -68,23 +122,48 @@ function PerformanceUtils.getOrCreateCounter(label: string): CounterData
 			total = 0,
 			formatter = tostring :: any,
 		}
-		counters[label] = created
+		counterByLabel[label] = created
 		return created
 	end
 end
 
+--[=[
+	Sets how [PerformanceUtils.printAll] formats a counter's total.
+
+	@param label string
+	@param formatter (number) -> string
+]=]
 function PerformanceUtils.setLabelFormat(label: string, formatter: Formatter)
 	PerformanceUtils.getOrCreateCounter(label).formatter = formatter
 end
 
+--[=[
+	Formats a time in seconds as milliseconds.
+
+	@param value number
+	@return string
+]=]
 function PerformanceUtils.formatAsMilliseconds(value: number): string
 	return value * 1000 .. " ms"
 end
 
+--[=[
+	Formats a count as a number of calls.
+
+	@param value number
+	@return string
+]=]
 function PerformanceUtils.formatAsCalls(value: number): string
 	return String.addCommas(value) .. " calls"
 end
 
+--[=[
+	Wraps `object[method]` so each call increments the `label` counter.
+
+	@param label string
+	@param object table
+	@param method string
+]=]
 function PerformanceUtils.countCalls(label: string, object: any, method: string): ()
 	PerformanceUtils.setLabelFormat(label, PerformanceUtils.formatAsCalls)
 
@@ -96,6 +175,12 @@ function PerformanceUtils.countCalls(label: string, object: any, method: string)
 	end
 end
 
+--[=[
+	Counts calls to every function in `library`, each under `<prefix>_<key>`.
+
+	@param prefix string
+	@param library table
+]=]
 function PerformanceUtils.countLibraryCalls(prefix: string, library: any): ()
 	for key, value in library do
 		if type(value) == "function" then
@@ -104,6 +189,13 @@ function PerformanceUtils.countLibraryCalls(prefix: string, library: any): ()
 	end
 end
 
+--[=[
+	Wraps `object[method]` to count its calls and the time spent in it.
+
+	@param label string
+	@param object table
+	@param method string
+]=]
 function PerformanceUtils.countCallTime(label: string, object: any, method: string): ()
 	PerformanceUtils.setLabelFormat(label, PerformanceUtils.formatAsMilliseconds)
 	PerformanceUtils.countCalls(label .. "_calls", object, method)
@@ -119,6 +211,12 @@ function PerformanceUtils.countCallTime(label: string, object: any, method: stri
 	end
 end
 
+--[=[
+	Counts calls to a class's `new` and `Destroy`, and reports the difference as `<label>_total`.
+
+	@param label string
+	@param object table
+]=]
 function PerformanceUtils.countObject(label: string, object: any): ()
 	PerformanceUtils.countCalls(label .. "_new", object, "new")
 	PerformanceUtils.countCalls(label .. "_destroy", object, "Destroy")
@@ -127,34 +225,6 @@ function PerformanceUtils.countObject(label: string, object: any): ()
 			PerformanceUtils.readCounter(label .. "_new") - PerformanceUtils.readCounter(label .. "_destroy")
 		)
 	end)
-end
-
-local function bindCleanupAliases(object: any, cleanupAliases: { string }?)
-	if not cleanupAliases then
-		return
-	end
-
-	for _, alias in cleanupAliases do
-		assert(type(object[alias]) == "function", string.format("Bad cleanup alias %q", alias))
-		object[alias] = object.Destroy
-	end
-end
-
-local SKIP_SITE_PATTERNS = {
-	"PerformanceUtils",
-	"Maid%.lua",
-	"Maid:",
-	"BaseObject%.lua",
-	"BaseObject:",
-}
-
-local function shouldSkipSiteFrame(frame: string): boolean
-	for _, pattern in SKIP_SITE_PATTERNS do
-		if string.find(frame, pattern) then
-			return true
-		end
-	end
-	return false
 end
 
 --[=[
@@ -169,7 +239,7 @@ function PerformanceUtils.summarizeConstructionSite(traceback: string): string
 	assert(type(traceback) == "string", "Bad traceback")
 
 	for frame in string.gmatch(traceback, "[^\r\n]+") do
-		if not shouldSkipSiteFrame(frame) then
+		if not PerformanceUtils._shouldSkipSiteFrame(frame) then
 			local scriptPath: string?
 			local line: string?
 			local funcName: string?
@@ -190,21 +260,6 @@ function PerformanceUtils.summarizeConstructionSite(traceback: string): string
 	return "(unknown)"
 end
 
-local function adjustSiteCount(label: string, site: string, delta: number)
-	local counts = lifetimeSiteCounts[label]
-	if not counts then
-		counts = {}
-		lifetimeSiteCounts[label] = counts
-	end
-
-	local nextCount = (counts[site] or 0) + delta
-	if nextCount > 0 then
-		counts[site] = nextCount
-	else
-		counts[site] = nil
-	end
-end
-
 --[=[
 	Returns live construction-site counts for a label previously passed to
 	[PerformanceUtils.trackObjectLifetime].
@@ -214,7 +269,7 @@ end
 ]=]
 function PerformanceUtils.getLifetimeSiteCounts(label: string): { [string]: number }
 	assert(type(label) == "string", "Bad label")
-	return lifetimeSiteCounts[label] or {}
+	return siteCountMapByLabel[label] or {}
 end
 
 --[=[
@@ -223,17 +278,14 @@ end
 
 	@param label string
 	@param limit number?
-	@return { { site: string, count: number, delta: number } }
+	@return { LifetimeSiteRank }
 ]=]
-function PerformanceUtils.getLifetimeSiteRanking(
-	label: string,
-	limit: number?
-): { { site: string, count: number, delta: number } }
+function PerformanceUtils.getLifetimeSiteRanking(label: string, limit: number?): { LifetimeSiteRank }
 	assert(type(label) == "string", "Bad label")
 
-	local counts: { [string]: number } = lifetimeSiteCounts[label] or {}
-	local lastCounts: { [string]: number } = lifetimeSiteLastCounts[label] or {}
-	local ranked: { { site: string, count: number, delta: number } } = {}
+	local counts: { [string]: number } = siteCountMapByLabel[label] or {}
+	local lastCounts: { [string]: number } = lastSiteCountMapByLabel[label] or {}
+	local ranked: { LifetimeSiteRank } = {}
 
 	for site, count in counts do
 		table.insert(ranked, {
@@ -250,14 +302,14 @@ function PerformanceUtils.getLifetimeSiteRanking(
 		return a.count > b.count
 	end)
 
-	lifetimeSiteLastCounts[label] = table.clone(counts)
+	lastSiteCountMapByLabel[label] = table.clone(counts)
 
-	local maxShow = if type(limit) == "number" then math.max(0, limit) else 8
-	local out = {}
-	for i = 1, math.min(#ranked, maxShow) do
-		out[i] = ranked[i]
+	local maxShow = if type(limit) == "number" then math.max(0, limit) else DEFAULT_SITE_RANKING_LIMIT
+	local shownList = {}
+	for index = 1, math.min(#ranked, maxShow) do
+		shownList[index] = ranked[index]
 	end
-	return out
+	return shownList
 end
 
 --[=[
@@ -282,24 +334,24 @@ function PerformanceUtils.trackObjectLifetime(label: string, object: any, cleanu
 	assert(type(object.new) == "function", "Object has no new constructor")
 	assert(type(object.Destroy) == "function", "Object has no Destroy method")
 
-	local trackers = objectLifetimeTrackers[object]
-	if trackers then
-		local existing = trackers[label]
+	local dumpByLabel = lifetimeDumpByLabelByObject[object]
+	if dumpByLabel then
+		local existing = dumpByLabel[label]
 		if existing then
-			bindCleanupAliases(object, cleanupAliases)
+			PerformanceUtils._bindCleanupAliases(object, cleanupAliases)
 			return existing
 		end
 	else
-		trackers = {}
-		objectLifetimeTrackers[object] = trackers
+		dumpByLabel = {}
+		lifetimeDumpByLabelByObject[object] = dumpByLabel
 	end
 
-	local stackTraceCounts: { [string]: number } = {}
+	local countByStackTrace: { [string]: number } = {}
 	local liveStackTraceByObject = setmetatable({}, { __mode = "k" })
-	local lastStackTraceCounts: { [string]: number } = {}
+	local lastCountByStackTrace: { [string]: number } = {}
 	local liveSiteByObject = setmetatable({}, { __mode = "k" })
-	lifetimeSiteCounts[label] = lifetimeSiteCounts[label] or {}
-	lifetimeSiteLastCounts[label] = lifetimeSiteLastCounts[label] or {}
+	siteCountMapByLabel[label] = siteCountMapByLabel[label] or {}
+	lastSiteCountMapByLabel[label] = lastSiteCountMapByLabel[label] or {}
 
 	local originalNew = object.new
 	object.new = function(...)
@@ -308,10 +360,10 @@ function PerformanceUtils.trackObjectLifetime(label: string, object: any, cleanu
 		local site = PerformanceUtils.summarizeConstructionSite(trace)
 
 		PerformanceUtils.incrementCounter(label .. "_new")
-		stackTraceCounts[trace] = (stackTraceCounts[trace] or 0) + 1
+		countByStackTrace[trace] = (countByStackTrace[trace] or 0) + 1
 		liveStackTraceByObject[self] = trace
 		liveSiteByObject[self] = site
-		adjustSiteCount(label, site, 1)
+		PerformanceUtils._adjustSiteCount(label, site, 1)
 
 		return self
 	end
@@ -323,24 +375,24 @@ function PerformanceUtils.trackObjectLifetime(label: string, object: any, cleanu
 			liveStackTraceByObject[self] = nil
 			PerformanceUtils.incrementCounter(label .. "_destroy")
 
-			local remaining = (stackTraceCounts[trace] or 0) - 1
+			local remaining = (countByStackTrace[trace] or 0) - 1
 			if remaining > 0 then
-				stackTraceCounts[trace] = remaining
+				countByStackTrace[trace] = remaining
 			else
-				stackTraceCounts[trace] = nil
+				countByStackTrace[trace] = nil
 			end
 		end
 
 		local site = liveSiteByObject[self]
 		if site then
 			liveSiteByObject[self] = nil
-			adjustSiteCount(label, site, -1)
+			PerformanceUtils._adjustSiteCount(label, site, -1)
 		end
 
 		return originalDestroy(self, ...)
 	end
 
-	bindCleanupAliases(object, cleanupAliases)
+	PerformanceUtils._bindCleanupAliases(object, cleanupAliases)
 	PerformanceUtils.setLabelFormat(label .. "_new", PerformanceUtils.formatAsCalls)
 	PerformanceUtils.setLabelFormat(label .. "_destroy", PerformanceUtils.formatAsCalls)
 	PerformanceUtils.setLabelFormat(label .. "_total", function()
@@ -350,104 +402,103 @@ function PerformanceUtils.trackObjectLifetime(label: string, object: any, cleanu
 	end)
 
 	local function dump()
-		local retainedStackTraces = {}
-		for stackTrace in stackTraceCounts do
-			table.insert(retainedStackTraces, stackTrace)
+		local retainedStackTraceList = {}
+		for stackTrace in countByStackTrace do
+			table.insert(retainedStackTraceList, stackTrace)
 		end
 
-		table.sort(retainedStackTraces, function(a, b)
-			return stackTraceCounts[a] > stackTraceCounts[b]
+		table.sort(retainedStackTraceList, function(a, b)
+			return countByStackTrace[a] > countByStackTrace[b]
 		end)
 
-		local toShow = math.min(#retainedStackTraces, 5)
+		local toShow = math.min(#retainedStackTraceList, MAX_DUMPED_STACK_TRACES)
 		if toShow == 0 then
 			print("No tracked objects retained")
 		end
 
-		for i = 1, toShow do
-			local stackTrace = retainedStackTraces[i]
-			local count = stackTraceCounts[stackTrace]
-			local delta = count - (lastStackTraceCounts[stackTrace] or 0)
+		for index = 1, toShow do
+			local stackTrace = retainedStackTraceList[index]
+			local count = countByStackTrace[stackTrace]
+			local delta = count - (lastCountByStackTrace[stackTrace] or 0)
 
 			print(string.format("Retained %d (%+d since previous dump)", count, delta))
 			print(stackTrace)
 		end
 
-		lastStackTraceCounts = table.clone(stackTraceCounts)
+		lastCountByStackTrace = table.clone(countByStackTrace)
 	end
 
-	trackers[label] = dump
+	dumpByLabel[label] = dump
 	return dump
 end
 
+--[=[
+	Tracks live objects of a class by construction stack.
+
+	@param object table
+	@return () -> () -- Prints the stacks whose live count grew since the last call
+]=]
 function PerformanceUtils.trackObjectConstruction(object: any): () -> ()
-	local originalNew = object["new"]
-	object["new"] = function(...)
+	local originalNew = object.new
+	object.new = function(...)
 		local self = originalNew(...)
 
 		-- HACK for observables
 		local trace = debug.traceback()
 
-		local stacks = objectStacks[object]
-		if not stacks then
-			stacks = {}
-			objectStacks[object] = stacks
+		local countByStackTrace = stackTraceCountsByObject[object]
+		if not countByStackTrace then
+			countByStackTrace = {}
+			stackTraceCountsByObject[object] = countByStackTrace
 		end
 
-		stacks[trace] = (stacks[trace] or 0) + 1
+		countByStackTrace[trace] = (countByStackTrace[trace] or 0) + 1
 		rawset(self, "_performanceStackTrace", trace)
 
 		return self
 	end
 
-	local originalDestroy = object["Destroy"]
-	object["Destroy"] = function(self, ...)
+	local originalDestroy = object.Destroy
+	object.Destroy = function(self, ...)
 		local trace = rawget(self, "_performanceStackTrace")
 		if trace then
-			local stacks = objectStacks[object]
-			if not stacks then
-				stacks = {}
-				objectStacks[object] = stacks
+			local countByStackTrace = stackTraceCountsByObject[object]
+			if not countByStackTrace then
+				countByStackTrace = {}
+				stackTraceCountsByObject[object] = countByStackTrace
 			end
 
-			stacks[trace] = (stacks[trace] or 0) - 1
-			if stacks[trace] <= 0 then
-				stacks[trace] = nil
+			countByStackTrace[trace] = (countByStackTrace[trace] or 0) - 1
+			if countByStackTrace[trace] <= 0 then
+				countByStackTrace[trace] = nil
 			end
 		end
 
 		return originalDestroy(self, ...)
 	end
 
-	local lastObjectStackTraceMap = {}
+	local lastCountByStackTrace = {}
 
 	return function()
-		local objectStackTraceMap = objectStacks[object]
-		if not objectStackTraceMap then
+		local countByStackTrace = stackTraceCountsByObject[object]
+		if not countByStackTrace then
 			return
 		end
 
-		local leakedStackTraaces = {}
-
-		-- Limit what we print
-		for stackTrace, _ in objectStackTraceMap do
-			table.insert(leakedStackTraaces, stackTrace)
-			-- if count > 15 then
-			-- 	if delta > 0 then
-			-- 	end
-			-- end
-			--
+		local leakedStackTraceList = {}
+		for stackTrace, _ in countByStackTrace do
+			table.insert(leakedStackTraceList, stackTrace)
 		end
 
-		table.sort(leakedStackTraaces, function(a, b)
-			return objectStackTraceMap[a] > objectStackTraceMap[b]
+		table.sort(leakedStackTraceList, function(a, b)
+			return countByStackTrace[a] > countByStackTrace[b]
 		end)
-		local toShow = math.clamp(#leakedStackTraaces, 0, 5)
+		local toShow = math.clamp(#leakedStackTraceList, 0, MAX_DUMPED_STACK_TRACES)
 
-		for i = 1, toShow do
-			local stackTrace = leakedStackTraaces[i]
-			local count = objectStackTraceMap[stackTrace]
-			local lastCount = lastObjectStackTraceMap[stackTrace] or 0
+		for index = 1, toShow do
+			local stackTrace = leakedStackTraceList[index]
+			local count = countByStackTrace[stackTrace]
+			local lastCount = lastCountByStackTrace[stackTrace] or 0
 			local delta = count - lastCount
 
 			if delta > 0 then
@@ -456,7 +507,7 @@ function PerformanceUtils.trackObjectConstruction(object: any): () -> ()
 			end
 		end
 
-		lastObjectStackTraceMap = table.clone(objectStackTraceMap)
+		lastCountByStackTrace = table.clone(countByStackTrace)
 	end
 end
 
@@ -464,16 +515,51 @@ end
 	Prints all counters to output.
 ]=]
 function PerformanceUtils.printAll(): ()
-	local keys = {}
-	for label, _ in counters do
-		table.insert(keys, label)
+	local labelList = {}
+	for label, _ in counterByLabel do
+		table.insert(labelList, label)
 	end
-	table.sort(keys)
+	table.sort(labelList)
 
-	for _, label in keys do
-		local data = counters[label]
+	for _, label in labelList do
+		local data = counterByLabel[label]
 
 		print(label, data.formatter(data.total))
+	end
+end
+
+function PerformanceUtils._bindCleanupAliases(object: any, cleanupAliases: { string }?)
+	if not cleanupAliases then
+		return
+	end
+
+	for _, alias in cleanupAliases do
+		assert(type(object[alias]) == "function", string.format("Bad cleanup alias %q", alias))
+		object[alias] = object.Destroy
+	end
+end
+
+function PerformanceUtils._shouldSkipSiteFrame(frame: string): boolean
+	for _, pattern in SKIP_SITE_PATTERNS do
+		if string.find(frame, pattern) then
+			return true
+		end
+	end
+	return false
+end
+
+function PerformanceUtils._adjustSiteCount(label: string, site: string, delta: number)
+	local counts = siteCountMapByLabel[label]
+	if not counts then
+		counts = {}
+		siteCountMapByLabel[label] = counts
+	end
+
+	local nextCount = (counts[site] or 0) + delta
+	if nextCount > 0 then
+		counts[site] = nextCount
+	else
+		counts[site] = nil
 	end
 end
 

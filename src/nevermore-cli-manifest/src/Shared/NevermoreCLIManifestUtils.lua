@@ -33,6 +33,25 @@ local HttpService = game:GetService("HttpService")
 
 local Observable = require("Observable")
 
+-- Attribute names written by the nevermore CLI, in
+-- tools/nevermore-cli/build-scripts/transform-inject-deploy-metadata.lua
+local ATTRIBUTE = {
+	deployed = "Deployed",
+	commit = "Commit",
+	version = "Version",
+	branch = "Branch",
+	packageVersion = "PackageVersion",
+	target = "Target",
+	timestamp = "Timestamp",
+	published = "Published",
+	placeId = "PlaceId",
+	universeId = "UniverseId",
+	basePlaceId = "BasePlaceId",
+	basePlaceVersion = "BasePlaceVersion",
+	-- JSON-encoded array of the whole target's places
+	places = "Places",
+}
+
 local NevermoreCLIManifestUtils = {}
 
 --[=[
@@ -91,29 +110,81 @@ export type ManifestPlace = {
 	universeId: number,
 }
 
--- Attribute names written by the nevermore CLI. These MUST stay in sync with
--- tools/nevermore-cli/build-scripts/transform-inject-deploy-metadata.lua
-local ATTRIBUTE = {
-	deployed = "Deployed",
-	commit = "Commit",
-	version = "Version",
-	branch = "Branch",
-	packageVersion = "PackageVersion",
-	target = "Target",
-	timestamp = "Timestamp",
-	published = "Published",
-	placeId = "PlaceId",
-	universeId = "UniverseId",
-	basePlaceId = "BasePlaceId",
-	basePlaceVersion = "BasePlaceVersion",
-	-- JSON-encoded array of the whole target's places (see getPlaces).
-	places = "Places",
-}
+--[=[
+	Returns a snapshot of the deploy metadata for the running place.
+
+	Safe to call on both the client and the server. On the client the metadata
+	replicates with the package, so it is available as soon as the package has
+	replicated. Use [NevermoreCLIManifestUtils.observeGameMetadata] if you need
+	to react to it becoming available.
+
+	`instance` defaults to the manifest module itself (where the CLI injects the
+	data); pass an instance to parse metadata attributes off somewhere else.
+
+	@param instance Instance?
+	@return GameMetadata
+]=]
+function NevermoreCLIManifestUtils.getGameMetadata(instance: Instance?): GameMetadata
+	return NevermoreCLIManifestUtils._readMetadata(instance or script)
+end
+
+--[=[
+	Returns true if the running place was deployed through `nevermore deploy`.
+	Returns false in Studio and in any place that was never deployed via the CLI.
+
+	@param instance Instance?
+	@return boolean
+]=]
+function NevermoreCLIManifestUtils.isDeployed(instance: Instance?): boolean
+	return (instance or script):GetAttribute(ATTRIBUTE.deployed) == true
+end
+
+--[=[
+	Observes the deploy metadata, firing immediately with the current snapshot
+	and again whenever any field changes (for example when the metadata first
+	replicates to a client).
+
+	@param instance Instance?
+	@return Observable<GameMetadata>
+]=]
+function NevermoreCLIManifestUtils.observeGameMetadata(instance: Instance?): Observable.Observable<GameMetadata>
+	return NevermoreCLIManifestUtils._observeAttributesRead(instance or script, NevermoreCLIManifestUtils._readMetadata)
+end
+
+--[=[
+	Returns every place in the deployed target, so a running place can look up a
+	sibling place's `placeId` (for example to teleport between chapters) without
+	hard-coding IDs. The order matches the deploy target's `places` list.
+
+	Returns an empty list in Studio, in an undeployed build, or if the older CLI
+	that deployed the place did not stamp the place table.
+
+	`instance` defaults to the manifest module itself; pass an instance to parse
+	the place table off somewhere else.
+
+	@param instance Instance?
+	@return { ManifestPlace }
+]=]
+function NevermoreCLIManifestUtils.getPlaces(instance: Instance?): { ManifestPlace }
+	return NevermoreCLIManifestUtils._readPlaces(instance or script)
+end
+
+--[=[
+	Observes the deployed target's place table, firing immediately with the
+	current list and again whenever attributes change (for example when the
+	metadata first replicates to a client).
+
+	@param instance Instance?
+	@return Observable<{ ManifestPlace }>
+]=]
+function NevermoreCLIManifestUtils.observePlaces(instance: Instance?): Observable.Observable<{ ManifestPlace }>
+	return NevermoreCLIManifestUtils._observeAttributesRead(instance or script, NevermoreCLIManifestUtils._readPlaces)
+end
 
 -- Place and universe IDs are stored as string attributes (the CLI stringifies
 -- them so Lune's float32 attribute serialization can't corrupt large IDs), so
 -- convert them back to numbers on read. Numbers are accepted too, defensively.
-local function toOptionalNumber(value: any): number?
+function NevermoreCLIManifestUtils._toOptionalNumber(value: any): number?
 	if type(value) == "string" then
 		return tonumber(value)
 	elseif type(value) == "number" then
@@ -123,7 +194,7 @@ local function toOptionalNumber(value: any): number?
 	end
 end
 
-local function readMetadata(instance: Instance): GameMetadata
+function NevermoreCLIManifestUtils._readMetadata(instance: Instance): GameMetadata
 	return {
 		deployed = instance:GetAttribute(ATTRIBUTE.deployed) == true,
 		commit = instance:GetAttribute(ATTRIBUTE.commit) :: string?,
@@ -133,10 +204,12 @@ local function readMetadata(instance: Instance): GameMetadata
 		target = instance:GetAttribute(ATTRIBUTE.target) :: string?,
 		timestamp = instance:GetAttribute(ATTRIBUTE.timestamp) :: string?,
 		published = instance:GetAttribute(ATTRIBUTE.published) :: boolean?,
-		placeId = toOptionalNumber(instance:GetAttribute(ATTRIBUTE.placeId)),
-		universeId = toOptionalNumber(instance:GetAttribute(ATTRIBUTE.universeId)),
-		basePlaceId = toOptionalNumber(instance:GetAttribute(ATTRIBUTE.basePlaceId)),
-		basePlaceVersion = toOptionalNumber(instance:GetAttribute(ATTRIBUTE.basePlaceVersion)),
+		placeId = NevermoreCLIManifestUtils._toOptionalNumber(instance:GetAttribute(ATTRIBUTE.placeId)),
+		universeId = NevermoreCLIManifestUtils._toOptionalNumber(instance:GetAttribute(ATTRIBUTE.universeId)),
+		basePlaceId = NevermoreCLIManifestUtils._toOptionalNumber(instance:GetAttribute(ATTRIBUTE.basePlaceId)),
+		basePlaceVersion = NevermoreCLIManifestUtils._toOptionalNumber(
+			instance:GetAttribute(ATTRIBUTE.basePlaceVersion)
+		),
 	}
 end
 
@@ -145,7 +218,7 @@ end
 -- text and JSONDecode yields 64-bit numbers, so the float32 hazard that forces
 -- the scalar PlaceId/UniverseId attributes to be strings does not apply here.
 -- Anything malformed degrades to an empty list rather than erroring.
-local function readPlaces(instance: Instance): { ManifestPlace }
+function NevermoreCLIManifestUtils._readPlaces(instance: Instance): { ManifestPlace }
 	local raw = instance:GetAttribute(ATTRIBUTE.places)
 	if type(raw) ~= "string" then
 		return {}
@@ -171,91 +244,16 @@ local function readPlaces(instance: Instance): { ManifestPlace }
 	return places
 end
 
---[=[
-	Returns a snapshot of the deploy metadata for the running place.
-
-	Safe to call on both the client and the server. On the client the metadata
-	replicates with the package, so it is available as soon as the package has
-	replicated. Use [NevermoreCLIManifestUtils.observeGameMetadata] if you need
-	to react to it becoming available.
-
-	`instance` defaults to the manifest module itself (where the CLI injects the
-	data); pass an instance to parse metadata attributes off somewhere else.
-
-	@param instance Instance?
-	@return GameMetadata
-]=]
-function NevermoreCLIManifestUtils.getGameMetadata(instance: Instance?): GameMetadata
-	return readMetadata(instance or script)
-end
-
---[=[
-	Returns true if the running place was deployed through `nevermore deploy`.
-	Returns false in Studio and in any place that was never deployed via the CLI.
-
-	@param instance Instance?
-	@return boolean
-]=]
-function NevermoreCLIManifestUtils.isDeployed(instance: Instance?): boolean
-	return (instance or script):GetAttribute(ATTRIBUTE.deployed) == true
-end
-
---[=[
-	Observes the deploy metadata, firing immediately with the current snapshot
-	and again whenever any field changes (for example when the metadata first
-	replicates to a client).
-
-	@param instance Instance?
-	@return Observable<GameMetadata>
-]=]
-function NevermoreCLIManifestUtils.observeGameMetadata(instance: Instance?): Observable.Observable<GameMetadata>
-	local target = instance or script
+function NevermoreCLIManifestUtils._observeAttributesRead<T>(
+	instance: Instance,
+	read: (Instance) -> T
+): Observable.Observable<T>
 	return Observable.new(function(sub)
 		local function handleChanged()
-			sub:Fire(readMetadata(target))
+			sub:Fire(read(instance))
 		end
 
-		local connection = target.AttributeChanged:Connect(handleChanged)
-		handleChanged()
-
-		return connection
-	end) :: any
-end
-
---[=[
-	Returns every place in the deployed target, so a running place can look up a
-	sibling place's `placeId` (for example to teleport between chapters) without
-	hard-coding IDs. The order matches the deploy target's `places` list.
-
-	Returns an empty list in Studio, in an undeployed build, or if the older CLI
-	that deployed the place did not stamp the place table.
-
-	`instance` defaults to the manifest module itself; pass an instance to parse
-	the place table off somewhere else.
-
-	@param instance Instance?
-	@return { ManifestPlace }
-]=]
-function NevermoreCLIManifestUtils.getPlaces(instance: Instance?): { ManifestPlace }
-	return readPlaces(instance or script)
-end
-
---[=[
-	Observes the deployed target's place table, firing immediately with the
-	current list and again whenever attributes change (for example when the
-	metadata first replicates to a client).
-
-	@param instance Instance?
-	@return Observable<{ ManifestPlace }>
-]=]
-function NevermoreCLIManifestUtils.observePlaces(instance: Instance?): Observable.Observable<{ ManifestPlace }>
-	local target = instance or script
-	return Observable.new(function(sub)
-		local function handleChanged()
-			sub:Fire(readPlaces(target))
-		end
-
-		local connection = target.AttributeChanged:Connect(handleChanged)
+		local connection = instance.AttributeChanged:Connect(handleChanged)
 		handleChanged()
 
 		return connection

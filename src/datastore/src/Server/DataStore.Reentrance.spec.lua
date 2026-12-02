@@ -1,6 +1,6 @@
 --!nonstrict
 --[[
-	@class DataStoreReentrance.spec.lua
+	@class DataStore.Reentrance.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
 

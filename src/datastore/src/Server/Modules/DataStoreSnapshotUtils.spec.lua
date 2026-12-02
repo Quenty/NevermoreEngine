@@ -1,6 +1,5 @@
 --!nonstrict
 --[[
-	Characterization tests for DataStoreSnapshotUtils.
 	@class DataStoreSnapshotUtils.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)

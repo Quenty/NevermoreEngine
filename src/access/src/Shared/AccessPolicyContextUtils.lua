@@ -44,7 +44,7 @@ export type AccessPolicyContext = {
 	A mock is a Player as far as every policy is concerned, and refusing one here would make policies
 	untestable without a real session.
 ]]
-local function isPlayerLike(value: any): (boolean, string?)
+function AccessPolicyContextUtils._isPlayerLike(value: any): (boolean, string?)
 	if typeof(value) == "Instance" and value:IsA("Player") then
 		return true
 	elseif PlayerMock.isMock(value) then
@@ -59,7 +59,7 @@ end
 	@within AccessPolicyContextUtils
 ]=]
 AccessPolicyContextUtils.isAccessPolicyContext = t.strictInterface({
-	player = isPlayerLike,
+	player = AccessPolicyContextUtils._isPlayerLike,
 	observeFact = t.callback,
 	observeFeature = t.callback,
 } :: any) :: (any) -> (boolean, string?)

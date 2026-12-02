@@ -28,7 +28,6 @@ function GameConfigCmdrUtils.registerAssetType(
 	assert(type(assetType) == "string", "Bad assetType")
 	assert(configPicker, "Bad configPicker")
 
-	--stylua: ignore
 	local assetIdDefinition = {
 		Transform = function(text)
 			local allAssets = configPicker:GetAllActiveAssetsOfType(assetType)
@@ -48,7 +47,7 @@ function GameConfigCmdrUtils.registerAssetType(
 			end
 
 			return found
-		end;
+		end,
 		Validate = function(keys)
 			return #keys > 0, string.format("No %s with that name could be found.", assetType)
 		end,
@@ -71,7 +70,7 @@ function GameConfigCmdrUtils.registerAssetType(
 			end
 
 			return nil
-		end;
+		end,
 	}
 
 	cmdr.Registry:RegisterType(assetType .. "Id", assetIdDefinition)

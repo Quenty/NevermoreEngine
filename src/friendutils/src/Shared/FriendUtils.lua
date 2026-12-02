@@ -1,6 +1,6 @@
 --!strict
 --[=[
-	Utlity functions to help find friends of a user. Also contains utility to make testing in studio easier.
+	Utility functions to help find friends of a user. Also contains utility to make testing in studio easier.
 	@class FriendUtils
 ]=]
 
@@ -71,13 +71,13 @@ function FriendUtils.friendsNotInGame(friends: { FriendData }): { FriendData }
 		userIdsInGame[player.UserId] = true
 	end
 
-	local onlineFriends = {}
+	local friendsNotInGame = {}
 	for _, friend in friends do
 		if not userIdsInGame[friend.Id] then
-			table.insert(onlineFriends, friend)
+			table.insert(friendsNotInGame, friend)
 		end
 	end
-	return onlineFriends
+	return friendsNotInGame
 end
 
 --[=[
@@ -96,7 +96,6 @@ function FriendUtils.promiseAllFriends(userId: number, limitMaxFriends: number?)
 			for userData in FriendUtils.iterateFriendsYielding(pages) do
 				table.insert(users, userData)
 
-				-- Exit quickly!
 				if limitMaxFriends and #users >= limitMaxFriends then
 					return resolve(users)
 				end
@@ -139,7 +138,7 @@ end
 --[=[
 	Iterates over the current FriendPage and returns the next page
 	@param pages FriendPages
-	@return () => FrienData? -- Iterator
+	@return () -> FriendData? -- Iterator
 ]=]
 function FriendUtils.iterateFriendsYielding(pages: FriendPages): () -> FriendData?
 	assert(pages, "Bad pages")

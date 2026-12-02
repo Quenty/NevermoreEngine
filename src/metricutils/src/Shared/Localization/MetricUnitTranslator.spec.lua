@@ -43,61 +43,64 @@ local SAMPLES: { [string]: { [string]: number } } = {
 	ko = { other = 1 },
 }
 
--- The locale files are StringValues under the translator module, so these read them in Roblox only
-local function readLocale(language: string): any?
-	if typeof(script) ~= "Instance" then
-		return nil
-	end
-	local folder = (script :: any).Parent:FindFirstChild("MetricUnitTranslator")
-	local file = folder and folder:FindFirstChild(language .. ".json")
-	if not file then
-		return nil
-	end
-	return game:GetService("HttpService"):JSONDecode(file.Value)
-end
-
--- A translator over one decoded locale file, for formatting every locale without streaming it
-local function fileTranslator(language: string, data: any): any
-	local function lookup(key: string): string?
-		local node = data
-		for part in string.gmatch(key, "[^%.]+") do
-			node = if type(node) == "table" then node[part] else nil
-		end
-		return if type(node) == "string" then node else nil
-	end
+local function setup()
 	return {
-		GetLocaleId = function()
-			return language
-		end,
-		FormatByKey = function(_self: any, key: string, args: { [string]: any }?): string
-			local text = lookup(key)
-			if not text then
-				error("No key " .. key)
+		-- The locale files are StringValues under the translator module, so these read them in Roblox only
+		readLocale = function(language: string): any?
+			if typeof(script) ~= "Instance" then
+				return nil
 			end
-			return (string.gsub(text, "{(%a+)}", function(name)
-				return (args :: any)[name]
-			end))
+			local folder = (script :: any).Parent:FindFirstChild("MetricUnitTranslator")
+			local file = folder and folder:FindFirstChild(language .. ".json")
+			if not file then
+				return nil
+			end
+			return game:GetService("HttpService"):JSONDecode(file.Value)
 		end,
-		ObserveFormatByKey = function()
-			error("unused")
+		-- A translator over one decoded locale file, for formatting every locale without streaming it
+		fileTranslator = function(language: string, data: any): any
+			local function lookup(key: string): string?
+				local node = data
+				for part in string.gmatch(key, "[^%.]+") do
+					node = if type(node) == "table" then node[part] else nil
+				end
+				return if type(node) == "string" then node else nil
+			end
+			return {
+				GetLocaleId = function()
+					return language
+				end,
+				FormatByKey = function(_self: any, key: string, args: { [string]: any }?): string
+					local text = lookup(key)
+					if not text then
+						error("No key " .. key)
+					end
+					return (string.gsub(text, "{(%a+)}", function(name)
+						return (args :: any)[name]
+					end))
+				end,
+				ObserveFormatByKey = function()
+					error("unused")
+				end,
+			}
+		end,
+		substitute = function(template: string, numberText: string): string
+			return (string.gsub(template, "{n}", function()
+				return numberText
+			end))
 		end,
 	}
 end
 
-local function substitute(template: string, numberText: string): string
-	return (string.gsub(template, "{n}", function()
-		return numberText
-	end))
-end
-
 describe("MetricUnitTranslator locale files", function()
 	it("ships every locale, each with every key the English source has, long and short", function()
-		local english = readLocale("en")
+		local controller = setup()
+		local english = controller.readLocale("en")
 		if english == nil then
 			return
 		end
 		for _, language in LANGUAGES do
-			local locale = readLocale(language)
+			local locale = controller.readLocale(language)
 			assert(locale, string.format("No locale file for %s", language))
 			for id in english.units do
 				local entry = locale.units[id]
@@ -131,7 +134,8 @@ describe("MetricUnitTranslator locale files", function()
 	end)
 
 	it("has an English source that matches the definitions' names and symbols, and every prefix", function()
-		local english = readLocale("en")
+		local controller = setup()
+		local english = controller.readLocale("en")
 		if english == nil then
 			return
 		end
@@ -170,19 +174,20 @@ describe("MetricUnitTranslator locale files", function()
 	end)
 
 	it("formats a sample in every plural category of every locale", function()
+		local controller = setup()
 		for _, language in LANGUAGES do
-			local data = readLocale(language)
+			local data = controller.readLocale(language)
 			if data == nil then
 				return
 			end
-			local translator = fileTranslator(language, data)
+			local translator = controller.fileTranslator(language, data)
 			for category, sample in SAMPLES[language] do
 				expect(PluralCategoryUtils.getPluralCategory(language, sample, nil)).toBe(category)
 				local numberText = MetricUnitFormatUtils.formatNumber(sample, { locale = language })
 				for _, display in { "long", "short" } do
 					local options: MetricUnit.FormatOptions =
 						{ unit = "kilometer", unitDisplay = display :: any, translator = translator }
-					local expected = substitute(data.units.kilometer[display][category], numberText)
+					local expected = controller.substitute(data.units.kilometer[display][category], numberText)
 					expect(MetricUnit.format(MetricUnit.kilometers(sample), options)).toBe(expected)
 				end
 			end
@@ -190,6 +195,7 @@ describe("MetricUnitTranslator locale files", function()
 	end)
 
 	it("writes a prefixed unit from its prefix and the unit's own name", function()
+		local controller = setup()
 		local expectations: { [string]: { string } } = {
 			de = { "5 Kilovolt", "5 kV", "3 Nanometer" },
 			fr = { "5 kilovolts", "5 kV", "3 nanomètres" },
@@ -197,11 +203,11 @@ describe("MetricUnitTranslator locale files", function()
 			ja = { "5 キロボルト", "5 kV", "3 ナノメートル" },
 		}
 		for language, expected in expectations do
-			local data = readLocale(language)
+			local data = controller.readLocale(language)
 			if data == nil then
 				return
 			end
-			local translator = fileTranslator(language, data)
+			local translator = controller.fileTranslator(language, data)
 			local function write(value: MetricUnit.MetricUnit, unit: string, display: string): string
 				local options: any = { unit = unit, unitDisplay = display, translator = translator, locale = language }
 				return (string.gsub(MetricUnit.format(value, options), NB, " "))
@@ -214,18 +220,19 @@ describe("MetricUnitTranslator locale files", function()
 	end)
 
 	it("writes rates per a time unit in the translator's language", function()
-		local data = readLocale("ru")
+		local controller = setup()
+		local data = controller.readLocale("ru")
 		if data == nil then
 			return
 		end
 		local options: MetricUnit.FormatOptions = {
 			unit = "kilometer",
 			perUnit = "hour",
-			translator = fileTranslator("ru", data),
+			translator = controller.fileTranslator("ru", data),
 		}
-		local numerator = substitute(data.units.kilometer.short.many, "5")
+		local numerator = controller.substitute(data.units.kilometer.short.many, "5")
 		expect(MetricUnit.format(MetricUnit.new(5, "kilometerPerHour"), options)).toBe(
-			substitute(data.per.hour.short, numerator)
+			controller.substitute(data.per.hour.short, numerator)
 		)
 	end)
 end)
@@ -235,13 +242,14 @@ describe("MetricUnitTranslator", function()
 		if typeof(script) ~= "Instance" then
 			return
 		end
-		local controller = TranslatorTestUtils.setup()
-		controller.setForcedLocaleId(language)
+		local controller = setup()
+		local translatorController = TranslatorTestUtils.setup()
+		translatorController.setForcedLocaleId(language)
 		local folder = (script :: any).Parent.MetricUnitTranslator
-		local translator = controller.awaitLoaded(controller.newTranslatorFromInstance(folder))
-		controller.awaitEntriesWritten()
-		check(translator, readLocale(language))
-		controller:Destroy()
+		local translator = translatorController.awaitLoaded(translatorController.newTranslatorFromInstance(folder))
+		translatorController.awaitEntriesWritten()
+		check(translator, controller.readLocale(language))
+		translatorController:Destroy()
 	end
 
 	it("streams Spanish names to MetricUnit.format through a real translator", function()
@@ -256,13 +264,14 @@ describe("MetricUnitTranslator", function()
 		it(
 			string.format("streams %s through a real translator, long and short, in every plural category", language),
 			function()
+				local controller = setup()
 				streamed(language, function(translator, data)
 					for category, sample in SAMPLES[language] do
 						local numberText = MetricUnitFormatUtils.formatNumber(sample, { locale = language })
 						for _, display in { "long", "short" } do
 							local options: MetricUnit.FormatOptions =
 								{ unit = "kilometer", unitDisplay = display :: any, translator = translator }
-							local expected = substitute(data.units.kilometer[display][category], numberText)
+							local expected = controller.substitute(data.units.kilometer[display][category], numberText)
 							expect(MetricUnit.format(MetricUnit.kilometers(sample), options)).toBe(expected)
 						end
 					end
@@ -298,12 +307,13 @@ end)
 
 describe("MetricUnitFormatUtils.formatUnit with a translator", function()
 	it("takes its locale from the translator, for numbers and plural forms", function()
-		local data = readLocale("ru")
+		local controller = setup()
+		local data = controller.readLocale("ru")
 		if data == nil then
 			return
 		end
-		local translator = fileTranslator("ru", data)
+		local translator = controller.fileTranslator("ru", data)
 		local text = MetricUnitFormatUtils.formatUnit("meter", 3, { translator = translator, unitDisplay = "long" })
-		expect(text).toBe(substitute(data.units.meter.long.few, "3"))
+		expect(text).toBe(controller.substitute(data.units.meter.long.few, "3"))
 	end)
 end)

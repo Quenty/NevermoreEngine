@@ -40,8 +40,7 @@ function GameConfigServiceClient.Init(self: GameConfigServiceClient, serviceBag:
 	self._configPicker =
 		self._maid:Add(GameConfigPicker.new(self._serviceBag, self._binders.GameConfig, self._binders.GameConfigAsset))
 
-	local dataService = self._serviceBag:GetService(require("GameConfigDataService"));
-	(dataService :: any):SetConfigPicker(self._configPicker)
+	self._serviceBag:GetService(require("GameConfigDataService") :: any):SetConfigPicker(self._configPicker)
 end
 
 function GameConfigServiceClient.Start(_self: GameConfigServiceClient): () end

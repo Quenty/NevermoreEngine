@@ -33,16 +33,6 @@ export type SaveSlotMetadata = {
 	IsEphemeral: boolean?,
 }
 
--- The Summary is a structured table JSON-encoded into one attribute. A string is also accepted so a
--- legacy plain-string Summary (from before this was structured) loads without error -- it surfaces as
--- a string until the active slot's providers regenerate it as a table.
-local function isSummaryValue(value: any): (boolean, string?)
-	if value == nil or type(value) == "table" or type(value) == "string" then
-		return true
-	end
-	return false, `Summary must be a table, string, or nil, got {typeof(value)}`
-end
-
 return AdorneeData.new({
 	SlotId = AdorneeDataEntry.new("string", function(folder: Folder)
 		return PropertyValue.new(folder, "Name")
@@ -51,7 +41,14 @@ return AdorneeData.new({
 	SlotName = AdorneeDataEntry.optionalAttribute("string", "SlotName"),
 	CreatedTime = AdorneeDataEntry.optionalAttribute("number", "CreatedTime"),
 	LastPlayedTime = AdorneeDataEntry.optionalAttribute("number", "LastPlayedTime"),
-	Summary = AdorneeDataEntry.new(isSummaryValue, function(folder: Folder)
+	-- A string is also accepted so a plain-string Summary saved before summaries were structured still
+	-- loads. It surfaces as a string until the active slot's providers regenerate it as a table.
+	Summary = AdorneeDataEntry.new(function(value: any): (boolean, string?)
+		if value == nil or type(value) == "table" or type(value) == "string" then
+			return true
+		end
+		return false, `Summary must be a table, string, or nil, got {typeof(value)}`
+	end, function(folder: Folder)
 		return JSONAttributeValue.new(folder, "Summary", nil)
 	end),
 	TimePlayed = AdorneeDataEntry.optionalAttribute("number", "TimePlayed"),
