@@ -140,6 +140,8 @@ function PlayerSettingsClient.ObserveValue<T>(
 		defaultValue
 	)
 
+	local attributeName = PlayerSettingsUtils.getAttributeName(settingName)
+
 	-- We need to register our own replication checkers...
 	return Observable.new(function(sub)
 		local maid = Maid.new()
@@ -168,17 +170,17 @@ function PlayerSettingsClient.ObserveValue<T>(
 				return
 			end
 
-			-- Otherwise report the base value
+			-- Otherwise report the base value, read directly since its Changed signal may not have run yet
 			if lastObservedValue ~= UNSET_VALUE then
-				set(lastObservedValue)
+				local current = PlayerSettingsUtils.decodeForAttribute(self._obj:GetAttribute(attributeName))
+				if current == nil then
+					current = defaultValue
+				end
+				set(current)
 			end
 		end
 
-		maid:GiveTask(self._pendingReplicationDataInTransit.Changed:Connect(function(newValue)
-			if newValue ~= nil then
-				update()
-			end
-		end))
+		maid:GiveTask(self._pendingReplicationDataInTransit.Changed:Connect(update))
 
 		self._toReplicateCallbacks[settingName] = self._toReplicateCallbacks[settingName] or {}
 		self._toReplicateCallbacks[settingName][update] = true
