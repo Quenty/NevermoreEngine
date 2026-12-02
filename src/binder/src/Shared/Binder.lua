@@ -38,6 +38,8 @@ local Observable = require("Observable")
 local Promise = require("Promise")
 local Signal = require("Signal")
 
+local NOT_STARTED_WARNING_DELAY_SECONDS = 30
+
 local Binder = {}
 Binder.__index = Binder
 Binder.ClassName = "Binder"
@@ -180,7 +182,7 @@ function Binder:Init(...)
 		self._args = {}
 	end
 
-	self._maid._warning = task.delay(5, function()
+	self._maid._warning = task.delay(NOT_STARTED_WARNING_DELAY_SECONDS, function()
 		warn(string.format("Binder %q is not loaded. Call :Start() on it!", self._tagName))
 	end)
 end
