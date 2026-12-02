@@ -17,6 +17,7 @@ local RagdollClient = require("RagdollClient")
 local Rx = require("Rx")
 local ServiceBag = require("ServiceBag")
 local StateStack = require("StateStack")
+local StepUtils = require("StepUtils")
 local ValueObject = require("ValueObject")
 
 local IdleServiceClient = {}
@@ -26,19 +27,21 @@ export type IdleServiceClient = typeof(setmetatable(
 	{} :: {
 		_maid: Maid.Maid,
 		_serviceBag: ServiceBag.ServiceBag,
-		_ragdollBinder: any,
+		_ragdollBinder: any?,
 		_humanoidTracker: any,
 		_disableStack: StateStack.StateStack<boolean>,
 		_enabled: ValueObject.ValueObject<boolean>,
 		_showIdleUI: ValueObject.ValueObject<boolean>,
 		_humanoidIdle: ValueObject.ValueObject<boolean>,
 		_lastPosition: ValueObject.ValueObject<Vector3?>,
+		_sampledStep: Observable.Observable<()>,
 	},
 	{} :: typeof({ __index = IdleServiceClient })
 ))
 
 local STANDING_TIME_REQUIRED = 0.5
 local MOVE_DISTANCE_REQUIRED = 2.5
+local UPDATE_RATE = 0.1
 
 --[=[
 	Initializes the idle service on the client. Should be done via [ServiceBag].
@@ -51,10 +54,7 @@ function IdleServiceClient.Init(self: IdleServiceClient, serviceBag: ServiceBag.
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 
 	-- External
-	self._serviceBag:GetService(require("RagdollServiceClient"))
 	self._serviceBag:GetService(require("HumanoidTrackerService"))
-
-	self._ragdollBinder = self._serviceBag:GetService(RagdollClient)
 
 	-- Configure
 	self._disableStack = self._maid:Add(StateStack.new(false, "boolean"))
@@ -62,12 +62,19 @@ function IdleServiceClient.Init(self: IdleServiceClient, serviceBag: ServiceBag.
 	self._showIdleUI = self._maid:Add(ValueObject.new(false, "boolean"))
 	self._humanoidIdle = self._maid:Add(ValueObject.new(false, "boolean"))
 	self._lastPosition = self._maid:Add(ValueObject.new(nil))
+	self._sampledStep = self:_observeSampledStep()
 end
 
 --[=[
 	Starts idle service on the client. Should be done via [ServiceBag].
 ]=]
 function IdleServiceClient.Start(self: IdleServiceClient): ()
+	-- Ragdolls are optional: a game that uses them has added RagdollServiceClient to this bag by
+	-- now, and a ragdolled character then counts as moving.
+	if self._serviceBag:HasService(RagdollClient) then
+		self._ragdollBinder = self._serviceBag:GetService(RagdollClient)
+	end
+
 	self._maid:GiveTask(self._humanoidIdle.Changed:Connect(function()
 		self:_updateShowIdleUI()
 	end))
@@ -77,16 +84,27 @@ function IdleServiceClient.Start(self: IdleServiceClient): ()
 
 	self._humanoidTracker = (self._serviceBag:GetService(require("HumanoidTrackerService")) :: any):GetHumanoidTracker()
 	if self._humanoidTracker then
-		self._maid:GiveTask(self._humanoidTracker.AliveHumanoid.Changed:Connect(function(...)
-			self:_handleAliveHumanoidChanged(...)
-		end))
 		self._maid:GiveTask(self._disableStack.Changed:Connect(function()
 			self._enabled.Value = not self._disableStack:GetState()
 		end))
 
-		if self._humanoidTracker.AliveHumanoid.Value then
-			self:_handleAliveHumanoidChanged()
-		end
+		self._maid:GiveTask(self._humanoidIdle:Mount((self._humanoidTracker.AliveHumanoid:Observe() :: any):Pipe({
+			Rx.switchMap(function(humanoid: Humanoid?): any
+				if not humanoid then
+					return Rx.of(false)
+				end
+				return self:_observeHumanoidIdle(humanoid)
+			end),
+		})))
+
+		self._maid:GiveTask(self._lastPosition:Mount((self._humanoidTracker.AliveHumanoid:Observe() :: any):Pipe({
+			Rx.switchMap(function(humanoid: Humanoid?): any
+				if not humanoid then
+					return Rx.of(nil)
+				end
+				return self:_observeRootPartPosition(humanoid)
+			end),
+		})))
 	end
 
 	self:_updateShowIdleUI()
@@ -197,53 +215,61 @@ function IdleServiceClient._updateShowIdleUI(self: IdleServiceClient): ()
 	self._showIdleUI.Value = self._humanoidIdle.Value and self._enabled.Value and not VRService.VREnabled
 end
 
-function IdleServiceClient._handleAliveHumanoidChanged(self: IdleServiceClient): ()
-	local humanoid = self._humanoidTracker.AliveHumanoid.Value
-	if not humanoid then
-		self._maid._humanoidMaid = nil
-		return
-	end
+function IdleServiceClient._observeSampledStep(_self: IdleServiceClient): Observable.Observable<()>
+	return (Rx.fromSignal(StepUtils.getSteppedSignal()) :: any):Pipe({
+		Rx.throttleTime(UPDATE_RATE, { leading = true, trailing = false }),
+		Rx.share() :: any,
+	})
+end
 
-	local maid = Maid.new()
+function IdleServiceClient._observeRootPartPosition(
+	self: IdleServiceClient,
+	humanoid: Humanoid
+): Observable.Observable<Vector3>
+	return (self._sampledStep :: any):Pipe({
+		Rx.map(function()
+			local rootPart = humanoid.RootPart
+			return rootPart and rootPart.Position
+		end),
+		Rx.where(function(position: Vector3?)
+			return position ~= nil
+		end) :: any,
+	})
+end
 
-	local lastMove = os.clock()
-
-	maid:GiveTask(function()
-		self._lastPosition.Value = nil
-		self._humanoidIdle.Value = false
-	end)
-
-	local function update()
-		if os.clock() - lastMove >= STANDING_TIME_REQUIRED then
-			self._humanoidIdle.Value = true
-		else
-			self._humanoidIdle.Value = false
-		end
-	end
-
-	maid:GiveTask(self._enabled.Changed:Connect(function()
-		lastMove = os.clock()
-	end))
-
-	maid:GiveTask(RunService.Stepped:Connect(function()
-		local rootPart = humanoid.RootPart
-
-		if rootPart then
-			self._lastPosition.Value = rootPart.Position
-		end
-
-		if self._ragdollBinder:Get(humanoid) then
-			lastMove = os.clock()
-		elseif rootPart then
-			if rootPart.Velocity.magnitude > MOVE_DISTANCE_REQUIRED then
-				lastMove = os.clock()
+function IdleServiceClient._observeHumanoidIdle(
+	self: IdleServiceClient,
+	humanoid: Humanoid
+): Observable.Observable<boolean>
+	return (Rx.combineLatest({
+		enabled = self._enabled:Observe(),
+		isRagdolled = if self._ragdollBinder
+			then self._ragdollBinder:Observe(humanoid):Pipe({
+				Rx.map(function(ragdoll)
+					return ragdoll ~= nil
+				end),
+			})
+			else Rx.of(false),
+		isMoving = (self._sampledStep :: any):Pipe({
+			Rx.map(function()
+				local rootPart = humanoid.RootPart
+				return rootPart ~= nil and rootPart.AssemblyLinearVelocity.Magnitude > MOVE_DISTANCE_REQUIRED
+			end),
+			Rx.distinct() :: any,
+		}),
+	}) :: any):Pipe({
+		Rx.switchMap(function(state): any
+			if state.isRagdolled or state.isMoving then
+				return Rx.of(false)
 			end
-		end
-
-		update()
-	end))
-
-	self._maid._humanoidMaid = maid
+			return (Rx.delayed(STANDING_TIME_REQUIRED) :: any):Pipe({
+				Rx.map(function()
+					return true
+				end),
+				Rx.startWith({ false }) :: any,
+			})
+		end),
+	})
 end
 
 function IdleServiceClient.Destroy(self: IdleServiceClient): ()
