@@ -31,7 +31,15 @@ export type UserInfoAggregator =
 function UserInfoAggregator.new(): UserInfoAggregator
 	local self: UserInfoAggregator = setmetatable(BaseObject.new() :: any, UserInfoAggregator)
 
-	self._aggregator = self._maid:Add(Aggregator.new("UserServiceUtils.promiseUserInfosByUserIds", function(userIdList)
+	-- GetUserInfosByUserIdsAsync throttles hard: a batch every 0.1 s, as ids arrive one at a time,
+	-- gets HTTP 429s, and so does a batch every 2 s or 6 s once about 600 names have been asked for,
+	-- with the odd 429 even at 20 s. Waiting a second fills the first batch, and a full batch of 200
+	-- ids is followed by a 30 s wait (less after a smaller one), about 400 names a minute at most.
+	self._aggregator = self._maid:Add(Aggregator.new({
+		debugName = "UserServiceUtils.promiseUserInfosByUserIds",
+		batchDelaySeconds = 1,
+		minSendIntervalSeconds = 30,
+	}, function(userIdList)
 		return PromiseRetryUtils.retry(function()
 			return UserServiceUtils.promiseUserInfosByUserIds(userIdList)
 		end, {
