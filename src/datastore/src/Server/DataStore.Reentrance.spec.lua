@@ -7,6 +7,7 @@ local require = require(script.Parent.loader).load(script)
 local DataStoreTestUtils = require("DataStoreTestUtils")
 local Jest = require("Jest")
 local PromiseTestUtils = require("PromiseTestUtils")
+local SignalTestUtils = require("SignalTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
@@ -86,6 +87,41 @@ describe("lock command that does not settle", function()
 
 		local second = controller.newSessionLockedStore()
 		expect(PromiseTestUtils.awaitFulfilled(second:PromiseLoadSuccessful(), 10)).toEqual(true)
+
+		controller:Destroy()
+	end)
+end)
+
+describe("queued update transforms", function()
+	it("does not fire SessionStolen from the transform of a superseded save", function()
+		local controller = DataStoreTestUtils.setup()
+
+		local dataStore = controller.newSessionLockedStore()
+		PromiseTestUtils.awaitFulfilled(dataStore:PromiseLoadSuccessful())
+		local stolenList = SignalTestUtils.collectFireList(controller.maid, dataStore.SessionStolen)
+
+		controller.mock:BlockRequests()
+		dataStore:Store("coins", 1)
+		local supersededSave = dataStore:Save()
+		dataStore:Store("coins", 2)
+		local latestSave = dataStore:Save()
+		PromiseTestUtils.awaitRejected(supersededSave)
+
+		controller.mock:SetRaw("player_1", {
+			coins = 0,
+			lock = {
+				LastUpdateTime = os.time(),
+				ActiveSession = {
+					SessionId = "thief-session-id",
+					PlaceId = 111222333,
+					JobId = "thief-job-id",
+				},
+			},
+		})
+		controller.mock:UnblockRequests()
+		PromiseTestUtils.awaitFulfilled(latestSave)
+
+		expect(#stolenList).toEqual(1)
 
 		controller:Destroy()
 	end)
