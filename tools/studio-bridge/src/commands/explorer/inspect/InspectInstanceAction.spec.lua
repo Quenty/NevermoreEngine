@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class inspect-instance.spec.lua
+	@class InspectInstanceAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -8,7 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local HttpService = game:GetService("HttpService")
 
 local ActionRouter = require("ActionRouter")
-local InspectInstanceAction = require("inspect-instance")
+local InspectInstanceAction = require("InspectInstanceAction")
 local InstanceQuery = require("InstanceQuery")
 local Jest = require("Jest")
 

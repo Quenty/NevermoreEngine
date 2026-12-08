@@ -1,12 +1,12 @@
 --!strict
 --[[
-	@class execute.spec.lua
+	@class ExecuteAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
 
 local ActionRouter = require("ActionRouter")
-local ExecuteAction = require("execute")
+local ExecuteAction = require("ExecuteAction")
 local Jest = require("Jest")
 
 local describe = Jest.Globals.describe

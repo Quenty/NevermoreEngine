@@ -874,7 +874,9 @@ export class BridgeSession extends EventEmitter {
 }
 
 function toCommandName(action: ActionSource): string {
-  return action.relativePath.split(/[\\/]/).slice(0, -1).join(' ');
+  // Actions sit under Actions/ at their command's path
+  const [, ...commandPath] = action.relativePath.split(/[\\/]/).slice(0, -1);
+  return commandPath.join(' ');
 }
 
 function _formatMiB(bytes: number): string {

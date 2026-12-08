@@ -112,25 +112,25 @@ describe('loadActionSourcesAsync', () => {
 
     expect(results.map((r) => r.name).sort()).toEqual([
       'ActionReply',
+      'CaptureScreenshotAction',
       'ChangeWatcher',
+      'EndPlaytestAction',
+      'ExecuteAction',
+      'ExportInstancesAction',
+      'FindInstancesAction',
       'FrameRecorder',
+      'GrepScriptsAction',
+      'ImportInstancesAction',
+      'InspectInstanceAction',
       'InstanceQuery',
       'InstanceRef',
+      'PlaytestPlayersAction',
+      'QueryLogsAction',
+      'QueryStateAction',
+      'RecordViewportAction',
+      'SampleInstancesAction',
       'SampleValues',
       'ViewportCapture',
-      'capture-screenshot',
-      'end-playtest',
-      'execute',
-      'export-instances',
-      'find-instances',
-      'grep-scripts',
-      'import-instances',
-      'inspect-instance',
-      'playtest-players',
-      'query-logs',
-      'query-state',
-      'record-viewport',
-      'sample-instances',
     ]);
   });
 
@@ -139,12 +139,12 @@ describe('loadActionSourcesAsync', () => {
     const names = results.map((r) => r.name);
 
     expect(names.indexOf('FrameRecorder')).toBeLessThan(
-      names.indexOf('record-viewport')
+      names.indexOf('RecordViewportAction')
     );
     for (const action of [
-      'find-instances',
-      'grep-scripts',
-      'sample-instances',
+      'FindInstancesAction',
+      'GrepScriptsAction',
+      'SampleInstancesAction',
     ]) {
       expect(names.indexOf('InstanceQuery')).toBeLessThan(
         names.indexOf(action)

@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class grep-scripts.spec.lua
+	@class GrepScriptsAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -8,7 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local HttpService = game:GetService("HttpService")
 
 local ActionRouter = require("ActionRouter")
-local GrepScriptsAction = require("grep-scripts")
+local GrepScriptsAction = require("GrepScriptsAction")
 local InstanceQuery = require("InstanceQuery")
 local Jest = require("Jest")
 

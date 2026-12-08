@@ -547,7 +547,7 @@ describe('BridgeSession', () => {
         {
           name: 'query-state',
           source: '',
-          relativePath: 'process/info/query-state.lua',
+          relativePath: 'Actions/process/info/QueryStateAction.lua',
           hash: 'new',
         },
       ]);
@@ -594,7 +594,7 @@ describe('BridgeSession', () => {
         {
           name: 'query-state',
           source: '',
-          relativePath: 'process/info/query-state.lua',
+          relativePath: 'Actions/process/info/QueryStateAction.lua',
           hash: 'new',
         },
       ]);

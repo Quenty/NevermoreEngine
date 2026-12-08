@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class import-instances.spec.lua
+	@class ImportInstancesAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -8,7 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local HttpService = game:GetService("HttpService")
 
 local ActionRouter = require("ActionRouter")
-local ImportInstancesAction = require("import-instances")
+local ImportInstancesAction = require("ImportInstancesAction")
 local Jest = require("Jest")
 
 local describe = Jest.Globals.describe

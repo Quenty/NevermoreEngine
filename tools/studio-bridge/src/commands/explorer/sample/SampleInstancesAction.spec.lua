@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class sample-instances.spec.lua
+	@class SampleInstancesAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -10,7 +10,7 @@ local HttpService = game:GetService("HttpService")
 local ActionRouter = require("ActionRouter")
 local ChangeWatcher = require("ChangeWatcher")
 local Jest = require("Jest")
-local SampleInstancesAction = require("sample-instances")
+local SampleInstancesAction = require("SampleInstancesAction")
 local SampleValues = require("SampleValues")
 
 local describe = Jest.Globals.describe

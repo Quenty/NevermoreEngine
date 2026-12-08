@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class capture-screenshot.spec.lua
+	@class CaptureScreenshotAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -9,7 +9,7 @@ local EncodingService = game:GetService("EncodingService")
 local HttpService = game:GetService("HttpService")
 
 local ActionRouter = require("ActionRouter")
-local CaptureScreenshotAction = require("capture-screenshot")
+local CaptureScreenshotAction = require("CaptureScreenshotAction")
 local Jest = require("Jest")
 
 local describe = Jest.Globals.describe

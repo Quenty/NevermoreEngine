@@ -1,0 +1,43 @@
+{
+  "name": "StudioBridgeActionsPluginTest",
+  "globIgnorePaths": [
+    "**/.package-lock.json",
+    "**/.pnpm",
+    "**/.pnpm-workspace-state-v1.json",
+    "**/.modules.yaml",
+    "**/.ignored",
+    "**/.ignored_*"
+  ],
+  "tree": {
+    "$className": "DataModel",
+    "ServerScriptService": {
+      "$properties": {
+        "LoadStringEnabled": true
+      },
+      "studiobridgeactionsplugin": {
+        "$className": "Folder",
+        "jest.config": {
+          "$path": "../src/jest.config.lua"
+        },
+        "Shared": {
+          "$path": "../src/modules/Shared"
+        },
+        "plugin": {
+          "$className": "Folder",
+          "ActionRouter": {
+            "$path": "../../studio-bridge-plugin/src/modules/Shared/ActionRouter.lua"
+          },
+          "MessageBuffer": {
+            "$path": "../../studio-bridge-plugin/src/modules/Shared/MessageBuffer.lua"
+          }
+        },
+        "node_modules": {
+          "$path": "../node_modules"
+        }
+      },
+      "Script": {
+        "$path": "scripts/Server"
+      }
+    }
+  }
+}

@@ -1,13 +1,13 @@
 --!strict
 --[[
-	@class query-state.spec.lua
+	@class QueryStateAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
 
 local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
-local QueryStateAction = require("query-state")
+local QueryStateAction = require("QueryStateAction")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect

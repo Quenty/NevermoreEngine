@@ -108,10 +108,12 @@ describe('tryResolveRobloxSourceFile', () => {
   it('resolves a package outside src/ by its workspace directory', () => {
     expect(
       resolveFile(
-        'ServerScriptService.studiobridge.commands.console.exec.execute.spec',
+        'ServerScriptService.studiobridge.commands.console.exec.ExecuteAction.spec',
         '@quenty/studio-bridge'
       )
-    ).toBe('tools/studio-bridge/src/commands/console/exec/execute.spec.lua');
+    ).toBe(
+      'tools/studio-bridge/src/commands/console/exec/ExecuteAction.spec.lua'
+    );
   });
 
   it('tries the script file names Rojo strips', () => {

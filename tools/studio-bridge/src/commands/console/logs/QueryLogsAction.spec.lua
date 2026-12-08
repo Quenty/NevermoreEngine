@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class query-logs.spec.lua
+	@class QueryLogsAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -8,7 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
 local MessageBuffer = require("MessageBuffer")
-local QueryLogsAction = require("query-logs")
+local QueryLogsAction = require("QueryLogsAction")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect

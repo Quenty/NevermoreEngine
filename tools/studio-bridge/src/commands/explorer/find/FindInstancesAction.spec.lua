@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class find-instances.spec.lua
+	@class FindInstancesAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -8,7 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local HttpService = game:GetService("HttpService")
 
 local ActionRouter = require("ActionRouter")
-local FindInstancesAction = require("find-instances")
+local FindInstancesAction = require("FindInstancesAction")
 local InstanceQuery = require("InstanceQuery")
 local Jest = require("Jest")
 

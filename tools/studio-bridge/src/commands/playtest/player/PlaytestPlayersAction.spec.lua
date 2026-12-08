@@ -1,13 +1,13 @@
 --!strict
 --[[
-	@class playtest-players.spec.lua
+	@class PlaytestPlayersAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
 
 local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
-local PlaytestPlayersAction = require("playtest-players")
+local PlaytestPlayersAction = require("PlaytestPlayersAction")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect

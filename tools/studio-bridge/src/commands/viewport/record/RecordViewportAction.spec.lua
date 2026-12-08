@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class record-viewport.spec.lua
+	@class RecordViewportAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -9,7 +9,7 @@ local EncodingService = game:GetService("EncodingService")
 
 local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
-local RecordViewportAction = require("record-viewport")
+local RecordViewportAction = require("RecordViewportAction")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect

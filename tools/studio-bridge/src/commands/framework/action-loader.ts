@@ -1,11 +1,12 @@
 /**
- * Scans co-located `.lua` action files from the command directory tree
- * and returns their source contents for pushing to plugin sessions.
+ * Scans the `.lua` actions beside their commands, and the libraries of
+ * `plugins/studio-bridge-actions-plugin`, and returns their source contents
+ * for pushing to plugin sessions.
  *
- * Each command directory may contain a `.lua` file with the same stem
- * as its `.ts` file (e.g. `exec.lua` next to `exec.ts`). These files
- * are Luau modules that register action handlers in the plugin's
- * ActionRouter at runtime.
+ * Each action sits next to the command that uses it (e.g.
+ * `console/exec/ExecuteAction.lua` beside `console/exec/exec.ts`).
+ * These files are Luau modules that register action handlers in the
+ * plugin's ActionRouter at runtime.
  *
  * `.spec.lua` files beside them are Jest specs. They are never pushed,
  * since anything pushed runs inside the user's Studio.
@@ -34,10 +35,26 @@ export interface ActionSource {
 export async function loadActionSourcesAsync(
   baseDir?: string
 ): Promise<ActionSource[]> {
-  const dir = baseDir ?? resolvePackagePath(import.meta.url, 'src', 'commands');
+  const dirs = baseDir
+    ? [baseDir]
+    : [
+        resolvePackagePath(import.meta.url, 'src', 'commands'),
+        resolvePackagePath(
+          import.meta.url,
+          '..',
+          '..',
+          'plugins',
+          'studio-bridge-actions-plugin',
+          'src',
+          'modules',
+          'Shared'
+        ),
+      ];
 
   const actions: ActionSource[] = [];
-  await scanDirAsync(dir, dir, actions);
+  for (const dir of dirs) {
+    await scanDirAsync(dir, dir, actions);
+  }
   return orderByDependencies(actions);
 }
 

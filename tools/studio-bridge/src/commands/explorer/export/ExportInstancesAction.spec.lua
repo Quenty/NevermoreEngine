@@ -1,6 +1,6 @@
 --!strict
 --[[
-	@class export-instances.spec.lua
+	@class ExportInstancesAction.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
@@ -8,7 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local HttpService = game:GetService("HttpService")
 
 local ActionRouter = require("ActionRouter")
-local ExportInstancesAction = require("export-instances")
+local ExportInstancesAction = require("ExportInstancesAction")
 local Jest = require("Jest")
 
 local describe = Jest.Globals.describe
