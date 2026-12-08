@@ -1,8 +1,8 @@
 --!strict
 --[=[
 	The studio-bridge client: an action router, the log buffer `queryLogs` reads,
-	the [PluginHost] messages when it's given a host, and the WebSocket to the
-	bridge.
+	the [PluginHost] messages when it's given a host, `startPlaytest` when it's
+	given a script tree to plant, and the WebSocket to the bridge.
 
 	It connects one of three ways:
 
@@ -27,6 +27,7 @@ local ActionRouter = require("ActionRouter")
 local BuiltInActions = require("BuiltInActions")
 local DiscoveryStateMachine = require("DiscoveryStateMachine")
 local MessageBuffer = require("MessageBuffer")
+local PlaytestMessages = require("PlaytestMessages")
 local PluginHost = require("PluginHost")
 local PluginHostMessages = require("PluginHostMessages")
 local StudioBridgeConnection = require("StudioBridgeConnection")
@@ -111,20 +112,25 @@ function StudioBridgeClient.start(options: Options): () -> ()
 	if options.compile then
 		router:SetCompiler(options.compile)
 	end
-	if options.playtestBridgeTemplate then
-		router:SetPlaytestBridgeTemplate(options.playtestBridgeTemplate)
-	end
 	if options.pushedModules then
 		router:SetModuleFolder(options.pushedModules)
 	end
 
-	BuiltInActions.register(router, function(message)
+	local function sendMessage(message: { [string]: any })
 		if currentConnection then
 			currentConnection:Send(message)
 		end
-	end, logBuffer)
+	end
+
+	BuiltInActions.register(router, sendMessage, logBuffer)
 	if options.pluginHost then
 		PluginHostMessages.register(router, options.pluginHost)
+	end
+	if options.playtestBridgeTemplate then
+		PlaytestMessages.register(router, {
+			sendMessage = sendMessage,
+			template = options.playtestBridgeTemplate,
+		})
 	end
 
 	-- Hybrid clock: the wall clock at load, then os.clock() deltas, which are cheaper per entry

@@ -598,6 +598,7 @@ export class BridgeSession extends EventEmitter {
     bridge?: PlaytestBridgePayload
   ): Promise<PlaytestEndResult> {
     this._assertConnected();
+    // The plugin plants the action modules it has, so push them first
     await this._ensureActionsAsync('startPlaytest');
 
     const result = await this._sendAsync(

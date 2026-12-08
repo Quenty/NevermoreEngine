@@ -42,7 +42,6 @@ export type ActionRouter = typeof(setmetatable(
 		_failedActions: { [string]: FailedAction },
 		_vendorPng: any?,
 		_compiler: Compiler?,
-		_playtestBridgeTemplate: Instance?,
 		_moduleFolder: Instance?,
 	},
 	{} :: typeof({ __index = ActionRouter })
@@ -58,7 +57,6 @@ function ActionRouter.new(): ActionRouter
 
 	self._vendorPng = nil
 	self._compiler = nil
-	self._playtestBridgeTemplate = nil
 	self._moduleFolder = nil
 
 	return self
@@ -74,14 +72,6 @@ end
 
 function ActionRouter.SetVendorPng(self: ActionRouter, png: any)
 	self._vendorPng = png
-end
-
-function ActionRouter.SetPlaytestBridgeTemplate(self: ActionRouter, template: Instance)
-	self._playtestBridgeTemplate = template
-end
-
-function ActionRouter.GetPlaytestBridgeTemplate(self: ActionRouter): Instance?
-	return self._playtestBridgeTemplate
 end
 
 function ActionRouter.SetModuleFolder(self: ActionRouter, folder: Instance)

@@ -1,7 +1,8 @@
 --!strict
 --[=[
-	Action that starts a Studio playtest through StudioTestService, answering with
-	`playtestEnded` once the playtest is over.
+	The message the bridge starts a Studio playtest with, from Edit. Starting a
+	playtest is the host's, since it plants the bridge into the place first.
+	It answers with `playtestEnded` once the playtest is over.
 
 	- ExecutePlayModeAsync and ExecuteRunModeAsync yield until the playtest ends,
 	  so the reply comes at the end, not the start. The bridge learns the
@@ -25,67 +26,91 @@
 	`bridge`: `{ precompiled: { source }, client: boolean? }`
 	Response: `{ type: "playtestEnded", payload: { playtestId, success, error? } }`
 
-	@class StartPlaytestAction
+	@class PlaytestMessages
 ]=]
 
-local StartPlaytestAction = {}
+local require = require(script.Parent.loader).load(script)
 
-type SendMessage = (message: { [string]: any }) -> ()
+local ActionRouter = require("ActionRouter")
+
+local PlaytestMessages = {}
+
+export type Options = {
+	sendMessage: ActionRouter.SendMessage,
+	-- The plugin's script tree, cloned before it started
+	template: Instance,
+}
 
 --[=[
-	Registers the `startPlaytest` handler. The reply waits for the playtest to
-	end, so it needs `sendMessage`.
+	Registers `startPlaytest` on `router`. The reply waits for the playtest to
+	end, so it goes through `options.sendMessage`.
+
+	@param router ActionRouter
+	@param options Options
 ]=]
-function StartPlaytestAction.register(router: any, sendMessage: SendMessage?)
+function PlaytestMessages.register(router: ActionRouter.ActionRouter, options: Options)
 	router:setResponseType("startPlaytest", "playtestEnded")
 	router:register(
 		"startPlaytest",
 		function(payload: { [string]: any }, requestId: string, sessionId: string): { [string]: any }?
-			local mode = payload.mode
-			if mode ~= "play" and mode ~= "run" then
-				error(`Unknown playtest mode: {tostring(mode)}`)
-			end
-
-			local playtestId = payload.playtestId
-			local bridgePort = payload.bridgePort
-			local instanceId = payload.instanceId
-			if type(playtestId) ~= "string" or type(bridgePort) ~= "number" or type(instanceId) ~= "string" then
-				error("Missing playtestId, bridgePort or instanceId in startPlaytest request")
-			end
-
-			if not sendMessage then
-				error("Starting a playtest requires a sendMessage callback")
-			end
-
-			local players = payload.players
-			if players ~= nil and (type(players) ~= "number" or players < 1) then
-				error(`Invalid player count: {tostring(players)}`)
-			end
-
-			local testArgs = {
-				studioBridgePlaytestId = playtestId,
-				studioBridgePort = bridgePort,
-				studioBridgeInstanceId = instanceId,
-				studioBridgePlayers = players,
-			}
-			local planted = {}
-			if payload.bridge ~= nil then
-				local plantOk, plantedOrError = pcall(StartPlaytestAction._plant, router, payload.bridge, playtestId)
-				if not plantOk then
-					return { success = false, code = "SCRIPT_LOAD_ERROR", message = tostring(plantedOrError) }
-				end
-				planted = plantedOrError
-			end
-			task.spawn(StartPlaytestAction._runAsync, sendMessage, mode, testArgs, requestId, sessionId, planted)
-
-			-- Replied through sendMessage, so the router must not reply as well
-			return nil
+			return PlaytestMessages._startPlaytest(router, options, payload, requestId, sessionId)
 		end
 	)
 end
 
-function StartPlaytestAction._runAsync(
-	sendMessage: SendMessage,
+function PlaytestMessages._startPlaytest(
+	router: ActionRouter.ActionRouter,
+	options: Options,
+	payload: { [string]: any },
+	requestId: string,
+	sessionId: string
+): { [string]: any }?
+	local mode = payload.mode
+	if mode ~= "play" and mode ~= "run" then
+		error(`Unknown playtest mode: {tostring(mode)}`)
+	end
+
+	local playtestId = payload.playtestId
+	local bridgePort = payload.bridgePort
+	local instanceId = payload.instanceId
+	if type(playtestId) ~= "string" or type(bridgePort) ~= "number" or type(instanceId) ~= "string" then
+		error("Missing playtestId, bridgePort or instanceId in startPlaytest request")
+	end
+
+	local players = payload.players
+	if players ~= nil and (type(players) ~= "number" or players < 1) then
+		error(`Invalid player count: {tostring(players)}`)
+	end
+
+	local testArgs = {
+		studioBridgePlaytestId = playtestId,
+		studioBridgePort = bridgePort,
+		studioBridgeInstanceId = instanceId,
+		studioBridgePlayers = players,
+	}
+	local planted = {}
+	if payload.bridge ~= nil then
+		local plantOk, plantedOrError = pcall(
+			PlaytestMessages._plant,
+			router,
+			options.template,
+			router:GetModuleFolder(),
+			payload.bridge,
+			playtestId
+		)
+		if not plantOk then
+			return { success = false, code = "SCRIPT_LOAD_ERROR", message = tostring(plantedOrError) }
+		end
+		planted = plantedOrError
+	end
+	task.spawn(PlaytestMessages._runAsync, options.sendMessage, mode, testArgs, requestId, sessionId, planted)
+
+	-- Replied through sendMessage, so the router must not reply as well
+	return nil
+end
+
+function PlaytestMessages._runAsync(
+	sendMessage: ActionRouter.SendMessage,
 	mode: string,
 	testArgs: {
 		studioBridgePlaytestId: string,
@@ -124,29 +149,19 @@ function StartPlaytestAction._runAsync(
 	})
 end
 
-function StartPlaytestAction._plant(router: any, bridge: any, playtestId: string): { Instance }
+function PlaytestMessages._plant(
+	router: ActionRouter.ActionRouter,
+	template: Instance,
+	moduleFolder: Instance,
+	bridge: any,
+	playtestId: string
+): { Instance }
 	if type(bridge) ~= "table" or type(bridge.precompiled) ~= "table" then
 		error("Invalid bridge in startPlaytest request")
 	end
 
-	local template = if type(router.GetPlaytestBridgeTemplate) == "function"
-		then router:GetPlaytestBridgeTemplate()
-		else nil
-	local moduleFolder = if type(router.GetModuleFolder) == "function" then router:GetModuleFolder() else nil
-	if not (template and moduleFolder) then
-		error(
-			"The studio-bridge plugin is too old to start a playtest with \"Load user plugins on playtest\" off. Run 'studio-bridge plugin install'.",
-			0
-		)
-	end
-
 	for _, source in bridge.precompiled do
-		local fn, compileErr
-		if type(router.Compile) == "function" then
-			fn, compileErr = router:Compile(source, "=exec")
-		else
-			fn, compileErr = (loadstring :: any)(source, "=exec")
-		end
+		local fn, compileErr = router:Compile(source, "=exec")
 		if not fn then
 			error(
 				`The code to run in the playtest doesn't compile: {compileErr or "no reason given"}. Fix it, then run the command again.`,
@@ -189,7 +204,7 @@ function StartPlaytestAction._plant(router: any, bridge: any, playtestId: string
 		clientEntry = Instance.new("LocalScript")
 		local client = clientEntry :: LocalScript
 		client.Name = "StudioBridgePlaytestClient"
-		client.Source = entry.Source
+		client.Source = (entry :: Script).Source
 		client:SetAttribute("PlaytestId", playtestId)
 		for _, child in entry:GetChildren() do
 			child:Clone().Parent = client
@@ -215,4 +230,4 @@ function StartPlaytestAction._plant(router: any, bridge: any, playtestId: string
 	return planted
 end
 
-return StartPlaytestAction
+return PlaytestMessages

@@ -131,7 +131,6 @@ describe('loadActionSourcesAsync', () => {
       'query-state',
       'record-viewport',
       'sample-instances',
-      'start-playtest',
     ]);
   });
 

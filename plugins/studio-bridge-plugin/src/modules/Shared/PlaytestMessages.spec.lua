@@ -1,14 +1,15 @@
 --!strict
 --[[
-	@class start-playtest.spec.lua
+	@class PlaytestMessages.spec.lua
 ]]
 
 local require = require(script.Parent.loader).load(script)
 
 local HttpService = game:GetService("HttpService")
 
+local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
-local StartPlaytestAction = require("start-playtest")
+local PlaytestMessages = require("PlaytestMessages")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
@@ -40,23 +41,11 @@ local function createTemplate(templateModuleFolder: Folder?): Script
 	return template
 end
 
-local function createRouter(template: Script, moduleFolder: Folder): any
-	return {
-		GetPlaytestBridgeTemplate = function()
-			return template
-		end,
-		GetModuleFolder = function()
-			return moduleFolder
-		end,
-		Compile = function()
-			return function() end
-		end,
-	}
-end
-
-local function plant(router: any): { Instance }
-	return StartPlaytestAction._plant(
-		router,
+local function plant(template: Script, moduleFolder: Folder): { Instance }
+	return PlaytestMessages._plant(
+		ActionRouter.new(),
+		template,
+		moduleFolder,
 		{ precompiled = { "return nil" } },
 		`StartPlaytestSpec{HttpService:GenerateGUID(false)}`
 	)
@@ -68,13 +57,13 @@ local function destroyAll(instances: { Instance })
 	end
 end
 
-describe("StartPlaytestAction._plant", function()
+describe("PlaytestMessages._plant", function()
 	it("plants only the hashed pushed modules", function()
 		local moduleFolder = createModuleFolder()
 		createPushedModule("query-logs", "abc").Parent = moduleFolder
 		createPushedModule("unhashed").Parent = moduleFolder
 
-		local planted = plant(createRouter(createTemplate(), moduleFolder))
+		local planted = plant(createTemplate(), moduleFolder)
 		local entryModules = planted[1]:FindFirstChild("modules") :: Instance
 		local plantedModules = entryModules:FindFirstChild("Pushed") :: Instance
 
@@ -90,7 +79,7 @@ describe("StartPlaytestAction._plant", function()
 		local moduleFolder = createModuleFolder()
 		createPushedModule("query-logs", "abc").Parent = moduleFolder
 
-		local planted = plant(createRouter(createTemplate(templateModuleFolder), moduleFolder))
+		local planted = plant(createTemplate(templateModuleFolder), moduleFolder)
 		local entryModules = planted[1]:FindFirstChild("modules") :: Instance
 		local pushedFolders = {}
 		for _, child in entryModules:GetChildren() do
