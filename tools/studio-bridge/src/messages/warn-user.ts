@@ -15,6 +15,13 @@ export interface UserWarning {
   oncePerMs?: number;
 }
 
+/** A warning as JSON output carries it, in `_warnings`. */
+export interface JsonWarning {
+  code: string;
+  message: string;
+  fix?: string;
+}
+
 export interface ShownWarningsStore {
   read(): Record<string, number>;
   write(shownAt: Record<string, number>): void;
@@ -22,7 +29,7 @@ export interface ShownWarningsStore {
 
 let isJsonOutput = false;
 const shownThisRun = new Set<string>();
-const warnings: string[] = [];
+const warnings: JsonWarning[] = [];
 let store: ShownWarningsStore = createFileStore(
   path.join(getStateDir(), 'shown-warnings.json')
 );
@@ -44,9 +51,11 @@ export function warnUser(warning: UserWarning): void {
     rememberShown(warning.code);
   }
 
-  warnings.push(
-    warning.fix ? `${warning.message} ${warning.fix}` : warning.message
-  );
+  warnings.push({
+    code: warning.code,
+    message: warning.message,
+    ...(warning.fix ? { fix: warning.fix } : {}),
+  });
   if (isJsonOutput) return;
   OutputHelper.warn(warning.message);
   if (warning.fix) OutputHelper.hint(warning.fix);
@@ -55,7 +64,7 @@ export function warnUser(warning: UserWarning): void {
   }
 }
 
-export function getWarnings(): readonly string[] {
+export function getWarnings(): readonly JsonWarning[] {
   return warnings;
 }
 
