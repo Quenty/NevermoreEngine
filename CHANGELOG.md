@@ -1,3 +1,16 @@
+# (Tue Dec 08 2026)
+
+#### 🚀 Enhancement
+
+- `@quenty/access@1.17.0`, `@quenty/chatproviderservice@9.80.0`, `@quenty/clienttranslator@14.59.0`, `@quenty/coreguienabler@12.50.0`, `@quenty/datastore@13.64.0`, `@quenty/friendutils@12.47.0`, `@quenty/gameconfig@12.76.0`, `@quenty/gameproductservice@14.80.0`, `@quenty/gameversionutils@3.13.0`, `@quenty/grouputils@10.37.0`, `@quenty/immediateutils@1.13.0`, `@quenty/influxdbclient@7.49.0`, `@quenty/iris@1.12.0`, `@quenty/jecs@1.14.0`, `@quenty/jestutils@1.4.0`, `@quenty/messagingserviceutils@7.33.0`, `@quenty/metricutils@2.9.0`, `@quenty/nevermoreclimanifest@1.14.0`, `@quenty/nevermore-test-runner@1.9.0`, `@quenty/observablecollection@12.58.0`, `@quenty/performanceutils@4.16.0`, `@quenty/saveslot@2.20.0`, `@quenty/signal@7.16.0`, `@quenty/soundgroup@1.63.0`, `@quenty/spring@10.15.0`, `@quenty/string@3.8.0`, `@quenty/table@3.12.0`, `@quenty/teleportserviceutils@10.11.0`, `nevermore-claude@0.3.0`, `@quenty/nevermore-cli@4.56.0`
+  - feat(nevermore-claude): Add code style, unit test, review and docs skills [#876](https://github.com/Quenty/NevermoreEngine/pull/876) ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # (Tue Dec 01 2026)
 
 #### 🚀 Enhancement

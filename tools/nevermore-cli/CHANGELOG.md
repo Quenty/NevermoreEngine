@@ -1,3 +1,19 @@
+# v4.56.0 (Tue Dec 08 2026)
+
+#### 🚀 Enhancement
+
+- feat(nevermore-claude): Add code style, unit test, review and docs skills [#876](https://github.com/Quenty/NevermoreEngine/pull/876) ([@Quenty](https://github.com/Quenty))
+
+#### 🐛 Bug Fix
+
+- docs(testing): Split the testing guide into writing and running guides ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # Change Log
 
 All notable changes to this project will be documented in this file.
