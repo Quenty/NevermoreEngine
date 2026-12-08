@@ -419,6 +419,18 @@ When a Studio runs an outdated plugin, a command that needs it:
 
 A playtest's sessions keep their plugin until the playtest restarts, and a Studio behind `--remote` needs the install on its own machine.
 
+### Managed plugins
+
+```bash
+studio-bridge plugin install plugins/my-plugin --managed
+studio-bridge plugin list
+studio-bridge plugin uninstall plugins/my-plugin --managed
+```
+
+`--managed` builds a Rojo project (its `default.project.json`) and runs it in one Studio's Edit session the way Studio runs an installed plugin, until it's uninstalled or Studio closes. It installs under its `package.json` name, or its folder's name. Installing an unchanged build does nothing; a changed one reloads, firing the old copy's `plugin.Unloading` first. `plugin uninstall --managed` takes the project folder or the name `plugin list` shows, and `plugin list` shows each managed plugin with the actions it registered through `StudioBridgeRegistry`.
+
+Its scripts get a stand-in `plugin`, which is a table rather than the `Plugin` instance. [Managed plugins](docs/managed-plugins.md) covers how they run.
+
 ### `serve`
 
 ```bash
