@@ -13,6 +13,11 @@
 	@class QueryLogsAction
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
+local StudioBridgeTypes = require("StudioBridgeTypes")
+
 local DEFAULT_COUNT = 50
 local INTERNAL_PREFIX = "[StudioBridge]"
 
@@ -27,39 +32,50 @@ type LogEntry = {
 }
 
 --[=[
-	Registers the `queryLogs` handler against `logBuffer`.
+	Registers the `queryLogs` handler, which reads the log buffer through the context.
 ]=]
-function QueryLogsAction.register(router: any, _sendMessage: any, logBuffer: any)
-	router:setResponseType("queryLogs", "logsResult")
-	router:register("queryLogs", function(payload: { [string]: any }, _requestId: string, _sessionId: string)
-		local direction = payload.direction or "tail"
-		local count = payload.count or DEFAULT_COUNT
-
-		local snapshot = logBuffer:get(direction, nil)
-		local filtered = QueryLogsAction._filterEntries(
-			snapshot.entries,
-			payload.levels,
-			payload.includeInternal == true,
-			if type(payload.since) == "number" then payload.since else nil
-		)
-		if payload.groupRepeats == true then
-			filtered = QueryLogsAction._groupRepeats(filtered)
-		end
-
-		local takeCount = math.min(count, #filtered)
-		local entries: { LogEntry }
-		if direction == "head" then
-			entries = table.move(filtered, 1, takeCount, 1, {})
-		else
-			entries = table.move(filtered, #filtered - takeCount + 1, #filtered, 1, {})
-		end
-
-		return {
-			entries = entries,
-			total = snapshot.total,
-			bufferCapacity = snapshot.bufferCapacity,
-		}
+function QueryLogsAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "queryLogs",
+		Description = "Reads the session's output log",
+		Args = {},
+		ResponseType = "logsResult",
+	}, function(payload, context)
+		return QueryLogsAction._queryLogs(payload, context)
 	end)
+end
+
+function QueryLogsAction._queryLogs(
+	payload: { [string]: any },
+	context: StudioBridgeTypes.ActionContext
+): { [string]: any }
+	local direction = payload.direction or "tail"
+	local count = payload.count or DEFAULT_COUNT
+
+	local snapshot = context.GetLogs(direction, nil)
+	local filtered = QueryLogsAction._filterEntries(
+		snapshot.entries :: { any },
+		payload.levels,
+		payload.includeInternal == true,
+		if type(payload.since) == "number" then payload.since else nil
+	)
+	if payload.groupRepeats == true then
+		filtered = QueryLogsAction._groupRepeats(filtered)
+	end
+
+	local takeCount = math.min(count, #filtered)
+	local entries: { LogEntry }
+	if direction == "head" then
+		entries = table.move(filtered, 1, takeCount, 1, {})
+	else
+		entries = table.move(filtered, #filtered - takeCount + 1, #filtered, 1, {})
+	end
+
+	return {
+		entries = entries,
+		total = snapshot.total,
+		bufferCapacity = snapshot.bufferCapacity,
+	}
 end
 
 --[[

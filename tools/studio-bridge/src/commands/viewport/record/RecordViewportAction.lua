@@ -7,14 +7,15 @@ local require = require(script.Parent.loader).load(script)
 
 local ActionReply = require("ActionReply")
 local FrameRecorder = require("FrameRecorder")
+local Maid = require("Maid")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 local ViewportCapture = require("ViewportCapture")
+local png = require("png")
 
 local MIN_FINAL_WAIT_SEC = 0.2
 local MAX_FINAL_WAIT_SEC = 1
 
 local RecordViewportAction = {}
-
-type SendMessage = (message: { [string]: any }) -> ()
 
 export type Services = {
 	runService: any,
@@ -22,6 +23,7 @@ export type Services = {
 	assetService: any,
 	encodingService: any,
 	camera: any,
+	png: any?,
 }
 
 type Capture = {
@@ -31,46 +33,48 @@ type Capture = {
 	contentId: string?,
 }
 
-local router: any = nil
-local png: any = nil
 local isTornDown = false
 
-function RecordViewportAction.register(newRouter: any, sendMessage: SendMessage?)
+--[=[
+	Registers `recordViewport`. A recording replies once it's over, through the
+	context. When `maid` cleans up, recordings in flight stop replying.
+
+	@param registry StudioBridgeRegistry
+	@param maid Maid
+]=]
+function RecordViewportAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry, maid: Maid.Maid)
 	isTornDown = false
-	router = newRouter
-	png = newRouter._vendorPng
+	maid:GiveTask(function()
+		isTornDown = true
+	end)
 
-	newRouter:setResponseType("recordViewport", "recordViewportResult")
-	newRouter:register(
-		"recordViewport",
-		function(payload: { [string]: any }, requestId: string, sessionId: string): { [string]: any }?
-			if not sendMessage then
-				return {
-					success = false,
-					code = "CAPABILITY_NOT_SUPPORTED",
-					message = "Recording requires a sendMessage callback",
-				}
-			end
-
-			task.spawn(function()
-				local result = ActionReply.call(function()
-					return RecordViewportAction._recordAsync(payload)
-				end)
-				if not isTornDown then
-					sendMessage(ActionReply.build(sessionId, requestId, "recordViewportResult", result))
-				end
+	registry:RegisterHandler({
+		Name = "recordViewport",
+		Description = "Records the viewport frame by frame",
+		Args = {},
+		ResponseType = "recordViewportResult",
+	}, function(payload, context)
+		task.spawn(function()
+			local result = ActionReply.call(function()
+				return RecordViewportAction._recordAsync(payload, nil, context.Compile)
 			end)
+			if not isTornDown then
+				context.SendMessage(
+					ActionReply.build(context.SessionId, context.RequestId, "recordViewportResult", result)
+				)
+			end
+		end)
 
-			return nil
-		end
-	)
+		-- Replied through context.SendMessage
+		return nil
+	end)
 end
 
-function RecordViewportAction.teardown()
-	isTornDown = true
-end
-
-function RecordViewportAction._recordAsync(payload: { [string]: any }, services: Services?): { [string]: any }
+function RecordViewportAction._recordAsync(
+	payload: { [string]: any },
+	services: Services?,
+	compile: FrameRecorder.Compile?
+): { [string]: any }
 	if type(payload.duration) ~= "number" then
 		return ActionReply.failure("INVALID_PAYLOAD", "duration is required")
 	end
@@ -83,6 +87,7 @@ function RecordViewportAction._recordAsync(payload: { [string]: any }, services:
 				assetService = game:GetService("AssetService"),
 				encodingService = game:GetService("EncodingService"),
 				camera = workspace.CurrentCamera,
+				png = png,
 			}
 	end)
 	if not servicesOk then
@@ -111,7 +116,7 @@ function RecordViewportAction._recordAsync(payload: { [string]: any }, services:
 		end
 	end
 
-	local trigger, compileError = FrameRecorder.compileTrigger(router, payload.trigger)
+	local trigger, compileError = FrameRecorder.compileTrigger(compile, payload.trigger)
 	if compileError then
 		return ActionReply.failure(
 			"SCRIPT_LOAD_ERROR",
@@ -169,7 +174,7 @@ function RecordViewportAction._recordAsync(payload: { [string]: any }, services:
 		})
 		local encoded, formatOrErr = nil, message
 		if read then
-			encoded, formatOrErr = ViewportCapture.encodeBase64(png, resolved.encodingService, read)
+			encoded, formatOrErr = ViewportCapture.encodeBase64(resolved.png, resolved.encodingService, read)
 		end
 
 		if read and encoded then

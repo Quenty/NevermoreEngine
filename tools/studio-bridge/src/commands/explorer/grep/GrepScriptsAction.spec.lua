@@ -7,18 +7,18 @@ local require = require(script.Parent.loader).load(script)
 
 local HttpService = game:GetService("HttpService")
 
-local ActionRouter = require("ActionRouter")
 local GrepScriptsAction = require("GrepScriptsAction")
 local InstanceQuery = require("InstanceQuery")
 local Jest = require("Jest")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup(): any
-	local router = ActionRouter.new()
-	GrepScriptsAction.register(router)
+	local host = StudioBridgeRegistryTestUtils.setup()
+	GrepScriptsAction.register(host.registry)
 
 	local root = Instance.new("Folder")
 	root.Name = `GrepScriptsSpec{HttpService:GenerateGUID(false)}`
@@ -46,7 +46,7 @@ local function setup(): any
 		root = root,
 		rootPath = `Workspace.{root.Name}`,
 		grep = function(payload: { [string]: any }): any
-			return router:Dispatch({ type = "grepScripts", sessionId = "session-1", payload = payload })
+			return host.invoke("grepScripts", payload)
 		end,
 		Destroy = function(_self)
 			InstanceQuery.readSource = readSource

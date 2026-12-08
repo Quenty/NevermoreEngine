@@ -22,17 +22,11 @@
         "Shared": {
           "$path": "../src/modules/Shared"
         },
-        "plugin": {
-          "$className": "Folder",
-          "ActionRouter": {
-            "$path": "../../studio-bridge-plugin/src/modules/Shared/ActionRouter.lua"
-          },
-          "MessageBuffer": {
-            "$path": "../../studio-bridge-plugin/src/modules/Shared/MessageBuffer.lua"
-          }
-        },
         "node_modules": {
           "$path": "../node_modules"
+        },
+        "Vendor": {
+          "$path": "../src/modules/Vendor"
         }
       },
       "Script": {

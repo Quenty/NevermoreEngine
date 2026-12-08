@@ -7,7 +7,10 @@ import { OutputHelper } from '@quenty/cli-output-helpers';
 import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { BridgeSession } from './bridge-session.js';
-import { loadActionSourcesAsync } from '../commands/framework/action-loader.js';
+import {
+  ensureActionsPluginAsync,
+  warnIfActionOutdatedAsync,
+} from '../plugin/actions-plugin.js';
 import type { SessionInfo } from './types.js';
 import {
   ActionTimeoutError,
@@ -21,10 +24,11 @@ import type {
   ServerMessage,
 } from '../server/web-socket-protocol.js';
 
-// Mock loadActionSourcesAsync to return empty array so _ensureActionsAsync
-// is a no-op in unit tests (no syncActions round-trip needed).
-vi.mock('../commands/framework/action-loader.js', () => ({
-  loadActionSourcesAsync: vi.fn(async () => []),
+// The actions plugin counts as installed, so each action is one round trip
+vi.mock('../plugin/actions-plugin.js', () => ({
+  ACTIONS_PLUGIN_ID: '@quenty/studio-bridge-actions-plugin',
+  ensureActionsPluginAsync: vi.fn(async () => undefined),
+  warnIfActionOutdatedAsync: vi.fn(async () => {}),
 }));
 
 class MockTransportHandle extends EventEmitter {
@@ -58,7 +62,7 @@ function createSessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
     placeName: 'TestPlace',
     state: 'Edit',
     pluginVersion: '1.0.0',
-    capabilities: ['execute', 'queryState'],
+    capabilities: ['invokeAction', 'listPlugins'],
     connectedAt: new Date(),
     origin: 'user',
     context: 'edit',
@@ -146,9 +150,15 @@ describe('BridgeSession', () => {
 
       expect(handle.sendActionAsync).toHaveBeenCalledTimes(1);
       const [msg, timeout] = handle.sendActionAsync.mock.calls[0];
-      expect((msg as ServerMessage).type).toBe('execute');
-      expect((msg as any).payload.script).toBe('print("hello")');
-      expect((msg as any).payload.timeoutMs).toBe(120_000);
+      expect(msg).toMatchObject({
+        type: 'invokeAction',
+        payload: {
+          pluginId: '@quenty/studio-bridge-actions-plugin',
+          name: 'execute',
+        },
+      });
+      expect((msg as any).payload.payload.script).toBe('print("hello")');
+      expect((msg as any).payload.payload.timeoutMs).toBe(120_000);
       expect(timeout).toBe(125_000);
 
       expect(result.success).toBe(true);
@@ -166,7 +176,7 @@ describe('BridgeSession', () => {
       await session.execAsync('print("hello")', 5_000);
 
       const [msg, timeout] = handle.sendActionAsync.mock.calls[0];
-      expect((msg as any).payload.timeoutMs).toBe(5_000);
+      expect((msg as any).payload.payload.timeoutMs).toBe(5_000);
       expect(timeout).toBe(10_000);
     });
 
@@ -184,7 +194,7 @@ describe('BridgeSession', () => {
       ]);
 
       const [msg] = handle.sendActionAsync.mock.calls[0];
-      expect((msg as any).payload.inputs).toEqual(['aGVsbG8=']);
+      expect((msg as any).payload.payload.inputs).toEqual(['aGVsbG8=']);
     });
 
     it('sends --run-as and carries back where the code ran', async () => {
@@ -205,7 +215,7 @@ describe('BridgeSession', () => {
       );
 
       const [msg] = handle.sendActionAsync.mock.calls[0];
-      expect((msg as any).payload.runAs).toBe('game');
+      expect((msg as any).payload.payload.runAs).toBe('game');
       expect(result.ranAs).toBe('game');
     });
 
@@ -407,7 +417,7 @@ describe('BridgeSession', () => {
       expect(result.gameId).toBe(200);
     });
 
-    it('sends queryState message type', async () => {
+    it('invokes the queryState action', async () => {
       const handle = new MockTransportHandle();
       handle.sendActionAsync.mockResolvedValueOnce({
         type: 'stateResult',
@@ -420,7 +430,8 @@ describe('BridgeSession', () => {
       await session.queryStateAsync();
 
       const [msg] = handle.sendActionAsync.mock.calls[0];
-      expect((msg as ServerMessage).type).toBe('queryState');
+      expect((msg as ServerMessage).type).toBe('invokeAction');
+      expect((msg as any).payload.name).toBe('queryState');
     });
   });
 
@@ -481,8 +492,8 @@ describe('BridgeSession', () => {
       await session.queryLogsAsync({ count: 5, levels: ['Error', 'Warning'] });
 
       const [msg] = handle.sendActionAsync.mock.calls[0];
-      expect((msg as any).payload.count).toBe(5);
-      expect((msg as any).payload.levels).toEqual(['Error', 'Warning']);
+      expect((msg as any).payload.payload.count).toBe(5);
+      expect((msg as any).payload.payload.levels).toEqual(['Error', 'Warning']);
     });
   });
 
@@ -541,38 +552,15 @@ describe('BridgeSession', () => {
     });
   });
 
-  describe('actions that fail to update', () => {
-    it('warns once that a playtest runs an older version', async () => {
-      vi.mocked(loadActionSourcesAsync).mockResolvedValueOnce([
-        {
-          name: 'query-state',
-          source: '',
-          relativePath: 'Actions/process/info/QueryStateAction.lua',
-          hash: 'new',
-        },
-      ]);
+  describe('the actions plugin', () => {
+    it('is ensured once per session before its first action', async () => {
+      vi.mocked(ensureActionsPluginAsync).mockClear();
       const handle = new MockTransportHandle();
-      handle.sendActionAsync = vi.fn(async (message: ServerMessage) => {
-        if (message.type === 'syncActions') {
-          return {
-            type: 'syncActionsResult',
-            payload: { needed: ['query-state'] },
-          };
-        }
-        if (message.type === 'registerAction') {
-          return {
-            type: 'registerActionResult',
-            payload: {
-              name: 'query-state',
-              success: false,
-              outdated: true,
-              handlers: ['queryState'],
-            },
-          };
-        }
-        return { type: 'stateResult', payload: { state: 'Play' } };
-      }) as any;
-      const warn = vi.spyOn(OutputHelper, 'warn').mockImplementation(() => {});
+      handle.sendActionAsync.mockResolvedValue({
+        type: 'stateResult',
+        sessionId: 'session-1',
+        payload: { state: 'Edit', placeId: 0, placeName: 'Test', gameId: 0 },
+      });
       const session = new BridgeSession(
         createSessionInfo({ context: 'server' }),
         handle
@@ -581,53 +569,141 @@ describe('BridgeSession', () => {
       await session.queryStateAsync();
       await session.queryStateAsync();
 
-      expect(warn.mock.calls).toEqual([
-        [
-          "This playtest runs an older 'process info', so it may not do what this version does.",
-        ],
+      expect(vi.mocked(ensureActionsPluginAsync).mock.calls).toEqual([
+        [session, 'server'],
       ]);
-      warn.mockRestore();
     });
 
-    it('does not push again a hash the plugin already failed to install', async () => {
-      vi.mocked(loadActionSourcesAsync).mockResolvedValueOnce([
-        {
-          name: 'query-state',
-          source: '',
-          relativePath: 'Actions/process/info/QueryStateAction.lua',
-          hash: 'new',
-        },
-      ]);
+    it('is tried again after it fails', async () => {
+      vi.mocked(ensureActionsPluginAsync)
+        .mockClear()
+        .mockRejectedValueOnce(new Error('no build'));
       const handle = new MockTransportHandle();
-      const sent: string[] = [];
-      handle.sendActionAsync = vi.fn(async (message: ServerMessage) => {
-        sent.push(message.type);
-        if (message.type === 'syncActions') {
-          return {
-            type: 'syncActionsResult',
-            payload: {
-              needed: [],
-              installed: { 'query-state': 'old' },
-              failed: {
-                'query-state': { error: 'boom', handlers: ['queryState'] },
-              },
-            },
-          };
-        }
-        return { type: 'stateResult', payload: { state: 'Edit' } };
-      }) as any;
-      const warn = vi.spyOn(OutputHelper, 'warn').mockImplementation(() => {});
+      handle.sendActionAsync.mockResolvedValue({
+        type: 'stateResult',
+        sessionId: 'session-1',
+        payload: { state: 'Edit', placeId: 0, placeName: 'Test', gameId: 0 },
+      });
+      const session = new BridgeSession(createSessionInfo(), handle);
+
+      await expect(session.queryStateAsync()).rejects.toThrow('no build');
+      await session.queryStateAsync();
+
+      expect(ensureActionsPluginAsync).toHaveBeenCalledTimes(2);
+    });
+
+    it('checks each action a playtest runs against the build it runs', async () => {
+      vi.mocked(ensureActionsPluginAsync)
+        .mockClear()
+        .mockResolvedValueOnce('old-build');
+      vi.mocked(warnIfActionOutdatedAsync).mockClear();
+      const handle = new MockTransportHandle();
+      handle.sendActionAsync.mockResolvedValue({
+        type: 'stateResult',
+        sessionId: 'session-1',
+        payload: { state: 'Run', placeId: 0, placeName: 'Test', gameId: 0 },
+      });
+      const session = new BridgeSession(
+        createSessionInfo({ context: 'server' }),
+        handle
+      );
+
+      await session.queryStateAsync();
+
+      expect(vi.mocked(warnIfActionOutdatedAsync).mock.calls).toEqual([
+        ['queryState', 'old-build'],
+      ]);
+    });
+
+    it('checks no action once a command will end the playtest', async () => {
+      vi.mocked(warnIfActionOutdatedAsync).mockClear();
+      const handle = new MockTransportHandle();
+      handle.sendActionAsync.mockResolvedValue({
+        type: 'stateResult',
+        sessionId: 'session-1',
+        payload: { state: 'Run', placeId: 0, placeName: 'Test', gameId: 0 },
+      });
+      const session = new BridgeSession(
+        createSessionInfo({ context: 'server' }),
+        handle
+      );
+
+      session.ignoreOutdatedActions();
+      await session.queryStateAsync();
+
+      expect(warnIfActionOutdatedAsync).not.toHaveBeenCalled();
+    });
+
+    it('checks no action in an Edit session, which runs this build', async () => {
+      vi.mocked(warnIfActionOutdatedAsync).mockClear();
+      const handle = new MockTransportHandle();
+      handle.sendActionAsync.mockResolvedValue({
+        type: 'stateResult',
+        sessionId: 'session-1',
+        payload: { state: 'Edit', placeId: 0, placeName: 'Test', gameId: 0 },
+      });
       const session = new BridgeSession(createSessionInfo(), handle);
 
       await session.queryStateAsync();
 
-      expect(sent).toEqual(['syncActions', 'queryState']);
-      expect(warn.mock.calls).toEqual([
-        [
-          "Studio runs an older 'process info', since the update failed to load, so it may not do what this version does.",
-        ],
+      expect(warnIfActionOutdatedAsync).not.toHaveBeenCalled();
+    });
+
+    it('is planted into a playtest the session starts', async () => {
+      const handle = new MockTransportHandle();
+      handle.sendActionAsync.mockResolvedValueOnce({
+        type: 'playtestEnded',
+        sessionId: 'session-1',
+        payload: { playtestId: 'p-1', success: true },
+      });
+      const session = new BridgeSession(createSessionInfo(), handle);
+
+      await session.runPlaytestAsync('play', 'p-1', 38741, 10_000);
+
+      const [msg] = handle.sendActionAsync.mock.calls[0];
+      expect((msg as any).payload.plugins).toEqual([
+        '@quenty/studio-bridge-actions-plugin',
       ]);
-      warn.mockRestore();
+    });
+
+    it('is installed again when an Edit session lost it, then the action is sent again', async () => {
+      vi.mocked(ensureActionsPluginAsync).mockClear();
+      const handle = new MockTransportHandle();
+      handle.sendActionAsync
+        .mockResolvedValueOnce({
+          type: 'error',
+          sessionId: 'session-1',
+          payload: { code: 'UNKNOWN_PLUGIN', message: 'not running' },
+        })
+        .mockResolvedValueOnce({
+          type: 'stateResult',
+          sessionId: 'session-1',
+          payload: { state: 'Edit', placeId: 0, placeName: 'Test', gameId: 0 },
+        });
+      const session = new BridgeSession(createSessionInfo(), handle);
+
+      const result = await session.queryStateAsync();
+
+      expect(result.state).toBe('Edit');
+      expect(ensureActionsPluginAsync).toHaveBeenCalledTimes(2);
+      expect(handle.sendActionAsync).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports actions that are not running in a playtest session', async () => {
+      const handle = new MockTransportHandle();
+      handle.sendActionAsync.mockResolvedValueOnce({
+        type: 'error',
+        sessionId: 'session-1',
+        payload: { code: 'UNKNOWN_PLUGIN', message: 'not running' },
+      });
+      const session = new BridgeSession(
+        createSessionInfo({ context: 'server' }),
+        handle
+      );
+
+      await expect(session.queryStateAsync()).rejects.toMatchObject({
+        code: 'ACTIONS_NOT_RUNNING',
+      });
     });
   });
 });

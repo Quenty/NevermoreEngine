@@ -58,7 +58,7 @@ async function performRegisterHandshake(
         state: options?.state ?? 'Edit',
         context: options?.context,
         playerName: options?.playerName,
-        capabilities: options?.capabilities ?? ['execute', 'queryState'],
+        capabilities: options?.capabilities ?? ['invokeAction', 'listPlugins'],
       },
     })
   );

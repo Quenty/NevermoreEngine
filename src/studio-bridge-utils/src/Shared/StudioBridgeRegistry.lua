@@ -31,8 +31,9 @@
 
 local require = require(script.Parent.loader).load(script)
 
-local EncodingService = game:GetService("EncodingService")
-
+local ActionInputUtils = require("ActionInputUtils")
+local ActionReply = require("ActionReply")
+local ReturnValueUtils = require("ReturnValueUtils")
 local StudioBridgeHostConstants = require("StudioBridgeHostConstants")
 local StudioBridgeTypes = require("StudioBridgeTypes")
 
@@ -68,7 +69,7 @@ end
 --[=[
 	Registers an action. A call passes its inputs as buffers, then its args as
 	strings, to `execute` after the context, and what `execute` returns is the
-	call's result.
+	call's result, serialized by [ReturnValueUtils].
 
 	@param definition ActionDefinition
 	@param execute (context: ActionContext, ...any) -> ...any
@@ -86,7 +87,7 @@ function StudioBridgeRegistry.RegisterAction(
 		Description = definition.Description,
 		Args = definition.Args,
 	}, function(payload, context)
-		return self:_runAction(execute, payload, context)
+		return self:_runAction(definition.Name, execute, payload, context)
 	end)
 end
 
@@ -176,27 +177,18 @@ end
 
 function StudioBridgeRegistry._runAction(
 	_self: StudioBridgeRegistry,
+	name: string,
 	execute: StudioBridgeTypes.Execute,
 	payload: { [string]: any },
 	context: StudioBridgeTypes.ActionContext
 ): { [string]: any }
-	local inputs = payload.inputs or {}
-	local args = payload.args or {}
-	assert(type(inputs) == "table", "Bad payload.inputs")
-	assert(type(args) == "table", "Bad payload.args")
-
-	local callArgs = {}
-	for index, encoded in inputs do
-		assert(type(encoded) == "string", `Bad payload.inputs[{index}]`)
-		table.insert(callArgs, EncodingService:Base64Decode(buffer.fromstring(encoded)))
-	end
-	for index, arg in args do
-		assert(type(arg) == "string", `Bad payload.args[{index}]`)
-		table.insert(callArgs, arg)
+	local callArgs, err = ActionInputUtils.decodeCallArgs(payload)
+	if not callArgs then
+		return ActionReply.failure("INVALID_PAYLOAD", `{name} was called with bad arguments: {err}`)
 	end
 
 	return {
-		returnValues = table.pack(execute(context, table.unpack(callArgs))),
+		returnValues = ReturnValueUtils.serialize(table.pack(execute(context, table.unpack(callArgs)))),
 	}
 end
 

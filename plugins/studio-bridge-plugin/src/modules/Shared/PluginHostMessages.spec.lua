@@ -20,10 +20,26 @@ local function setup()
 
 	controller.host = controller.newHost()
 	controller.router = ActionRouter.new()
+	controller.sent = {}
 	controller.maid:GiveTask(function()
 		controller.router:Destroy()
 	end)
-	PluginHostMessages.register(controller.router, controller.host)
+	PluginHostMessages.register(controller.router, controller.host, {
+		sendMessage = function(message)
+			table.insert(controller.sent, message)
+		end,
+		getLogs = function()
+			return { entries = {}, total = 0, bufferCapacity = 0 }
+		end,
+	})
+
+	function controller.installWithHandler(pluginId: string, name: string, handler: any)
+		local tree = controller.newTree()
+		controller.host:Install(pluginId, "hash-1", { tree })
+		controller.maid
+			:Add(StudioBridgeRegistry.new(controller.host:GetProxy(tree)))
+			:RegisterHandler({ Name = name, Description = "", Args = {}, ResponseType = `{name}Done` }, handler)
+	end
 
 	function controller.dispatch(messageType: string, payload: { [string]: any }): ActionRouter.Message?
 		return controller.router:Dispatch({
@@ -119,6 +135,80 @@ describe("listPlugins", function()
 				{ pluginId = "plugin-b", hash = "hash-2", definitions = {} },
 			},
 		})
+
+		controller:Destroy()
+	end)
+end)
+
+describe("invokeAction", function()
+	it("should answer with the handler the plugin registered, typed by its definition", function()
+		local controller = setup()
+		controller.installWithHandler("plugin-a", "ping", function(payload, context)
+			return { echo = payload.value, sessionId = context.SessionId }
+		end)
+
+		local response =
+			controller.dispatch("invokeAction", { pluginId = "plugin-a", name = "ping", payload = { value = 5 } })
+
+		expect(response).toBeNil()
+		expect(controller.sent).toEqual({
+			{
+				type = "pingDone",
+				sessionId = "session-1",
+				requestId = "req-1",
+				payload = { echo = 5, sessionId = "session-1" },
+			},
+		})
+
+		controller:Destroy()
+	end)
+
+	it("should keep each plugin's names its own", function()
+		local controller = setup()
+		controller.installWithHandler("plugin-a", "ping", function()
+			return { from = "a" }
+		end)
+		controller.installWithHandler("plugin-b", "ping", function()
+			return { from = "b" }
+		end)
+
+		controller.dispatch("invokeAction", { pluginId = "plugin-a", name = "ping", payload = {} })
+
+		expect(controller.sent[1].payload).toEqual({ from = "a" })
+
+		controller:Destroy()
+	end)
+
+	it("should answer UNKNOWN_PLUGIN for a plugin that isn't running", function()
+		local controller = setup()
+
+		local response = controller.dispatch("invokeAction", { pluginId = "plugin-a", name = "ping", payload = {} })
+
+		expect(response and response.type).toEqual("error")
+		expect(response and response.payload.code).toEqual("UNKNOWN_PLUGIN")
+
+		controller:Destroy()
+	end)
+
+	it("should answer UNKNOWN_REQUEST for a name the plugin didn't register", function()
+		local controller = setup()
+		controller.installWithHandler("plugin-a", "ping", function()
+			return {}
+		end)
+
+		local response = controller.dispatch("invokeAction", { pluginId = "plugin-a", name = "pong", payload = {} })
+
+		expect(response and response.payload.code).toEqual("UNKNOWN_REQUEST")
+
+		controller:Destroy()
+	end)
+
+	it("should refuse a payload without pluginId and name", function()
+		local controller = setup()
+
+		local response = controller.dispatch("invokeAction", { name = "ping" })
+
+		expect(response and response.payload.code).toEqual("INVALID_PAYLOAD")
 
 		controller:Destroy()
 	end)

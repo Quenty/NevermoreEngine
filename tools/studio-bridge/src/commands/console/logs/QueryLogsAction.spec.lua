@@ -5,27 +5,30 @@
 
 local require = require(script.Parent.loader).load(script)
 
-local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
-local MessageBuffer = require("MessageBuffer")
 local QueryLogsAction = require("QueryLogsAction")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup(entries: { { level: string, body: string } }): any
-	local router = ActionRouter.new()
-	local logBuffer = MessageBuffer.new(100)
+	local logEntries = {}
 	for index, entry in entries do
-		logBuffer:Push({ level = entry.level, body = entry.body, timestamp = index })
+		table.insert(logEntries, { level = entry.level, body = entry.body, timestamp = index })
 	end
 
-	QueryLogsAction.register(router, nil, logBuffer)
+	local host = StudioBridgeRegistryTestUtils.setup({
+		getLogs = function()
+			return { entries = table.clone(logEntries), total = #logEntries, bufferCapacity = 100 }
+		end,
+	})
+	QueryLogsAction.register(host.registry)
 
 	return {
 		query = function(payload: { [string]: any }): any
-			local response = router:Dispatch({ type = "queryLogs", sessionId = "session-1", payload = payload })
+			local response = host.invoke("queryLogs", payload)
 			assert(response, "No response")
 			return response
 		end,

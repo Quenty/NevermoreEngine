@@ -1,5 +1,9 @@
 --!strict
 --[=[
+	How an action names an instance to studio-bridge: its full name, the names
+	from its service down, and its class. The CLI shows and matches instances
+	by these.
+
 	@class InstanceRef
 ]=]
 
@@ -11,6 +15,10 @@ export type InstanceRef = {
 	className: string,
 }
 
+--[=[
+	@param instance Instance
+	@return InstanceRef
+]=]
 function InstanceRef.from(instance: Instance): InstanceRef
 	local segments = {}
 	local current: Instance? = instance
@@ -29,6 +37,10 @@ function InstanceRef.from(instance: Instance): InstanceRef
 	}
 end
 
+--[=[
+	@param instances { Instance }
+	@return { InstanceRef }
+]=]
 function InstanceRef.fromList(instances: { Instance }): { InstanceRef }
 	local refs = table.create(#instances)
 	for index, instance in instances do

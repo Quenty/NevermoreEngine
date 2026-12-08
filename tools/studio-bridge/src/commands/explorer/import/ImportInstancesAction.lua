@@ -12,65 +12,71 @@
 local require = require(script.Parent.loader).load(script)
 
 local InstanceRef = require("InstanceRef")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local ImportInstancesAction = {}
 
 --[=[
 	Registers the `importInstances` handler.
 ]=]
-function ImportInstancesAction.register(router: any)
-	router:setResponseType("importInstances", "importInstancesResult")
-	router:register(
-		"importInstances",
-		function(payload: { [string]: any }, _requestId: string, _sessionId: string): { [string]: any }?
-			if type(payload.data) ~= "string" or type(payload.parentPath) ~= "string" then
-				return {
-					success = false,
-					code = "INVALID_PAYLOAD",
-					message = "importInstances needs data and parentPath strings",
-				}
-			end
+function ImportInstancesAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "importInstances",
+		Description = "Inserts a binary model (.rbxm) under an instance",
+		Args = {},
+		ResponseType = "importInstancesResult",
+	}, function(payload)
+		return ImportInstancesAction._import(payload)
+	end)
+end
 
-			local parent = ImportInstancesAction._resolveInstance(payload.parentPath)
-			if not parent then
-				return {
-					success = false,
-					code = "INSTANCE_NOT_FOUND",
-					message = `Instance not found at path: {payload.parentPath}`,
-				}
-			end
+function ImportInstancesAction._import(payload: { [string]: any }): { [string]: any }
+	if type(payload.data) ~= "string" or type(payload.parentPath) ~= "string" then
+		return {
+			success = false,
+			code = "INVALID_PAYLOAD",
+			message = "importInstances needs data and parentPath strings",
+		}
+	end
 
-			local decodeOk, decoded = pcall(function()
-				return game:GetService("EncodingService"):Base64Decode(buffer.fromstring(payload.data))
-			end)
-			if not decodeOk then
-				return {
-					success = false,
-					code = "DECODE_FAILED",
-					message = `Failed to base64 decode data: {decoded}`,
-				}
-			end
+	local parent = ImportInstancesAction._resolveInstance(payload.parentPath)
+	if not parent then
+		return {
+			success = false,
+			code = "INSTANCE_NOT_FOUND",
+			message = `Instance not found at path: {payload.parentPath}`,
+		}
+	end
 
-			local deserializeOk, instances = pcall(function()
-				return game:GetService("SerializationService"):DeserializeInstancesAsync(decoded)
-			end)
-			if not deserializeOk then
-				return {
-					success = false,
-					code = "DESERIALIZE_FAILED",
-					message = `Failed to deserialize instances: {instances}`,
-				}
-			end
+	local decodeOk, decoded = pcall(function()
+		return game:GetService("EncodingService"):Base64Decode(buffer.fromstring(payload.data))
+	end)
+	if not decodeOk then
+		return {
+			success = false,
+			code = "DECODE_FAILED",
+			message = `Failed to base64 decode data: {decoded}`,
+		}
+	end
 
-			for _, instance in instances do
-				instance.Parent = parent
-			end
+	local deserializeOk, instances = pcall(function()
+		return game:GetService("SerializationService"):DeserializeInstancesAsync(decoded)
+	end)
+	if not deserializeOk then
+		return {
+			success = false,
+			code = "DESERIALIZE_FAILED",
+			message = `Failed to deserialize instances: {instances}`,
+		}
+	end
 
-			return {
-				instances = InstanceRef.fromList(instances),
-			}
-		end
-	)
+	for _, instance in instances do
+		instance.Parent = parent
+	end
+
+	return {
+		instances = InstanceRef.fromList(instances),
+	}
 end
 
 --[[

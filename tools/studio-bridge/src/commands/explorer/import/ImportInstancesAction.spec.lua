@@ -7,17 +7,17 @@ local require = require(script.Parent.loader).load(script)
 
 local HttpService = game:GetService("HttpService")
 
-local ActionRouter = require("ActionRouter")
 local ImportInstancesAction = require("ImportInstancesAction")
 local Jest = require("Jest")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup(): any
-	local router = ActionRouter.new()
-	ImportInstancesAction.register(router)
+	local host = StudioBridgeRegistryTestUtils.setup()
+	ImportInstancesAction.register(host.registry)
 
 	local parent = Instance.new("Folder")
 	parent.Name = `ImportInstancesSpec{HttpService:GenerateGUID(false)}`
@@ -34,7 +34,7 @@ local function setup(): any
 		parentPath = `Workspace.{parent.Name}`,
 		data = buffer.tostring(game:GetService("EncodingService"):Base64Encode(serialized)),
 		import = function(payload: { [string]: any }): any
-			return router:Dispatch({ type = "importInstances", sessionId = "session-1", payload = payload })
+			return host.invoke("importInstances", payload)
 		end,
 		Destroy = function(_self)
 			parent:Destroy()

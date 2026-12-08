@@ -7,6 +7,9 @@
 	through its `plugin` is destroyed, its handlers are dropped, and its tree is
 	destroyed, which stops its scripts.
 
+	In a playtest the host planted itself into there is no `Plugin`. Its proxy
+	then offers `Unloading` and the registry's host, and errors on the rest.
+
 	@class ManagedPlugin
 ]=]
 
@@ -24,7 +27,7 @@ local ManagedPlugin = {}
 ManagedPlugin.ClassName = "ManagedPlugin"
 ManagedPlugin.__index = ManagedPlugin
 
-type Registration = {
+export type Registration = {
 	definition: StudioBridgeTypes.HandlerDefinition,
 	handler: StudioBridgeTypes.Handler,
 }
@@ -34,6 +37,7 @@ export type ManagedPlugin = typeof(setmetatable(
 		_pluginId: string,
 		_hash: string,
 		_roots: { Instance },
+		_templates: { Instance },
 		_createdMaid: any, -- Maid.Maid
 		_unloading: any, -- Signal.Signal<>
 		_registrations: { [string]: Registration },
@@ -46,13 +50,13 @@ export type ManagedPlugin = typeof(setmetatable(
 	Constructs a managed plugin from its tree, which the caller parents where
 	Studio runs its scripts.
 
-	@param plugin Plugin -- The real `Plugin` the proxy forwards to
+	@param plugin Plugin? -- The real `Plugin` the proxy forwards to, if there is one
 	@param pluginId string
 	@param hash string -- The content hash of the build the tree came from
 	@param roots { Instance }
 	@return ManagedPlugin
 ]=]
-function ManagedPlugin.new(plugin: Plugin, pluginId: string, hash: string, roots: { Instance }): ManagedPlugin
+function ManagedPlugin.new(plugin: Plugin?, pluginId: string, hash: string, roots: { Instance }): ManagedPlugin
 	assert(type(pluginId) == "string", "Bad pluginId")
 	assert(type(hash) == "string", "Bad hash")
 	assert(type(roots) == "table", "Bad roots")
@@ -62,6 +66,10 @@ function ManagedPlugin.new(plugin: Plugin, pluginId: string, hash: string, roots
 	self._pluginId = pluginId
 	self._hash = hash
 	self._roots = table.clone(roots)
+	self._templates = {}
+	for _, root in roots do
+		table.insert(self._templates, root:Clone())
+	end
 	self._createdMaid = Maid.new()
 	self._unloading = Signal.new()
 	self._registrations = {}
@@ -73,7 +81,7 @@ function ManagedPlugin.new(plugin: Plugin, pluginId: string, hash: string, roots
 		end,
 	}
 
-	self._proxy = ManagedPluginProxy.new(plugin, {
+	self._proxy = ManagedPluginProxy.new(plugin or ManagedPlugin._createMissingPlugin(), {
 		scope = pluginId,
 		loadId = HttpService:GenerateGUID(false),
 		maid = self._createdMaid,
@@ -105,6 +113,29 @@ end
 ]=]
 function ManagedPlugin.GetProxy(self: ManagedPlugin): any
 	return self._proxy
+end
+
+--[=[
+	Copies of the plugin's tree as it was before any of it ran.
+
+	@return { Instance }
+]=]
+function ManagedPlugin.CloneTemplates(self: ManagedPlugin): { Instance }
+	local clones = {}
+	for _, template in self._templates do
+		table.insert(clones, template:Clone())
+	end
+	return clones
+end
+
+--[=[
+	The handler this plugin registered as `name`, with its definition.
+
+	@param name string
+	@return Registration?
+]=]
+function ManagedPlugin.GetRegistration(self: ManagedPlugin, name: string): Registration?
+	return self._registrations[name]
 end
 
 --[=[
@@ -149,8 +180,22 @@ function ManagedPlugin.Destroy(self: ManagedPlugin)
 	for _, root in self._roots do
 		root:Destroy()
 	end
+	for _, template in self._templates do
+		template:Destroy()
+	end
 
 	self._unloading:Destroy()
+end
+
+function ManagedPlugin._createMissingPlugin(): any
+	return setmetatable({}, {
+		__index = function(_, key: any)
+			error(
+				`plugin.{tostring(key)} isn't available in a playtest Studio doesn't load plugins into. Turn on "Load user plugins on playtest" to use it.`,
+				2
+			)
+		end,
+	})
 end
 
 function ManagedPlugin._registerHandler(

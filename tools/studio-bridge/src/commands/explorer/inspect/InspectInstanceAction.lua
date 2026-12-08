@@ -8,6 +8,7 @@ local require = require(script.Parent.loader).load(script)
 local ActionReply = require("ActionReply")
 local InstanceQuery = require("InstanceQuery")
 local SampleValues = require("SampleValues")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local InspectInstanceAction = {}
 
@@ -17,14 +18,15 @@ export type ShownValue = {
 	value: any,
 }
 
-function InspectInstanceAction.register(router: any)
-	router:setResponseType("inspectInstance", "inspectInstanceResult")
-	router:register(
-		"inspectInstance",
-		function(payload: { [string]: any }, _requestId: string, _sessionId: string): { [string]: any }?
-			return InspectInstanceAction._inspect(payload)
-		end
-	)
+function InspectInstanceAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "inspectInstance",
+		Description = "Reads an instance's properties, attributes and children",
+		Args = {},
+		ResponseType = "inspectInstanceResult",
+	}, function(payload)
+		return InspectInstanceAction._inspect(payload)
+	end)
 end
 
 function InspectInstanceAction._inspect(payload: { [string]: any }, selection: any?): { [string]: any }

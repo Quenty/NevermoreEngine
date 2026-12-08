@@ -24,33 +24,24 @@ export type PlaytestArgs = {
 	instanceId: string,
 	multiplayer: boolean,
 	playtestId: string?,
+	-- Whether the edit session planted managed plugins for this playtest
+	hasPlugins: boolean,
 }
 
 --[=[
-	Every message type the plugin can handle. Most arrive as action source pushed
-	by the bridge right after registering, but the plugin advertises them up front.
+	Every message type the plugin itself handles. Actions arrive as
+	`invokeAction`, routed to the managed plugin that registered them.
 
 	@prop CAPABILITIES { string }
 	@within StudioBridgeSessionUtils
 ]=]
 StudioBridgeSessionUtils.CAPABILITIES = table.freeze({
-	"registerAction",
-	"syncActions",
 	"heartbeat",
-	"execute",
-	"queryState",
-	"captureScreenshot",
-	"inspectInstance",
-	"queryLogs",
-	"exportInstances",
-	"importInstances",
-	"findInstances",
-	"sampleInstances",
-	"recordViewport",
-	"grepScripts",
+	"installPlugin",
+	"uninstallPlugin",
+	"listPlugins",
+	"invokeAction",
 	"startPlaytest",
-	"endPlaytest",
-	"playtestPlayers",
 })
 
 --[=[
@@ -167,6 +158,7 @@ function StudioBridgeSessionUtils.getPlaytestArgs(testArgs: any): PlaytestArgs?
 			playtestId = if type(testArgs.studioBridgePlaytestId) == "string"
 				then testArgs.studioBridgePlaytestId
 				else nil,
+			hasPlugins = testArgs.studioBridgePlugins == true,
 		}
 	end
 	return nil

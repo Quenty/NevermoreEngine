@@ -215,35 +215,31 @@ end)
 
 describe("FrameRecorder.compileTrigger", function()
 	it("should return nothing without a source", function()
-		local trigger, err = FrameRecorder.compileTrigger({}, nil)
+		local trigger, err = FrameRecorder.compileTrigger(nil, nil)
 
 		expect(trigger).toBeNil()
 		expect(err).toBeNil()
 	end)
 
-	it("should compile through the router's Compile", function()
-		local router = {
-			Compile = function(_self, source: string)
-				return function()
-					return source
-				end, nil
-			end,
-		}
+	it("should compile with the compile it is given", function()
+		local compile = function(source: string): (any, string?)
+			return function()
+				return source
+			end, nil
+		end
 
-		local trigger, err = FrameRecorder.compileTrigger(router, "x = 1")
+		local trigger, err = FrameRecorder.compileTrigger(compile, "x = 1")
 
 		expect(err).toBeNil()
 		expect((trigger :: any)()).toEqual("x = 1")
 	end)
 
 	it("should return the compile error", function()
-		local router = {
-			Compile = function()
-				return nil, "syntax error"
-			end,
-		}
+		local compile = function(): (any, string?)
+			return nil, "syntax error"
+		end
 
-		local trigger, err = FrameRecorder.compileTrigger(router, "x =")
+		local trigger, err = FrameRecorder.compileTrigger(compile, "x =")
 
 		expect(trigger).toBeNil()
 		expect(err).toEqual("syntax error")

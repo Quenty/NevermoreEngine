@@ -5,18 +5,18 @@
 
 local require = require(script.Parent.loader).load(script)
 
-local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
 local PlaytestPlayersAction = require("PlaytestPlayersAction")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function dispatch(payload: { [string]: any })
-	local router = ActionRouter.new()
-	PlaytestPlayersAction.register(router)
-	return router:Dispatch({ type = "playtestPlayers", sessionId = "session-1", requestId = "r1", payload = payload })
+	local host = StudioBridgeRegistryTestUtils.setup()
+	PlaytestPlayersAction.register(host.registry)
+	return host.invoke("playtestPlayers", payload, "r1") :: any
 end
 
 describe("playtestPlayers", function()

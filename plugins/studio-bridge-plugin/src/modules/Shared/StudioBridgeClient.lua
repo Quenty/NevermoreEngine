@@ -1,7 +1,7 @@
 --!strict
 --[=[
-	The studio-bridge client: an action router, the log buffer `queryLogs` reads,
-	the [PluginHost] messages when it's given a host, `startPlaytest` when it's
+	The studio-bridge client: an action router, the log buffer actions read
+	through their context, the [PluginHost] messages, `startPlaytest` when it's
 	given a script tree to plant, and the WebSocket to the bridge.
 
 	It connects one of three ways:
@@ -24,7 +24,6 @@ local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 
 local ActionRouter = require("ActionRouter")
-local BuiltInActions = require("BuiltInActions")
 local DiscoveryStateMachine = require("DiscoveryStateMachine")
 local MessageBuffer = require("MessageBuffer")
 local PlaytestMessages = require("PlaytestMessages")
@@ -50,10 +49,8 @@ export type Options = {
 	ephemeral: { port: string, sessionId: string }?,
 	playtestArgs: StudioBridgeSessionUtils.PlaytestArgs?,
 	compile: ActionRouter.Compiler?,
-	vendorPng: any?,
 	playtestBridgeTemplate: Instance?,
-	pushedModules: Instance?,
-	pluginHost: PluginHost.PluginHost?,
+	pluginHost: PluginHost.PluginHost,
 }
 
 --[=[
@@ -106,14 +103,8 @@ function StudioBridgeClient.start(options: Options): () -> ()
 	local nameConnection: RBXScriptConnection? = nil
 	local isStopped = false
 
-	if options.vendorPng then
-		router:SetVendorPng(options.vendorPng)
-	end
 	if options.compile then
 		router:SetCompiler(options.compile)
-	end
-	if options.pushedModules then
-		router:SetModuleFolder(options.pushedModules)
 	end
 
 	local function sendMessage(message: { [string]: any })
@@ -122,14 +113,17 @@ function StudioBridgeClient.start(options: Options): () -> ()
 		end
 	end
 
-	BuiltInActions.register(router, sendMessage, logBuffer)
-	if options.pluginHost then
-		PluginHostMessages.register(router, options.pluginHost)
-	end
+	PluginHostMessages.register(router, options.pluginHost, {
+		sendMessage = sendMessage,
+		getLogs = function(direction, count)
+			return logBuffer:get(direction, count)
+		end,
+	})
 	if options.playtestBridgeTemplate then
 		PlaytestMessages.register(router, {
 			sendMessage = sendMessage,
 			template = options.playtestBridgeTemplate,
+			pluginHost = options.pluginHost,
 		})
 	end
 

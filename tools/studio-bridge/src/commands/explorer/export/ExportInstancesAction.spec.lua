@@ -7,17 +7,17 @@ local require = require(script.Parent.loader).load(script)
 
 local HttpService = game:GetService("HttpService")
 
-local ActionRouter = require("ActionRouter")
 local ExportInstancesAction = require("ExportInstancesAction")
 local Jest = require("Jest")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup(): any
-	local router = ActionRouter.new()
-	ExportInstancesAction.register(router)
+	local host = StudioBridgeRegistryTestUtils.setup()
+	ExportInstancesAction.register(host.registry)
 
 	local root = Instance.new("Folder")
 	root.Name = `ExportInstancesSpec{HttpService:GenerateGUID(false)}`
@@ -33,7 +33,7 @@ local function setup(): any
 		root = root,
 		rootPath = `Workspace.{root.Name}`,
 		export = function(payload: { [string]: any }): any
-			return router:Dispatch({ type = "exportInstances", sessionId = "session-1", payload = payload })
+			return host.invoke("exportInstances", payload)
 		end,
 		Destroy = function(_self)
 			root:Destroy()

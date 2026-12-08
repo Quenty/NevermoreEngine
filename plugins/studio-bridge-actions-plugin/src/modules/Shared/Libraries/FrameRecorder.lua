@@ -34,19 +34,20 @@ export type Result = {
 	error: string?,
 }
 
+export type Compile = (source: string, chunkName: string?) -> (any, string?)
+
 local recordingCount = 0
 
-function FrameRecorder.compileTrigger(router: any, source: string?): ((() -> ())?, string?)
+--[=[
+	Compiles a `--trigger` with `compile`, the context's `Compile`, or with
+	`loadstring` when it's nil.
+]=]
+function FrameRecorder.compileTrigger(compile: Compile?, source: string?): ((() -> ())?, string?)
 	if type(source) ~= "string" or source == "" then
 		return nil, nil
 	end
 
-	local ok, fn, compileErr
-	if type(router.Compile) == "function" then
-		ok, fn, compileErr = pcall(router.Compile, router, source, "=trigger")
-	else
-		ok, fn, compileErr = pcall(loadstring :: any, source, "=trigger")
-	end
+	local ok, fn, compileErr = pcall(compile or loadstring :: any, source, "=trigger")
 
 	if not ok then
 		return nil, tostring(fn)

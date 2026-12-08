@@ -9,26 +9,38 @@
 	@class QueryStateAction
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
 local RunService = game:GetService("RunService")
+
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local QueryStateAction = {}
 
 --[=[
 	Registers the `queryState` handler.
 ]=]
-function QueryStateAction.register(router: any)
-	router:setResponseType("queryState", "stateResult")
-	router:register("queryState", function(_payload: { [string]: any }, _requestId: string, _sessionId: string)
-		return {
-			state = QueryStateAction._getState(),
-			placeName = game.Name or "Unknown",
-			placeId = game.PlaceId,
-			gameId = game.GameId,
-			viewportSize = QueryStateAction._getViewportSize(),
-			-- selene: allow(undefined_variable)
-			studioVersion = version(),
-		}
+function QueryStateAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "queryState",
+		Description = "Reports the place and the state Studio is in",
+		Args = {},
+		ResponseType = "stateResult",
+	}, function(payload)
+		return QueryStateAction._queryState(payload)
 	end)
+end
+
+function QueryStateAction._queryState(_payload: { [string]: any }): { [string]: any }
+	return {
+		state = QueryStateAction._getState(),
+		placeName = game.Name or "Unknown",
+		placeId = game.PlaceId,
+		gameId = game.GameId,
+		viewportSize = QueryStateAction._getViewportSize(),
+		-- selene: allow(undefined_variable)
+		studioVersion = version(),
+	}
 end
 
 --[[

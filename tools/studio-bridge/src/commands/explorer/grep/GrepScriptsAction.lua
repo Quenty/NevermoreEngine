@@ -18,6 +18,7 @@ local require = require(script.Parent.loader).load(script)
 
 local InstanceQuery = require("InstanceQuery")
 local InstanceRef = require("InstanceRef")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local DEFAULT_LIMIT = 200
 local MAX_LINE_LENGTH = 300
@@ -36,14 +37,15 @@ type GrepMatch = {
 --[=[
 	Registers the `grepScripts` handler.
 ]=]
-function GrepScriptsAction.register(router: any)
-	router:setResponseType("grepScripts", "grepScriptsResult")
-	router:register(
-		"grepScripts",
-		function(payload: { [string]: any }, _requestId: string, _sessionId: string): { [string]: any }?
-			return GrepScriptsAction._grep(payload)
-		end
-	)
+function GrepScriptsAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "grepScripts",
+		Description = "Searches the source of every script for a pattern",
+		Args = {},
+		ResponseType = "grepScriptsResult",
+	}, function(payload)
+		return GrepScriptsAction._grep(payload)
+	end)
 end
 
 function GrepScriptsAction._grep(payload: { [string]: any }): { [string]: any }

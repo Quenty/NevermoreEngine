@@ -5,9 +5,9 @@
 
 local require = require(script.Parent.loader).load(script)
 
-local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
 local QueryStateAction = require("QueryStateAction")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
@@ -15,10 +15,10 @@ local it = Jest.Globals.it
 
 describe("queryState", function()
 	it("should answer stateResult with the run mode and the open place", function()
-		local router = ActionRouter.new()
-		QueryStateAction.register(router)
+		local host = StudioBridgeRegistryTestUtils.setup()
+		QueryStateAction.register(host.registry)
 
-		local response = router:Dispatch({ type = "queryState", sessionId = "session-1", payload = {} })
+		local response: any = host.invoke("queryState", {})
 		expect(type(response.payload.studioVersion)).toEqual("string")
 		response.payload.studioVersion = nil
 

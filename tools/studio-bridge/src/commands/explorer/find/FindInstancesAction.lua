@@ -7,6 +7,7 @@ local require = require(script.Parent.loader).load(script)
 
 local InstanceQuery = require("InstanceQuery")
 local InstanceRef = require("InstanceRef")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local DEFAULT_LIMIT = 200
 local YIELD_EVERY = 5000
@@ -16,14 +17,15 @@ local FindInstancesAction = {}
 --[=[
 	Registers the `findInstances` handler.
 ]=]
-function FindInstancesAction.register(router: any)
-	router:setResponseType("findInstances", "findInstancesResult")
-	router:register(
-		"findInstances",
-		function(payload: { [string]: any }, _requestId: string, _sessionId: string): { [string]: any }?
-			return FindInstancesAction._find(payload)
-		end
-	)
+function FindInstancesAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "findInstances",
+		Description = "Finds instances by name, class, tag, selector or script source",
+		Args = {},
+		ResponseType = "findInstancesResult",
+	}, function(payload)
+		return FindInstancesAction._find(payload)
+	end)
 end
 
 function FindInstancesAction._find(payload: { [string]: any }): { [string]: any }

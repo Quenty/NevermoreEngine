@@ -1,13 +1,19 @@
 --!strict
 --[=[
-	The messages the bridge manages a [PluginHost] with. Like [BuiltInActions],
-	they ship with the plugin rather than being pushed.
+	The messages the bridge manages a [PluginHost] with, and the one it reaches
+	the managed plugins' handlers through.
 
 	- `installPlugin` installs a managed plugin from a base64 `.rbxm`, skipping
-	  it when the same hash is already installed.
+	  it when the same hash is already installed. Edit only, since a playtest
+	  can't deserialize one.
 	- `uninstallPlugin` unloads one.
 	- `listPlugins` reports each installed plugin's hash and the definitions of
-	  the handlers it registered.
+	  the handlers it registered. `verbose` sets whether the plugin logs its
+	  own progress.
+	- `invokeAction` runs the handler `name` that the plugin `pluginId`
+	  registered, with `payload`. Each plugin's names are its own, so one
+	  plugin can't answer for another. The reply is the handler's, typed by
+	  its definition's `ResponseType`.
 
 	@class PluginHostMessages
 ]=]
@@ -15,29 +21,89 @@
 local require = require(script.Parent.loader).load(script)
 
 local EncodingService = game:GetService("EncodingService")
+local RunService = game:GetService("RunService")
 local SerializationService = game:GetService("SerializationService")
 
+local ActionReply = require("ActionReply")
 local ActionRouter = require("ActionRouter")
 local PluginHost = require("PluginHost")
+local StudioBridgeLogUtils = require("StudioBridgeLogUtils")
+local StudioBridgeTypes = require("StudioBridgeTypes")
 
 local PluginHostMessages = {}
 
+export type Options = {
+	sendMessage: ActionRouter.SendMessage,
+	getLogs: (direction: StudioBridgeTypes.LogDirection?, count: number?) -> StudioBridgeTypes.LogSnapshot,
+}
+
 --[=[
-	Registers the three messages on `router`.
+	Registers the four messages on `router`.
 
 	@param router ActionRouter
 	@param pluginHost PluginHost
+	@param options Options
 ]=]
-function PluginHostMessages.register(router: ActionRouter.ActionRouter, pluginHost: PluginHost.PluginHost)
+function PluginHostMessages.register(
+	router: ActionRouter.ActionRouter,
+	pluginHost: PluginHost.PluginHost,
+	options: Options
+)
 	router:register("installPlugin", function(payload)
 		return PluginHostMessages._installPlugin(pluginHost, payload)
 	end)
 	router:register("uninstallPlugin", function(payload)
 		return PluginHostMessages._uninstallPlugin(pluginHost, payload)
 	end)
-	router:register("listPlugins", function()
-		return PluginHostMessages._listPlugins(pluginHost)
+	router:register("listPlugins", function(payload)
+		return PluginHostMessages._listPlugins(pluginHost, payload)
 	end)
+	router:register("invokeAction", function(payload, requestId, sessionId)
+		local context: StudioBridgeTypes.ActionContext = {
+			SessionId = sessionId,
+			RequestId = if requestId ~= "" then requestId else nil,
+			SendMessage = options.sendMessage,
+			Compile = function(source, chunkName)
+				return router:Compile(source, chunkName)
+			end,
+			GetLogs = options.getLogs,
+		}
+		return PluginHostMessages._invokeAction(pluginHost, payload, context)
+	end)
+end
+
+function PluginHostMessages._invokeAction(
+	pluginHost: PluginHost.PluginHost,
+	payload: { [string]: any },
+	context: StudioBridgeTypes.ActionContext
+): { [string]: any }?
+	local pluginId = payload.pluginId
+	local name = payload.name
+	local actionPayload = if payload.payload == nil then {} else payload.payload
+	if type(pluginId) ~= "string" or type(name) ~= "string" or type(actionPayload) ~= "table" then
+		return ActionReply.failure(
+			"INVALID_PAYLOAD",
+			"invokeAction needs pluginId and name strings and a payload table"
+		)
+	end
+
+	local managedPlugin = pluginHost:GetPlugin(pluginId)
+	if not managedPlugin then
+		return ActionReply.failure("UNKNOWN_PLUGIN", `{pluginId} isn't running in this session`)
+	end
+
+	local registration = managedPlugin:GetRegistration(name)
+	if not registration then
+		return ActionReply.failure("UNKNOWN_REQUEST", `{pluginId} has no handler named {name}`)
+	end
+
+	local reply = ActionReply.answer(registration.definition, registration.handler, actionPayload, context)
+	if reply then
+		context.SendMessage(reply)
+	end
+
+	-- Replied through SendMessage, typed by the handler's definition
+	return nil
 end
 
 function PluginHostMessages._installPlugin(
@@ -57,6 +123,13 @@ function PluginHostMessages._installPlugin(
 
 	if pluginHost:GetHash(pluginId) == hash then
 		return { pluginId = pluginId, hash = hash, skipped = true }
+	end
+
+	if RunService:IsRunning() then
+		return ActionReply.failure(
+			"CAPABILITY_NOT_SUPPORTED",
+			`Plugins install in Edit only, so {pluginId} can't be installed into this playtest. Stop the playtest, then run the command again.`
+		)
 	end
 
 	local decodeOk, decoded = pcall(function()
@@ -105,7 +178,14 @@ function PluginHostMessages._uninstallPlugin(
 	}
 end
 
-function PluginHostMessages._listPlugins(pluginHost: PluginHost.PluginHost): { [string]: any }
+function PluginHostMessages._listPlugins(
+	pluginHost: PluginHost.PluginHost,
+	payload: { [string]: any }
+): { [string]: any }
+	if type(payload.verbose) == "boolean" then
+		StudioBridgeLogUtils.setVerbose(payload.verbose)
+	end
+
 	local plugins = {}
 	for _, managedPlugin in pluginHost:GetPlugins() do
 		table.insert(plugins, {

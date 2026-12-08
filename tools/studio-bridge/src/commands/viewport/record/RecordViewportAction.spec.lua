@@ -7,7 +7,6 @@ local require = require(script.Parent.loader).load(script)
 
 local EncodingService = game:GetService("EncodingService")
 
-local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
 local RecordViewportAction = require("RecordViewportAction")
 
@@ -24,16 +23,6 @@ type SetupOptions = {
 }
 
 local function setup(options: SetupOptions?): any
-	local router = ActionRouter.new()
-	if options and options.hasPng then
-		router:SetVendorPng({
-			encode = function(_pixels: buffer, _options: any)
-				return buffer.fromstring("PNG!")
-			end,
-		})
-	end
-	RecordViewportAction.register(router, function() end)
-
 	local captureDelay = if options and options.captureDelay then options.captureDelay else 0
 	local failing = if options and options.failingContentIds then options.failingContentIds else {}
 	local stepCallback: ((number) -> ())? = nil
@@ -93,6 +82,13 @@ local function setup(options: SetupOptions?): any
 			end,
 		},
 		encodingService = EncodingService,
+		png = if options and options.hasPng
+			then {
+				encode = function(_pixels: buffer, _options: any)
+					return buffer.fromstring("PNG!")
+				end,
+			}
+			else nil,
 	}
 
 	local function deliverCaptures()

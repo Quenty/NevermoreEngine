@@ -8,7 +8,6 @@ local require = require(script.Parent.loader).load(script)
 local EncodingService = game:GetService("EncodingService")
 local HttpService = game:GetService("HttpService")
 
-local ActionRouter = require("ActionRouter")
 local CaptureScreenshotAction = require("CaptureScreenshotAction")
 local Jest = require("Jest")
 
@@ -17,9 +16,6 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup()
-	local router = ActionRouter.new()
-	CaptureScreenshotAction.register(router, function() end)
-
 	local pixels = buffer.fromstring("\255\0\0\255\0\0\255\255")
 	local captureError: string? = nil
 	local callsBackImmediately = false
@@ -94,22 +90,6 @@ local function setup()
 end
 
 describe("captureScreenshot", function()
-	it("should answer CAPABILITY_NOT_SUPPORTED without sendMessage", function()
-		local router = ActionRouter.new()
-		CaptureScreenshotAction.register(router, nil)
-
-		local response = router:Dispatch({ type = "captureScreenshot", sessionId = "session-1", payload = {} })
-
-		expect(response).toEqual({
-			type = "screenshotResult",
-			sessionId = "session-1",
-			payload = {
-				code = "CAPABILITY_NOT_SUPPORTED",
-				message = "Screenshot capture requires a sendMessage callback",
-			},
-		})
-	end)
-
 	it("should send the pixels as a base64 string through JSON", function()
 		local controller = setup()
 

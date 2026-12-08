@@ -16,16 +16,20 @@
 	- Marshals everything the script returns onto `payload.returnValues`, so a
 	  caller reads a result as a value instead of scraping it out of the output.
 
-	Loaded standalone inside the plugin, so it cannot require anything.
-
-	Compiles through the router's `Compile`, which still works in a playtest's
-	client where `loadstring` does not exist. Routers from older plugins have no
-	`Compile`, and fall back to `loadstring`.
+	Compiles through the context's `Compile`, which still works in a playtest's
+	client where `loadstring` does not exist.
 
 	@class ExecuteAction
 ]=]
 
-local MAX_DEPTH = 64
+local require = require(script.Parent.loader).load(script)
+
+local ActionInputUtils = require("ActionInputUtils")
+local Maid = require("Maid")
+local ReturnValueUtils = require("ReturnValueUtils")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
+local StudioBridgeTypes = require("StudioBridgeTypes")
+
 local CHUNK_NAME = "=exec"
 local GAME_RUNNER_NAME = "StudioBridgeRunAsGame"
 local GAME_RUNNER_HEADER =
@@ -36,6 +40,7 @@ local NO_PLUGIN_MESSAGE =
 	"This playtest session can't run plugin code, since Studio's \"Load user plugins on playtest\" setting is off. Turn the setting on, or pass --run-as mcp, which can't require the game's modules."
 local NOT_RUNNING_MESSAGE =
 	"--run-as game needs a running playtest. Run 'studio-bridge playtest start', then add --context server."
+local CANCELLED_MESSAGE = "studio-bridge reloaded its actions before this script ran, so it didn't run. Run it again."
 
 local MIN_OUTPUT_WAIT_FRAMES = 3
 local MAX_OUTPUT_WAIT_FRAMES = 30
@@ -45,13 +50,11 @@ local OWN_FRAME_PREFIX = string.match(debug.traceback(), "^([^\n]-):%d+")
 
 local ExecuteAction = {}
 
-type SendMessage = (message: { [string]: any }) -> ()
+type Compile = (source: string, chunkName: string?) -> (any, string?)
 
 type QueuedRequest = {
 	payload: { [string]: any },
-	requestId: string?,
-	sessionId: string,
-	sendMessage: SendMessage?,
+	context: StudioBridgeTypes.ActionContext,
 	receivedAt: number,
 }
 
@@ -70,70 +73,58 @@ local LOG_LEVELS: { [Enum.MessageType]: string } = {
 
 local queue: { QueuedRequest } = {}
 local isProcessing = false
-local compile: (source: string, chunkName: string?) -> (any, string?) = loadstring :: any
 
 --[=[
-	Registers the `execute` handler. With `sendMessage`, requests queue and each
-	reply is sent directly; without it, the reply goes back through the router.
+	Registers `execute`. Requests queue, and each reply is sent through the
+	context. When `maid` cleans up, the requests still queued are answered
+	`ACTION_REPLACED`.
+
+	@param registry StudioBridgeRegistry
+	@param maid Maid
 ]=]
-function ExecuteAction.register(router: any, sendMessage: SendMessage?)
-	if type(router.Compile) == "function" then
-		compile = function(source: string, chunkName: string?)
-			return router:Compile(source, chunkName)
-		end
-	end
+function ExecuteAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry, maid: Maid.Maid)
+	maid:GiveTask(ExecuteAction._cancelQueue)
 
-	router:setResponseType("execute", "scriptComplete")
-	router:register("execute", function(payload: { [string]: any }, requestId: string, sessionId: string)
-		if not sendMessage then
-			return ExecuteAction._handleExecute(payload, requestId, sessionId, nil)
-		end
-
+	registry:RegisterHandler({
+		Name = "execute",
+		Description = "Runs Luau code and answers with what it printed and returned",
+		Args = {},
+		ResponseType = "scriptComplete",
+	}, function(payload, context)
 		table.insert(queue, {
 			payload = payload,
-			requestId = requestId,
-			sessionId = sessionId,
-			sendMessage = sendMessage,
+			context = context,
 			receivedAt = os.clock(),
 		})
 		ExecuteAction._processQueue()
 
-		-- Replied through sendMessage, so the router must not reply as well
+		-- Replied through context.SendMessage
 		return nil
 	end)
 end
 
 --[=[
-	Cancels every queued request, replying `ACTION_REPLACED` to each.
-]=]
-function ExecuteAction.teardown()
-	for _, request in queue do
-		if request.sendMessage then
-			request.sendMessage({
-				type = "scriptComplete",
-				sessionId = request.sessionId,
-				requestId = request.requestId,
-				payload = {
-					success = false,
-					error = "Action re-registered, request cancelled",
-					code = "ACTION_REPLACED",
-				},
-			})
-		end
-	end
+	Runs an execute request and returns its response payload, bypassing the queue.
 
-	ExecuteAction._resetQueue()
+	@param payload { [string]: any }
+	@param compile Compile? -- Defaults to `loadstring`
+	@return { [string]: any }
+]=]
+function ExecuteAction.handleExecute(payload: { [string]: any }, compile: Compile?): { [string]: any }
+	return ExecuteAction._handleExecute(payload, compile or loadstring :: any, nil)
 end
 
---[=[
-	Runs an execute request and returns its response payload, bypassing the queue.
-]=]
-function ExecuteAction.handleExecute(
-	payload: { [string]: any },
-	requestId: string?,
-	sessionId: string
-): { [string]: any }?
-	return ExecuteAction._handleExecute(payload, requestId, sessionId, nil)
+function ExecuteAction._cancelQueue()
+	local cancelled = queue
+	ExecuteAction._resetQueue()
+
+	for _, request in cancelled do
+		ExecuteAction._reply(request.context, {
+			success = false,
+			error = CANCELLED_MESSAGE,
+			code = "ACTION_REPLACED",
+		})
+	end
 end
 
 function ExecuteAction._resetQueue()
@@ -149,96 +140,58 @@ function ExecuteAction._processQueue()
 
 	while #queue > 0 do
 		local request = table.remove(queue, 1) :: QueuedRequest
-		ExecuteAction._handleExecute(
-			request.payload,
-			request.requestId,
-			request.sessionId,
-			request.sendMessage,
-			request.receivedAt
-		)
+		local response = ExecuteAction._handleExecute(request.payload, request.context.Compile, request.receivedAt)
+		ExecuteAction._reply(request.context, response)
 	end
 
 	isProcessing = false
 end
 
+function ExecuteAction._reply(context: StudioBridgeTypes.ActionContext, responsePayload: { [string]: any })
+	context.SendMessage({
+		type = "scriptComplete",
+		sessionId = context.SessionId,
+		requestId = if context.RequestId ~= "" then context.RequestId else nil,
+		payload = responsePayload,
+	})
+end
+
 function ExecuteAction._handleExecute(
 	payload: { [string]: any },
-	requestId: string?,
-	sessionId: string,
-	sendMessage: SendMessage?,
+	compile: Compile,
 	receivedAt: number?
-): { [string]: any }?
-	-- An empty requestId means none was sent
-	local effectiveRequestId = if requestId ~= "" then requestId else nil
-
-	local function reply(responsePayload: { [string]: any }): { [string]: any }?
-		if not sendMessage then
-			return responsePayload
-		end
-
-		sendMessage({
-			type = "scriptComplete",
-			sessionId = sessionId,
-			requestId = effectiveRequestId,
-			payload = responsePayload,
-		})
-		return nil
-	end
-
+): { [string]: any }
 	local code = payload and (payload.script or payload.code)
 	if type(code) ~= "string" then
-		return reply({ success = false, error = "Missing code in execute request", code = "SCRIPT_LOAD_ERROR" })
+		return { success = false, error = "Missing code in execute request", code = "SCRIPT_LOAD_ERROR" }
 	end
 
 	local canPlant = ExecuteAction._canPlantScripts()
 	if payload.runAs == "plugin" and not canPlant then
-		return reply({ success = false, error = NO_PLUGIN_MESSAGE, code = "SCRIPT_LOAD_ERROR", ranAs = "game" })
+		return { success = false, error = NO_PLUGIN_MESSAGE, code = "SCRIPT_LOAD_ERROR", ranAs = "game" }
 	end
 	local asGame = payload.runAs == "game" and canPlant
 	if asGame and not game:GetService("RunService"):IsRunning() then
-		return reply({ success = false, error = NOT_RUNNING_MESSAGE, code = "SCRIPT_LOAD_ERROR" })
+		return { success = false, error = NOT_RUNNING_MESSAGE, code = "SCRIPT_LOAD_ERROR" }
 	end
 	local ranAs = if asGame or not canPlant then "game" else "plugin"
 
 	local compileOk, fn, compileErr = pcall(compile, code, CHUNK_NAME)
 	if not compileOk then
-		return reply({ success = false, error = tostring(fn), code = "SCRIPT_LOAD_ERROR", ranAs = ranAs })
+		return { success = false, error = tostring(fn), code = "SCRIPT_LOAD_ERROR", ranAs = ranAs }
 	end
 	if not fn then
-		return reply({
+		return {
 			success = false,
 			error = if compileErr then tostring(compileErr) else "Failed to compile script",
 			code = "SCRIPT_LOAD_ERROR",
 			ranAs = ranAs,
-		})
+		}
 	end
 
-	local args = payload.args or {}
-	if type(args) ~= "table" then
-		return reply({ success = false, error = "Script args must be a list", code = "SCRIPT_LOAD_ERROR" })
-	end
-
-	local inputs = payload.inputs or {}
-	if type(inputs) ~= "table" then
-		return reply({ success = false, error = "Script inputs must be a list", code = "SCRIPT_LOAD_ERROR" })
-	end
-
-	local scriptArgs = {}
-	for index, encoded in inputs do
-		local decodeOk, decoded = pcall(function()
-			return game:GetService("EncodingService"):Base64Decode(buffer.fromstring(encoded))
-		end)
-		if not decodeOk or type(encoded) ~= "string" then
-			return reply({
-				success = false,
-				error = `Script input {index} is not valid base64`,
-				code = "SCRIPT_LOAD_ERROR",
-			})
-		end
-		table.insert(scriptArgs, decoded)
-	end
-	for _, arg in args do
-		table.insert(scriptArgs, arg)
+	local scriptArgs, argsErr = ActionInputUtils.decodeCallArgs(payload)
+	if not scriptArgs then
+		return { success = false, error = `Script {argsErr}`, code = "SCRIPT_LOAD_ERROR" }
 	end
 
 	local timeoutMs = payload.timeoutMs
@@ -247,11 +200,11 @@ function ExecuteAction._handleExecute(
 	if timeoutSeconds and receivedAt then
 		timeoutSeconds -= os.clock() - receivedAt
 		if timeoutSeconds <= 0 then
-			return reply({
+			return {
 				success = false,
 				error = `The script waited {ExecuteAction._formatSeconds(timeoutMs)} behind other scripts and never ran. Run it again once they finish, or pass a longer --script-timeout.`,
 				code = "SCRIPT_TIMEOUT",
-			})
+			}
 		end
 	end
 
@@ -268,30 +221,31 @@ function ExecuteAction._handleExecute(
 	logConnection:Disconnect()
 
 	if status == "timeout" then
-		return reply({
+		return {
 			success = false,
 			error = `The script ran longer than {ExecuteAction._formatSeconds(timeoutMs)} and was stopped. Pass a longer --script-timeout, or make it finish sooner.`,
 			code = "SCRIPT_TIMEOUT",
 			output = captured,
 			ranAs = ranAs,
-		})
+		}
 	elseif status == "error" then
-		return reply({
+		return {
 			success = false,
 			error = result.message,
 			traceback = result.traceback,
 			code = "SCRIPT_RUNTIME_ERROR",
 			output = captured,
 			ranAs = ranAs,
-		})
+		}
 	end
 
-	return reply({
+	return {
 		success = true,
 		output = captured,
-		returnValues = ExecuteAction._serializeReturnValues(result),
+		-- result is pcall-style, its status first
+		returnValues = ReturnValueUtils.serialize(table.pack(table.unpack(result, 2, result.n))),
 		ranAs = ranAs,
-	})
+	}
 end
 
 function ExecuteAction._formatSeconds(milliseconds: number): string
@@ -475,103 +429,6 @@ function ExecuteAction._runAsGameAsync(code: string, timeoutSec: number?, args: 
 			message = if type(err) == "table" then tostring(err.message) else tostring(err),
 			traceback = if type(err) == "table" then err.traceback else nil,
 		}
-end
-
---[[
-	Marshals what a script returned, in order, skipping the pcall status. A nil
-	becomes an explicit marker: a JSON array cannot hold a hole, and dropping it
-	would shift every later value into the wrong position.
-]]
-function ExecuteAction._serializeReturnValues(packed: { n: number, [number]: any }): { any }
-	local returnValues = {}
-	for index = 2, packed.n do
-		local serialized = ExecuteAction._serializeValue(packed[index], 1, {})
-		if serialized == nil then
-			serialized = { type = "Nil" }
-		end
-		returnValues[index - 1] = serialized
-	end
-	return returnValues
-end
-
---[[
-	Produces the SerializedReturnValue shapes declared in web-socket-protocol.ts.
-]]
-function ExecuteAction._serializeValue(value: any, depth: number, seen: { [any]: boolean }): any
-	local valueType = typeof(value)
-
-	if valueType == "nil" or valueType == "string" or valueType == "boolean" then
-		return value
-	elseif valueType == "number" then
-		-- inf and nan have no JSON spelling, and encoding one produces a
-		-- document the server cannot decode, losing the entire message
-		if value ~= value or value == math.huge or value == -math.huge then
-			return ExecuteAction._unsupported("number", tostring(value))
-		end
-		return value
-	elseif valueType == "table" then
-		if depth > MAX_DEPTH then
-			return ExecuteAction._unsupported("table", "<max depth exceeded>")
-		end
-		if seen[value] then
-			return ExecuteAction._unsupported("table", "<cycle>")
-		end
-
-		seen[value] = true
-		local serialized = ExecuteAction._serializeTable(value, depth, seen)
-		seen[value] = nil
-		return serialized
-	elseif valueType == "Vector3" then
-		return { type = "Vector3", value = { value.X, value.Y, value.Z } }
-	elseif valueType == "Vector2" then
-		return { type = "Vector2", value = { value.X, value.Y } }
-	elseif valueType == "CFrame" then
-		return { type = "CFrame", value = { value:GetComponents() } }
-	elseif valueType == "Color3" then
-		return { type = "Color3", value = { value.R, value.G, value.B } }
-	elseif valueType == "UDim2" then
-		return { type = "UDim2", value = { value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset } }
-	elseif valueType == "UDim" then
-		return { type = "UDim", value = { value.Scale, value.Offset } }
-	elseif valueType == "BrickColor" then
-		return { type = "BrickColor", name = value.Name, value = value.Number }
-	elseif valueType == "EnumItem" then
-		return { type = "EnumItem", enum = tostring(value.EnumType), name = value.Name, value = value.Value }
-	elseif valueType == "Instance" then
-		return { type = "Instance", className = value.ClassName, path = value:GetFullName() }
-	else
-		return ExecuteAction._unsupported(valueType, tostring(value))
-	end
-end
-
---[[
-	An array-like table becomes a JSON array, anything else a JSON object with
-	string keys. Mixed tables take the object branch on purpose: JSONEncode
-	rejects them, and a rejected encode drops the whole scriptComplete message.
-]]
-function ExecuteAction._serializeTable(value: { [any]: any }, depth: number, seen: { [any]: boolean }): any
-	local count = 0
-	for _ in value do
-		count += 1
-	end
-
-	if count == #value then
-		local array = {}
-		for index = 1, count do
-			array[index] = ExecuteAction._serializeValue(value[index], depth + 1, seen)
-		end
-		return array
-	end
-
-	local map: { [string]: any } = {}
-	for key, item in value do
-		map[if type(key) == "string" then key else tostring(key)] = ExecuteAction._serializeValue(item, depth + 1, seen)
-	end
-	return map
-end
-
-function ExecuteAction._unsupported(typeName: string, text: string): { [string]: any }
-	return { type = "Unsupported", typeName = typeName, toString = text }
 end
 
 return ExecuteAction

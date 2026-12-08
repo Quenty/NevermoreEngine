@@ -101,6 +101,26 @@ describe("ManagedPlugin.GetHandlerDefinitions", function()
 	end)
 end)
 
+describe("ManagedPlugin.GetRegistration", function()
+	it("should find a handler by the name the plugin registered it under", function()
+		local controller = PluginHostTestUtils.setup()
+		local managedPlugin = controller.newManagedPlugin()
+		local function handler()
+			return {}
+		end
+		managedPlugin
+			:GetProxy().__studioBridgeHost
+			:RegisterHandler({ Name = "Ping", Description = "", Args = {} }, handler)
+
+		local registration = managedPlugin:GetRegistration("Ping")
+
+		expect(registration and registration.handler).toBe(handler)
+		expect(managedPlugin:GetRegistration("Pong")).toBeNil()
+
+		controller:Destroy()
+	end)
+end)
+
 describe("ManagedPlugin.IsInTree", function()
 	it("should include the tree's roots and descendants, and nothing else", function()
 		local controller = PluginHostTestUtils.setup()

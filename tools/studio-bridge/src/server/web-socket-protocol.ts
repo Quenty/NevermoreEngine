@@ -25,27 +25,14 @@ export const MAX_MESSAGE_BYTES = 512 * 1024 * 1024;
 
 export const MAX_EXECUTE_INPUT_BYTES = 192 * 1024 * 1024;
 
+/** The message types the studio-bridge plugin itself answers. */
 export type Capability =
-  | 'execute'
-  | 'queryState'
-  | 'captureScreenshot'
-  | 'inspectInstance'
-  | 'queryLogs'
-  | 'exportInstances'
-  | 'importInstances'
-  | 'findInstances'
-  | 'sampleInstances'
-  | 'recordViewport'
-  | 'grepScripts'
-  | 'startPlaytest'
-  | 'endPlaytest'
-  | 'playtestPlayers'
   | 'heartbeat'
-  | 'registerAction'
-  | 'syncActions'
   | 'installPlugin'
   | 'uninstallPlugin'
-  | 'listPlugins';
+  | 'listPlugins'
+  | 'invokeAction'
+  | 'startPlaytest';
 
 export type ErrorCode =
   | 'UNKNOWN_REQUEST'
@@ -61,6 +48,7 @@ export type ErrorCode =
   | 'SCRIPT_TIMEOUT'
   | 'BUSY'
   | 'SESSION_MISMATCH'
+  | 'UNKNOWN_PLUGIN'
   | 'INTERNAL_ERROR';
 
 export type SerializedValue =
@@ -393,27 +381,6 @@ export interface HeartbeatMessage extends PushMessage {
   };
 }
 
-export interface RegisterActionResultMessage extends RequestMessage {
-  type: 'registerActionResult';
-  payload: {
-    name: string;
-    success: boolean;
-    skipped?: boolean;
-    handlers?: string[];
-    outdated?: boolean;
-    error?: string;
-  };
-}
-
-export interface SyncActionsResultMessage extends RequestMessage {
-  type: 'syncActionsResult';
-  payload: {
-    needed: string[];
-    installed: Record<string, string>;
-    failed?: Record<string, FailedActionInfo>;
-  };
-}
-
 export interface InstallPluginResultMessage extends RequestMessage {
   type: 'installPluginResult';
   payload: {
@@ -461,11 +428,6 @@ export interface HandlerArgument {
   Description: string;
   Optional?: boolean;
   Default?: unknown;
-}
-
-export interface FailedActionInfo {
-  error: string;
-  handlers?: string[];
 }
 
 export type PlaytestMode = 'play' | 'run';
@@ -531,8 +493,6 @@ export type PluginMessage =
   | LogsResultMessage
   | StateChangeMessage
   | HeartbeatMessage
-  | RegisterActionResultMessage
-  | SyncActionsResultMessage
   | InstallPluginResultMessage
   | UninstallPluginResultMessage
   | ListPluginsResultMessage
@@ -541,20 +501,16 @@ export type PluginMessage =
   | PlaytestPlayersResultMessage
   | PluginErrorMessage;
 
-export interface ExecuteMessage extends BaseMessage {
-  type: 'execute';
-  requestId?: string;
-  payload: {
-    script: string;
-    /** The plugin cancels the script once it runs this long. */
-    timeoutMs?: number;
-    /** Passed to the script as `...`. */
-    args?: string[];
-    /** Base64 files, passed to the script as buffers in `...` before `args`. */
-    inputs?: string[];
-    runAs?: RunAs;
-  };
-}
+export type ExecuteRequest = {
+  script: string;
+  /** The plugin cancels the script once it runs this long. */
+  timeoutMs?: number;
+  /** Passed to the script as `...`. */
+  args?: string[];
+  /** Base64 files, passed to the script as buffers in `...` before `args`. */
+  inputs?: string[];
+  runAs?: RunAs;
+};
 
 export type RunAs = 'plugin' | 'game' | 'mcp';
 
@@ -563,10 +519,7 @@ export interface ShutdownMessage extends PushMessage {
   payload: Record<string, never>;
 }
 
-export interface QueryStateMessage extends RequestMessage {
-  type: 'queryState';
-  payload: Record<string, never>;
-}
+export type QueryStateRequest = Record<string, never>;
 
 /** `[x, y, width, height]` in capture pixels. */
 export type ViewportRegion = [number, number, number, number];
@@ -577,28 +530,19 @@ export interface ViewportReadOptions {
   scale?: number;
 }
 
-export interface CaptureScreenshotMessage extends RequestMessage {
-  type: 'captureScreenshot';
-  payload: ViewportReadOptions & {
-    format?: 'png';
-  };
-}
+export type CaptureScreenshotRequest = ViewportReadOptions & {
+  format?: 'png';
+};
 
-export interface ExportInstancesMessage extends RequestMessage {
-  type: 'exportInstances';
-  payload: {
-    paths: string[];
-  };
-}
+export type ExportInstancesRequest = {
+  paths: string[];
+};
 
-export interface ImportInstancesMessage extends RequestMessage {
-  type: 'importInstances';
-  payload: {
-    /** The binary model (.rbxm), base64-encoded. */
-    data: string;
-    parentPath: string;
-  };
-}
+export type ImportInstancesRequest = {
+  /** The binary model (.rbxm), base64-encoded. */
+  data: string;
+  parentPath: string;
+};
 
 /** What the plugin's `InstanceQuery` module matches on. */
 export interface InstanceQuery {
@@ -618,12 +562,9 @@ export interface RecordingOptions {
   maxFrames?: number;
 }
 
-export interface FindInstancesMessage extends RequestMessage {
-  type: 'findInstances';
-  payload: InstanceQuery & {
-    limit?: number;
-  };
-}
+export type FindInstancesRequest = InstanceQuery & {
+  limit?: number;
+};
 
 /** Keeps a `sampleInstances` recording running in Studio between requests. */
 export interface SampleWatch {
@@ -632,75 +573,48 @@ export interface SampleWatch {
   stop?: boolean;
 }
 
-export interface SampleInstancesMessage extends RequestMessage {
-  type: 'sampleInstances';
-  payload: InstanceQuery &
-    Omit<RecordingOptions, 'duration'> & {
-      duration?: number;
-      selection?: boolean;
-      properties?: string[];
-      attributes?: string[];
-      watch?: SampleWatch;
-    };
-}
-
-export interface RecordViewportMessage extends RequestMessage {
-  type: 'recordViewport';
-  payload: RecordingOptions & ViewportReadOptions;
-}
-
-export interface GrepScriptsMessage extends RequestMessage {
-  type: 'grepScripts';
-  payload: Pick<InstanceQuery, 'root' | 'query' | 'selector'> & {
-    pattern: string;
-    /** Treat `pattern` as a Lua pattern instead of plain text. */
-    luaPattern?: boolean;
-    caseSensitive?: boolean;
-    limit?: number;
-  };
-}
-
-export interface InspectInstanceMessage extends RequestMessage {
-  type: 'inspectInstance';
-  payload: Omit<InstanceQuery, 'grep' | 'luaPattern' | 'caseSensitive'> & {
+export type SampleInstancesRequest = InstanceQuery &
+  Omit<RecordingOptions, 'duration'> & {
+    duration?: number;
     selection?: boolean;
-    depth?: number;
-    properties?: boolean;
-    attributes?: boolean;
+    properties?: string[];
+    attributes?: string[];
+    watch?: SampleWatch;
   };
-}
 
-export interface QueryLogsMessage extends RequestMessage {
-  type: 'queryLogs';
-  payload: {
-    count?: number;
-    direction?: 'head' | 'tail';
-    levels?: OutputLevel[];
-    includeInternal?: boolean;
-    /** Only entries logged at or after this time, in epoch seconds. */
-    since?: number;
-    /** Collapse identical consecutive entries, before `count` applies. */
-    groupRepeats?: boolean;
-  };
-}
+export type RecordViewportRequest = RecordingOptions & ViewportReadOptions;
 
-export interface RegisterActionMessage extends RequestMessage {
-  type: 'registerAction';
-  payload: {
-    name: string;
-    source: string;
-    hash?: string;
-    responseType?: string;
-  };
-}
+export type GrepScriptsRequest = Pick<
+  InstanceQuery,
+  'root' | 'query' | 'selector'
+> & {
+  pattern: string;
+  /** Treat `pattern` as a Lua pattern instead of plain text. */
+  luaPattern?: boolean;
+  caseSensitive?: boolean;
+  limit?: number;
+};
 
-export interface SyncActionsMessage extends RequestMessage {
-  type: 'syncActions';
-  payload: {
-    actions: Record<string, string>;
-    verbose?: boolean;
-  };
-}
+export type InspectInstanceRequest = Omit<
+  InstanceQuery,
+  'grep' | 'luaPattern' | 'caseSensitive'
+> & {
+  selection?: boolean;
+  depth?: number;
+  properties?: boolean;
+  attributes?: boolean;
+};
+
+export type QueryLogsRequest = {
+  count?: number;
+  direction?: 'head' | 'tail';
+  levels?: OutputLevel[];
+  includeInternal?: boolean;
+  /** Only entries logged at or after this time, in epoch seconds. */
+  since?: number;
+  /** Collapse identical consecutive entries, before `count` applies. */
+  groupRepeats?: boolean;
+};
 
 export interface InstallPluginMessage extends RequestMessage {
   type: 'installPlugin';
@@ -721,7 +635,24 @@ export interface UninstallPluginMessage extends RequestMessage {
 
 export interface ListPluginsMessage extends RequestMessage {
   type: 'listPlugins';
-  payload: Record<string, never>;
+  payload: {
+    /** Whether the plugin logs its own progress. */
+    verbose?: boolean;
+  };
+}
+
+/**
+ * Runs the handler `name` that the managed plugin `pluginId` registered. The
+ * reply is the handler's own message, such as `scriptComplete` for `execute`.
+ */
+export interface InvokeActionMessage extends BaseMessage {
+  type: 'invokeAction';
+  requestId?: string;
+  payload: {
+    pluginId: string;
+    name: string;
+    payload: object;
+  };
 }
 
 export interface StartPlaytestMessage extends RequestMessage {
@@ -735,6 +666,8 @@ export interface StartPlaytestMessage extends RequestMessage {
     instanceId: string;
     /** Starts a multiplayer test, a server and a client process per player. */
     players?: number;
+    /** Managed plugins to plant, which every session of the playtest starts. */
+    plugins?: string[];
     bridge?: PlaytestBridgePayload;
   };
 }
@@ -745,21 +678,13 @@ export interface PlaytestBridgePayload {
   client?: boolean;
 }
 
-export interface EndPlaytestMessage extends RequestMessage {
-  type: 'endPlaytest';
-  payload: Record<string, never>;
-}
+export type EndPlaytestRequest = Record<string, never>;
 
 export type PlaytestPlayersRequest =
   | { op: 'list' }
   | { op: 'add'; count: number; timeoutSec: number }
   | { op: 'remove'; kick: string[]; names: string[]; timeoutSec: number }
   | { op: 'leave' };
-
-export interface PlaytestPlayersMessage extends RequestMessage {
-  type: 'playtestPlayers';
-  payload: PlaytestPlayersRequest;
-}
 
 export interface ServerErrorMessage extends BaseMessage {
   type: 'error';
@@ -772,26 +697,12 @@ export interface ServerErrorMessage extends BaseMessage {
 }
 
 export type ServerMessage =
-  | ExecuteMessage
   | ShutdownMessage
-  | QueryStateMessage
-  | CaptureScreenshotMessage
-  | InspectInstanceMessage
-  | ExportInstancesMessage
-  | ImportInstancesMessage
-  | FindInstancesMessage
-  | SampleInstancesMessage
-  | RecordViewportMessage
-  | GrepScriptsMessage
-  | QueryLogsMessage
-  | RegisterActionMessage
-  | SyncActionsMessage
   | InstallPluginMessage
   | UninstallPluginMessage
   | ListPluginsMessage
+  | InvokeActionMessage
   | StartPlaytestMessage
-  | EndPlaytestMessage
-  | PlaytestPlayersMessage
   | ServerErrorMessage;
 
 export function encodeMessage(msg: ServerMessage): string {
@@ -806,49 +717,6 @@ function isViewportSize(value: unknown): value is [number, number] {
   );
 }
 
-function pickGrepScope(query: InstanceQuery): Omit<InstanceQuery, 'grep'> {
-  const { grep: _grep, ...rest } = query;
-  return rest;
-}
-
-function decodeInstanceQuery(payload: Record<string, unknown>): InstanceQuery {
-  return {
-    root: typeof payload.root === 'string' ? payload.root : undefined,
-    query: typeof payload.query === 'string' ? payload.query : undefined,
-    selector:
-      typeof payload.selector === 'string' ? payload.selector : undefined,
-    grep: typeof payload.grep === 'string' ? payload.grep : undefined,
-    luaPattern:
-      typeof payload.luaPattern === 'boolean' ? payload.luaPattern : undefined,
-    caseSensitive:
-      typeof payload.caseSensitive === 'boolean'
-        ? payload.caseSensitive
-        : undefined,
-  };
-}
-
-function decodeRecordingOptions(
-  payload: Record<string, unknown>
-): RecordingOptions | null {
-  if (typeof payload.duration !== 'number') return null;
-  return {
-    trigger: typeof payload.trigger === 'string' ? payload.trigger : undefined,
-    duration: payload.duration,
-    fps: typeof payload.fps === 'number' ? payload.fps : undefined,
-    maxFrames:
-      typeof payload.maxFrames === 'number' ? payload.maxFrames : undefined,
-  };
-}
-
-function decodeSampleWatch(value: unknown): SampleWatch | undefined {
-  if (!isRecord(value) || typeof value.id !== 'string') return undefined;
-  return {
-    id: value.id,
-    ...(typeof value.wait === 'number' ? { wait: value.wait } : {}),
-    ...(value.stop === true ? { stop: true } : {}),
-  };
-}
-
 function decodeRecordingStats(
   payload: Record<string, unknown>
 ): RecordingStats {
@@ -857,21 +725,6 @@ function decodeRecordingStats(
     elapsed: typeof payload.elapsed === 'number' ? payload.elapsed : 0,
     truncated: payload.truncated === true,
     clock: payload.clock === 'heartbeat' ? 'heartbeat' : 'renderStep',
-  };
-}
-
-function decodeViewportReadOptions(
-  payload: Record<string, unknown>
-): ViewportReadOptions {
-  const region = payload.region;
-  return {
-    region:
-      Array.isArray(region) &&
-      region.length === 4 &&
-      region.every((n) => typeof n === 'number')
-        ? (region as ViewportRegion)
-        : undefined,
-    scale: typeof payload.scale === 'number' ? payload.scale : undefined,
   };
 }
 
@@ -965,21 +818,6 @@ function isGrepMatch(value: unknown): value is GrepMatch {
     typeof (value as Partial<GrepMatch>).line === 'number' &&
     typeof (value as Partial<GrepMatch>).text === 'string'
   );
-}
-
-function decodeFailedActions(
-  value: unknown
-): Record<string, FailedActionInfo> | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const failed: Record<string, FailedActionInfo> = {};
-  for (const [name, info] of Object.entries(value)) {
-    if (typeof info !== 'object' || info === null) continue;
-    failed[name] = {
-      error: typeof info.error === 'string' ? info.error : '',
-      handlers: isStringArray(info.handlers) ? info.handlers : undefined,
-    };
-  }
-  return failed;
 }
 
 function isHandlerDefinition(value: unknown): value is HandlerDefinition {
@@ -1357,49 +1195,6 @@ export function decodePluginMessage(raw: string): PluginMessage | null {
         },
       };
 
-    case 'registerActionResult':
-      if (requestId === undefined) return null;
-      if (
-        typeof payload.name !== 'string' ||
-        typeof payload.success !== 'boolean'
-      )
-        return null;
-      return {
-        type: 'registerActionResult',
-        sessionId,
-        requestId,
-        payload: {
-          name: payload.name,
-          success: payload.success,
-          skipped:
-            typeof payload.skipped === 'boolean' ? payload.skipped : undefined,
-          handlers: isStringArray(payload.handlers)
-            ? payload.handlers
-            : undefined,
-          outdated: payload.outdated === true || undefined,
-          error: typeof payload.error === 'string' ? payload.error : undefined,
-        },
-      };
-
-    case 'syncActionsResult':
-      if (requestId === undefined) return null;
-      if (
-        !Array.isArray(payload.needed) ||
-        typeof payload.installed !== 'object' ||
-        payload.installed === null
-      )
-        return null;
-      return {
-        type: 'syncActionsResult',
-        sessionId,
-        requestId,
-        payload: {
-          needed: payload.needed as string[],
-          installed: payload.installed as Record<string, string>,
-          failed: decodeFailedActions(payload.failed),
-        },
-      };
-
     case 'installPluginResult':
       if (requestId === undefined) return null;
       if (
@@ -1556,234 +1351,11 @@ export function decodeServerMessage(raw: string): ServerMessage | null {
     typeof obj.requestId === 'string' ? obj.requestId : undefined;
 
   switch (type) {
-    case 'execute':
-      if (typeof payload.script === 'string') {
-        return {
-          type: 'execute',
-          sessionId,
-          ...(requestId !== undefined ? { requestId } : {}),
-          payload: {
-            script: payload.script,
-            ...(typeof payload.timeoutMs === 'number'
-              ? { timeoutMs: payload.timeoutMs }
-              : {}),
-            ...(isStringArray(payload.args) ? { args: payload.args } : {}),
-            ...(isStringArray(payload.inputs)
-              ? { inputs: payload.inputs }
-              : {}),
-            ...(payload.runAs === 'plugin' || payload.runAs === 'game'
-              ? { runAs: payload.runAs }
-              : {}),
-          },
-        };
-      }
-      return null;
-
     case 'shutdown':
       return {
         type: 'shutdown',
         sessionId,
         payload: {} as Record<string, never>,
-      };
-
-    case 'queryState':
-      if (requestId === undefined) return null;
-      return {
-        type: 'queryState',
-        sessionId,
-        requestId,
-        payload: {} as Record<string, never>,
-      };
-
-    case 'captureScreenshot':
-      if (requestId === undefined) return null;
-      return {
-        type: 'captureScreenshot',
-        sessionId,
-        requestId,
-        payload: {
-          format: payload.format === 'png' ? 'png' : undefined,
-          ...decodeViewportReadOptions(payload),
-        },
-      };
-
-    case 'exportInstances':
-      if (requestId === undefined) return null;
-      if (!isStringArray(payload.paths)) return null;
-      return {
-        type: 'exportInstances',
-        sessionId,
-        requestId,
-        payload: { paths: payload.paths },
-      };
-
-    case 'importInstances':
-      if (requestId === undefined) return null;
-      if (
-        typeof payload.data !== 'string' ||
-        typeof payload.parentPath !== 'string'
-      )
-        return null;
-      return {
-        type: 'importInstances',
-        sessionId,
-        requestId,
-        payload: { data: payload.data, parentPath: payload.parentPath },
-      };
-
-    case 'findInstances':
-      if (requestId === undefined) return null;
-      return {
-        type: 'findInstances',
-        sessionId,
-        requestId,
-        payload: {
-          ...decodeInstanceQuery(payload),
-          limit: typeof payload.limit === 'number' ? payload.limit : undefined,
-        },
-      };
-
-    case 'sampleInstances': {
-      if (requestId === undefined) return null;
-      const watch = decodeSampleWatch(payload.watch);
-      const recording = decodeRecordingOptions(
-        watch ? { duration: 0, ...payload } : payload
-      );
-      if (!recording) return null;
-      return {
-        type: 'sampleInstances',
-        sessionId,
-        requestId,
-        payload: {
-          ...decodeInstanceQuery(payload),
-          ...recording,
-          duration:
-            typeof payload.duration === 'number' ? payload.duration : undefined,
-          ...(watch ? { watch } : {}),
-          properties: isStringArray(payload.properties)
-            ? payload.properties
-            : undefined,
-          attributes: isStringArray(payload.attributes)
-            ? payload.attributes
-            : undefined,
-        },
-      };
-    }
-
-    case 'recordViewport': {
-      if (requestId === undefined) return null;
-      const recording = decodeRecordingOptions(payload);
-      if (!recording) return null;
-      return {
-        type: 'recordViewport',
-        sessionId,
-        requestId,
-        payload: { ...recording, ...decodeViewportReadOptions(payload) },
-      };
-    }
-
-    case 'grepScripts':
-      if (requestId === undefined) return null;
-      if (typeof payload.pattern !== 'string') return null;
-      return {
-        type: 'grepScripts',
-        sessionId,
-        requestId,
-        payload: {
-          ...pickGrepScope(decodeInstanceQuery(payload)),
-          pattern: payload.pattern,
-          limit: typeof payload.limit === 'number' ? payload.limit : undefined,
-        },
-      };
-
-    case 'inspectInstance': {
-      if (requestId === undefined) return null;
-      const { root, query, selector } = decodeInstanceQuery(payload);
-      return {
-        type: 'inspectInstance',
-        sessionId,
-        requestId,
-        payload: {
-          root,
-          query,
-          selector,
-          selection:
-            typeof payload.selection === 'boolean'
-              ? payload.selection
-              : undefined,
-          depth: typeof payload.depth === 'number' ? payload.depth : undefined,
-          properties:
-            typeof payload.properties === 'boolean'
-              ? payload.properties
-              : undefined,
-          attributes:
-            typeof payload.attributes === 'boolean'
-              ? payload.attributes
-              : undefined,
-        },
-      };
-    }
-
-    case 'queryLogs':
-      if (requestId === undefined) return null;
-      return {
-        type: 'queryLogs',
-        sessionId,
-        requestId,
-        payload: {
-          count: typeof payload.count === 'number' ? payload.count : undefined,
-          direction:
-            payload.direction === 'head' || payload.direction === 'tail'
-              ? payload.direction
-              : undefined,
-          levels: Array.isArray(payload.levels)
-            ? (payload.levels as OutputLevel[])
-            : undefined,
-          includeInternal:
-            typeof payload.includeInternal === 'boolean'
-              ? payload.includeInternal
-              : undefined,
-          since: typeof payload.since === 'number' ? payload.since : undefined,
-          groupRepeats:
-            typeof payload.groupRepeats === 'boolean'
-              ? payload.groupRepeats
-              : undefined,
-        },
-      };
-
-    case 'registerAction':
-      if (requestId === undefined) return null;
-      if (
-        typeof payload.name !== 'string' ||
-        typeof payload.source !== 'string'
-      )
-        return null;
-      return {
-        type: 'registerAction',
-        sessionId,
-        requestId,
-        payload: {
-          name: payload.name,
-          source: payload.source,
-          hash: typeof payload.hash === 'string' ? payload.hash : undefined,
-          responseType:
-            typeof payload.responseType === 'string'
-              ? payload.responseType
-              : undefined,
-        },
-      };
-
-    case 'syncActions':
-      if (requestId === undefined) return null;
-      if (typeof payload.actions !== 'object' || payload.actions === null)
-        return null;
-      return {
-        type: 'syncActions',
-        sessionId,
-        requestId,
-        payload: {
-          actions: payload.actions as Record<string, string>,
-        },
       };
 
     case 'installPlugin':
@@ -1821,7 +1393,28 @@ export function decodeServerMessage(raw: string): ServerMessage | null {
         type: 'listPlugins',
         sessionId,
         requestId,
-        payload: {},
+        payload:
+          typeof payload.verbose === 'boolean'
+            ? { verbose: payload.verbose }
+            : {},
+      };
+
+    case 'invokeAction':
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.name !== 'string' ||
+        !isRecord(payload.payload)
+      )
+        return null;
+      return {
+        type: 'invokeAction',
+        sessionId,
+        ...(requestId !== undefined ? { requestId } : {}),
+        payload: {
+          pluginId: payload.pluginId,
+          name: payload.name,
+          payload: payload.payload,
+        },
       };
 
     case 'startPlaytest':
@@ -1845,29 +1438,13 @@ export function decodeServerMessage(raw: string): ServerMessage | null {
           ...(typeof payload.players === 'number'
             ? { players: payload.players }
             : {}),
+          ...(isStringArray(payload.plugins)
+            ? { plugins: payload.plugins }
+            : {}),
           ...(isPlaytestBridge(payload.bridge)
             ? { bridge: payload.bridge }
             : {}),
         },
-      };
-
-    case 'endPlaytest':
-      if (requestId === undefined) return null;
-      return {
-        type: 'endPlaytest',
-        sessionId,
-        requestId,
-        payload: {} as Record<string, never>,
-      };
-
-    case 'playtestPlayers':
-      if (requestId === undefined) return null;
-      if (!isPlaytestPlayersRequest(payload)) return null;
-      return {
-        type: 'playtestPlayers',
-        sessionId,
-        requestId,
-        payload,
       };
 
     case 'error':
@@ -1899,26 +1476,4 @@ function isPlaytestBridge(value: unknown): value is PlaytestBridgePayload {
     isStringArray(bridge.precompiled) &&
     (bridge.client === undefined || typeof bridge.client === 'boolean')
   );
-}
-
-function isPlaytestPlayersRequest(
-  value: Record<string, unknown>
-): value is PlaytestPlayersRequest {
-  switch (value.op) {
-    case 'list':
-    case 'leave':
-      return true;
-    case 'add':
-      return (
-        typeof value.count === 'number' && typeof value.timeoutSec === 'number'
-      );
-    case 'remove':
-      return (
-        isStringArray(value.kick) &&
-        isStringArray(value.names) &&
-        typeof value.timeoutSec === 'number'
-      );
-    default:
-      return false;
-  }
 }

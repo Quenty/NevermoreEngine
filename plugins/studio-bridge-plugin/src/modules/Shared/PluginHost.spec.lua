@@ -6,6 +6,7 @@
 local require = require(script.Parent.loader).load(script)
 
 local Jest = require("Jest")
+local PluginHost = require("PluginHost")
 local PluginHostTestUtils = require("PluginHostTestUtils")
 
 local describe = Jest.Globals.describe
@@ -150,6 +151,75 @@ describe("PluginHost.Destroy", function()
 		expect(function()
 			getProxy(tree)
 		end).toThrow("isn't hosting managed plugins")
+
+		controller:Destroy()
+	end)
+end)
+
+describe("PluginHost.Plant", function()
+	it("should copy the tree as it was installed, with its scripts disabled", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		local entry = Instance.new("Script")
+		entry.Name = "Entry"
+		entry.Parent = tree
+		host:Install("plugin-a", "hash-1", { tree })
+		Instance.new("Folder").Parent = tree
+
+		local folder = controller.maid:Add(host:Plant({ "plugin-a" }, "playtest-1"))
+
+		local pluginFolder = folder:FindFirstChild("plugin-a") :: Instance
+		expect(pluginFolder:GetAttribute("Hash")).toEqual("hash-1")
+		local copy = pluginFolder:FindFirstChild("Tree") :: Instance
+		expect(#copy:GetChildren()).toEqual(2)
+		expect((copy:FindFirstChild("Entry") :: Script).Enabled).toEqual(false)
+
+		controller:Destroy()
+	end)
+
+	it("should be found again by its playtest id only", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install("plugin-a", "hash-1", { controller.newTree() })
+		local parent = controller.maid:Add(Instance.new("Folder"))
+
+		local folder = host:Plant({ "plugin-a" }, "playtest-1")
+		folder.Parent = parent
+
+		expect(PluginHost.findPlanted(parent, "playtest-1")).toBe(folder)
+		expect(PluginHost.findPlanted(parent, "playtest-2")).toBeNil()
+
+		controller:Destroy()
+	end)
+end)
+
+describe("PluginHost.StartPlanted", function()
+	it("should start each plugin through its PluginEntry with a proxy that can register handlers", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		local entry = Instance.new("ModuleScript")
+		entry.Name = "PluginEntry"
+		entry.Source = [[
+			return {
+				start = function(plugin)
+					plugin.__studioBridgeHost:RegisterHandler({ Name = "Ping", Description = "", Args = {} }, function()
+						return {}
+					end)
+				end,
+			}
+		]]
+		entry.Parent = tree
+		host:Install("plugin-a", "hash-1", { tree })
+		local folder = controller.maid:Add(host:Plant({ "plugin-a" }, "playtest-1"))
+
+		local planted = controller.maid:Add(PluginHost.newPlanted())
+		planted:StartPlanted(folder)
+
+		local managedPlugin = planted:GetPlugin("plugin-a")
+		expect(managedPlugin and managedPlugin:GetHash()).toEqual("hash-1")
+		expect(managedPlugin and managedPlugin:GetRegistration("Ping")).never.toBeNil()
 
 		controller:Destroy()
 	end)

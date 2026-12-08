@@ -14,34 +14,46 @@
 	@class EndPlaytestAction
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
+
 local EndPlaytestAction = {}
 
 --[=[
 	Registers the `endPlaytest` handler.
 ]=]
-function EndPlaytestAction.register(router: any)
-	router:setResponseType("endPlaytest", "endPlaytestResult")
-	router:register("endPlaytest", function(_payload: { [string]: any }, _requestId: string, _sessionId: string)
-		local runService = game:GetService("RunService")
-		if not (runService:IsRunning() and runService:IsServer()) then
-			error("Only the server session of a running playtest can end it")
-		end
-
-		local studioTestService = game:GetService("StudioTestService") :: any
-		local testArgs = studioTestService:GetTestArgs()
-
-		-- EndTest rejects nil; the value goes unused, since the bridge reads results through execute
-		task.defer(function()
-			studioTestService:EndTest(true)
-		end)
-
-		local isStudioBridgeTest = type(testArgs) == "table"
-		return {
-			playtestId = if isStudioBridgeTest then testArgs.studioBridgePlaytestId else nil,
-			mode = if runService:IsRunMode() then "run" else "play",
-			players = if isStudioBridgeTest then testArgs.studioBridgePlayers else nil,
-		}
+function EndPlaytestAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "endPlaytest",
+		Description = "Ends the playtest this session belongs to",
+		Args = {},
+		ResponseType = "endPlaytestResult",
+	}, function(payload)
+		return EndPlaytestAction._endPlaytest(payload)
 	end)
+end
+
+function EndPlaytestAction._endPlaytest(_payload: { [string]: any }): { [string]: any }
+	local runService = game:GetService("RunService")
+	if not (runService:IsRunning() and runService:IsServer()) then
+		error("Only the server session of a running playtest can end it")
+	end
+
+	local studioTestService = game:GetService("StudioTestService") :: any
+	local testArgs = studioTestService:GetTestArgs()
+
+	-- EndTest rejects nil; the value goes unused, since the bridge reads results through execute
+	task.defer(function()
+		studioTestService:EndTest(true)
+	end)
+
+	local isStudioBridgeTest = type(testArgs) == "table"
+	return {
+		playtestId = if isStudioBridgeTest then testArgs.studioBridgePlaytestId else nil,
+		mode = if runService:IsRunMode() then "run" else "play",
+		players = if isStudioBridgeTest then testArgs.studioBridgePlayers else nil,
+	}
 end
 
 return EndPlaytestAction

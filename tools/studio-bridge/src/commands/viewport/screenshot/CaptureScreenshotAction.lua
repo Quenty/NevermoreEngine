@@ -11,7 +11,10 @@
 local require = require(script.Parent.loader).load(script)
 
 local ActionReply = require("ActionReply")
+local Maid = require("Maid")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 local ViewportCapture = require("ViewportCapture")
+local png = require("png")
 
 local CaptureScreenshotAction = {}
 
@@ -22,50 +25,42 @@ export type Services = {
 	captureService: any,
 	assetService: any,
 	encodingService: any,
+	png: any?,
 }
 
--- The plugin hands its PNG encoder over through router._vendorPng
-local png: any = nil
 local isTornDown = false
 
 --[=[
-	Registers the `captureScreenshot` handler. Capturing replies asynchronously,
-	so it needs `sendMessage`.
+	Registers `captureScreenshot`. Capturing waits for Studio, so it replies
+	through the context. When `maid` cleans up, captures in flight stop replying.
+
+	@param registry StudioBridgeRegistry
+	@param maid Maid
 ]=]
-function CaptureScreenshotAction.register(router: any, sendMessage: SendMessage?)
+function CaptureScreenshotAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry, maid: Maid.Maid)
 	isTornDown = false
-	png = router._vendorPng
+	maid:GiveTask(function()
+		isTornDown = true
+	end)
 
-	router:setResponseType("captureScreenshot", "screenshotResult")
-	router:register(
-		"captureScreenshot",
-		function(payload: { [string]: any }, requestId: string, sessionId: string): { [string]: any }?
-			if not sendMessage then
-				return {
-					code = "CAPABILITY_NOT_SUPPORTED",
-					message = "Screenshot capture requires a sendMessage callback",
-				}
-			end
+	registry:RegisterHandler({
+		Name = "captureScreenshot",
+		Description = "Captures the viewport",
+		Args = {},
+		ResponseType = "screenshotResult",
+	}, function(payload, context)
+		task.spawn(
+			CaptureScreenshotAction._captureAsync,
+			context.SendMessage,
+			context.RequestId,
+			context.SessionId,
+			nil,
+			payload
+		)
 
-			-- Lune has no task library, so fall back to running inline there
-			local spawnOk = pcall(function()
-				task.spawn(CaptureScreenshotAction._captureAsync, sendMessage, requestId, sessionId, nil, payload)
-			end)
-			if not spawnOk then
-				CaptureScreenshotAction._captureAsync(sendMessage, requestId, sessionId, nil, payload)
-			end
-
-			-- Replied through sendMessage, so the router must not reply as well
-			return nil
-		end
-	)
-end
-
---[=[
-	Stops an in-flight capture from replying.
-]=]
-function CaptureScreenshotAction.teardown()
-	isTornDown = true
+		-- Replied through context.SendMessage
+		return nil
+	end)
 end
 
 function CaptureScreenshotAction._captureAsync(
@@ -90,6 +85,7 @@ function CaptureScreenshotAction._capture(services: Services?, payload: { [strin
 				captureService = game:GetService("CaptureService"),
 				assetService = game:GetService("AssetService"),
 				encodingService = game:GetService("EncodingService"),
+				png = png,
 			}
 	end)
 	if not servicesOk then
@@ -123,7 +119,7 @@ function CaptureScreenshotAction._capture(services: Services?, payload: { [strin
 		return ActionReply.failure(code or "PIXEL_READ_FAILED", message)
 	end
 
-	local encoded, formatOrErr = ViewportCapture.encodeBase64(png, servicesOrErr.encodingService, read)
+	local encoded, formatOrErr = ViewportCapture.encodeBase64(servicesOrErr.png, servicesOrErr.encodingService, read)
 	if not encoded then
 		return ActionReply.failure("ENCODE_FAILED", formatOrErr)
 	end

@@ -21,7 +21,11 @@
 	@class PlaytestPlayersAction
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
 local Players = game:GetService("Players")
+
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local POLL_INTERVAL_SEC = 0.25
 
@@ -36,24 +40,32 @@ export type PlayerInfo = {
 --[=[
 	Registers the `playtestPlayers` handler.
 ]=]
-function PlaytestPlayersAction.register(router: any)
-	router:setResponseType("playtestPlayers", "playtestPlayersResult")
-	router:register("playtestPlayers", function(payload: { [string]: any }, _requestId: string, _sessionId: string)
-		local op = payload.op
-		if op == "list" then
-			return { players = PlaytestPlayersAction._list() }
-		elseif op == "add" then
-			return { players = PlaytestPlayersAction._addAsync(payload.count, payload.timeoutSec) }
-		elseif op == "remove" then
-			return { remaining = PlaytestPlayersAction._removeAsync(payload.kick, payload.names, payload.timeoutSec) }
-		elseif op == "leave" then
-			task.defer(function()
-				(game:GetService("StudioTestService") :: any):LeaveTest()
-			end)
-			return {}
-		end
-		error(`Unknown playtestPlayers op: {tostring(op)}`)
+function PlaytestPlayersAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry)
+	registry:RegisterHandler({
+		Name = "playtestPlayers",
+		Description = "Lists, adds or removes the players of a playtest",
+		Args = {},
+		ResponseType = "playtestPlayersResult",
+	}, function(payload)
+		return PlaytestPlayersAction._handleOp(payload)
 	end)
+end
+
+function PlaytestPlayersAction._handleOp(payload: { [string]: any }): { [string]: any }
+	local op = payload.op
+	if op == "list" then
+		return { players = PlaytestPlayersAction._list() }
+	elseif op == "add" then
+		return { players = PlaytestPlayersAction._addAsync(payload.count, payload.timeoutSec) }
+	elseif op == "remove" then
+		return { remaining = PlaytestPlayersAction._removeAsync(payload.kick, payload.names, payload.timeoutSec) }
+	elseif op == "leave" then
+		task.defer(function()
+			(game:GetService("StudioTestService") :: any):LeaveTest()
+		end)
+		return {}
+	end
+	error(`Unknown playtestPlayers op: {tostring(op)}`)
 end
 
 function PlaytestPlayersAction._info(player: Player): PlayerInfo

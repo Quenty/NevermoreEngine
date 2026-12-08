@@ -7,7 +7,6 @@ local require = require(script.Parent.loader).load(script)
 
 local HttpService = game:GetService("HttpService")
 
-local ActionRouter = require("ActionRouter")
 local ChangeWatcher = require("ChangeWatcher")
 local Jest = require("Jest")
 local SampleInstancesAction = require("SampleInstancesAction")
@@ -18,9 +17,6 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup(): any
-	local router = ActionRouter.new()
-	SampleInstancesAction.register(router, function() end)
-
 	local root = Instance.new("Folder")
 	root.Name = `SampleInstancesSpec{HttpService:GenerateGUID(false)}`
 

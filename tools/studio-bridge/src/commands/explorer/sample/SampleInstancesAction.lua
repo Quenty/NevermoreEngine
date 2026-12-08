@@ -10,7 +10,9 @@ local ChangeWatcher = require("ChangeWatcher")
 local FrameRecorder = require("FrameRecorder")
 local InstanceQuery = require("InstanceQuery")
 local InstanceRef = require("InstanceRef")
+local Maid = require("Maid")
 local SampleValues = require("SampleValues")
+local StudioBridgeRegistry = require("StudioBridgeRegistry")
 
 local MAX_INSTANCES = 100
 local MAX_LISTED_PATHS = 20
@@ -22,8 +24,6 @@ local SampleInstancesAction = {}
 
 SampleInstancesAction.MAX_ROWS = 10000
 SampleInstancesAction.WATCH_EXPIRY_SECONDS = 10
-
-type SendMessage = (message: { [string]: any }) -> ()
 
 export type Services = {
 	runService: any,
@@ -73,41 +73,44 @@ type Watch = {
 	recording: FrameRecorder.Result?,
 }
 
-local router: any = nil
 local isTornDown = false
 local watches: { [string]: Watch } = {}
 
-function SampleInstancesAction.register(newRouter: any, sendMessage: SendMessage?)
+--[=[
+	Registers `sampleInstances`. A sample replies once it's over, through the
+	context. When `maid` cleans up, samples in flight stop replying and every
+	watch ends.
+
+	@param registry StudioBridgeRegistry
+	@param maid Maid
+]=]
+function SampleInstancesAction.register(registry: StudioBridgeRegistry.StudioBridgeRegistry, maid: Maid.Maid)
 	isTornDown = false
-	router = newRouter
+	maid:GiveTask(SampleInstancesAction._stopAll)
 
-	newRouter:setResponseType("sampleInstances", "sampleInstancesResult")
-	newRouter:register(
-		"sampleInstances",
-		function(payload: { [string]: any }, requestId: string, sessionId: string): { [string]: any }?
-			if not sendMessage then
-				return {
-					success = false,
-					code = "CAPABILITY_NOT_SUPPORTED",
-					message = "Sampling requires a sendMessage callback",
-				}
-			end
-
-			task.spawn(function()
-				local result = ActionReply.call(function()
-					return SampleInstancesAction._sampleAsync(payload)
-				end)
-				if not isTornDown then
-					sendMessage(ActionReply.build(sessionId, requestId, "sampleInstancesResult", result))
-				end
+	registry:RegisterHandler({
+		Name = "sampleInstances",
+		Description = "Samples properties and attributes of instances over time",
+		Args = {},
+		ResponseType = "sampleInstancesResult",
+	}, function(payload, context)
+		task.spawn(function()
+			local result = ActionReply.call(function()
+				return SampleInstancesAction._sampleAsync(payload, nil, context.Compile)
 			end)
+			if not isTornDown then
+				context.SendMessage(
+					ActionReply.build(context.SessionId, context.RequestId, "sampleInstancesResult", result)
+				)
+			end
+		end)
 
-			return nil
-		end
-	)
+		-- Replied through context.SendMessage
+		return nil
+	end)
 end
 
-function SampleInstancesAction.teardown()
+function SampleInstancesAction._stopAll()
 	isTornDown = true
 	for _, watch in watches do
 		watch.stopRequested = true
@@ -115,15 +118,19 @@ function SampleInstancesAction.teardown()
 	table.clear(watches)
 end
 
-function SampleInstancesAction._sampleAsync(payload: { [string]: any }, services: Services?): { [string]: any }
+function SampleInstancesAction._sampleAsync(
+	payload: { [string]: any },
+	services: Services?,
+	compile: FrameRecorder.Compile?
+): { [string]: any }
 	if type(payload.watch) == "table" then
-		return SampleInstancesAction._watchAsync(payload, services)
+		return SampleInstancesAction._watchAsync(payload, services, compile)
 	end
 	if type(payload.duration) ~= "number" then
 		return ActionReply.failure("INVALID_PAYLOAD", "duration is required")
 	end
 
-	local setup, failure = SampleInstancesAction._prepare(payload, services, false)
+	local setup, failure = SampleInstancesAction._prepare(payload, services, false, compile)
 	if not setup then
 		return failure :: any
 	end
@@ -161,7 +168,11 @@ function SampleInstancesAction._sampleAsync(payload: { [string]: any }, services
 	})
 end
 
-function SampleInstancesAction._watchAsync(payload: { [string]: any }, services: Services?): { [string]: any }
+function SampleInstancesAction._watchAsync(
+	payload: { [string]: any },
+	services: Services?,
+	compile: FrameRecorder.Compile?
+): { [string]: any }
 	local options = payload.watch
 	if type(options.id) ~= "string" or options.id == "" then
 		return ActionReply.failure("INVALID_PAYLOAD", "watch.id is required")
@@ -190,7 +201,7 @@ function SampleInstancesAction._watchAsync(payload: { [string]: any }, services:
 	end
 
 	if not watch then
-		local setup, failure = SampleInstancesAction._prepare(payload, services, true)
+		local setup, failure = SampleInstancesAction._prepare(payload, services, true, compile)
 		if not setup then
 			return failure :: any
 		end
@@ -337,7 +348,8 @@ end
 function SampleInstancesAction._prepare(
 	payload: { [string]: any },
 	services: Services?,
-	isWatching: boolean
+	isWatching: boolean,
+	compile: FrameRecorder.Compile?
 ): (Setup?, ActionReply.Failure?)
 	local query: InstanceQuery.Prepared? = nil
 	if InstanceQuery.hasCriteria(payload) then
@@ -354,7 +366,7 @@ function SampleInstancesAction._prepare(
 			)
 	end
 
-	local trigger, compileError = FrameRecorder.compileTrigger(router, payload.trigger)
+	local trigger, compileError = FrameRecorder.compileTrigger(compile, payload.trigger)
 	if compileError then
 		return nil,
 			ActionReply.failure(

@@ -7,18 +7,18 @@ local require = require(script.Parent.loader).load(script)
 
 local HttpService = game:GetService("HttpService")
 
-local ActionRouter = require("ActionRouter")
 local FindInstancesAction = require("FindInstancesAction")
 local InstanceQuery = require("InstanceQuery")
 local Jest = require("Jest")
+local StudioBridgeRegistryTestUtils = require("StudioBridgeRegistryTestUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local function setup(): any
-	local router = ActionRouter.new()
-	FindInstancesAction.register(router)
+	local host = StudioBridgeRegistryTestUtils.setup()
+	FindInstancesAction.register(host.registry)
 
 	local root = Instance.new("Folder")
 	root.Name = `FindInstancesSpec{HttpService:GenerateGUID(false)}`
@@ -50,7 +50,7 @@ local function setup(): any
 		root = root,
 		rootPath = `Workspace.{root.Name}`,
 		find = function(payload: { [string]: any }): any
-			return router:Dispatch({ type = "findInstances", sessionId = "session-1", payload = payload })
+			return host.invoke("findInstances", payload)
 		end,
 		Destroy = function(_self)
 			root:Destroy()

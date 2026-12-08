@@ -31,7 +31,9 @@
     "access": "public"
   },
   "dependencies": {
-    "@quenty/loader": "workspace:*"
+    "@quenty/loader": "workspace:*",
+    "@quenty/maid": "workspace:*",
+    "@quenty/studio-bridge-utils": "workspace:*"
   },
   "devDependencies": {
     "@quenty/nevermore-test-runner": "workspace:*",

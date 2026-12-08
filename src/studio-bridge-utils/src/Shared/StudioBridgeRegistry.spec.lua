@@ -198,21 +198,23 @@ describe("StudioBridgeRegistry.RegisterAction", function()
 		controller:Destroy()
 	end)
 
-	it("should return every value execute returns, nils included", function()
+	it("should return every value execute returns, serialized with nils kept", function()
 		local controller = setup()
 		local registry = controller.newRegistry()
 
 		registry:RegisterAction(ACTION_DEFINITION, function(_context, name)
-			return `Hello, {name}`, nil, 3
+			return `Hello, {name}`, nil, Vector3.new(1, 2, 3)
 		end)
 
 		local result = controller.call("Greet", { args = { "Ada" } })
-		local returnValues = assert(result).returnValues
 
-		expect(returnValues.n).toEqual(3)
-		expect(returnValues[1]).toEqual("Hello, Ada")
-		expect(returnValues[2]).toBeNil()
-		expect(returnValues[3]).toEqual(3)
+		expect(result).toEqual({
+			returnValues = {
+				"Hello, Ada" :: any,
+				{ type = "Nil" },
+				{ type = "Vector3", value = { 1, 2, 3 } },
+			},
+		})
 
 		controller:Destroy()
 	end)
@@ -225,7 +227,29 @@ describe("StudioBridgeRegistry.RegisterAction", function()
 			return select("#", ...)
 		end)
 
-		expect(controller.call("Greet", {})).toEqual({ returnValues = { n = 1, 0 } })
+		expect(controller.call("Greet", {})).toEqual({ returnValues = { 0 } })
+
+		controller:Destroy()
+	end)
+
+	it("should fail a call with bad arguments without running it", function()
+		local controller = setup()
+		local registry = controller.newRegistry()
+
+		local ran = false
+		registry:RegisterAction(ACTION_DEFINITION, function()
+			ran = true
+			return nil
+		end)
+
+		local result = controller.call("Greet", { inputs = { 5 } })
+
+		expect(ran).toEqual(false)
+		expect(result).toEqual({
+			success = false,
+			code = "INVALID_PAYLOAD",
+			message = "Greet was called with bad arguments: input 1 is not valid base64",
+		})
 
 		controller:Destroy()
 	end)

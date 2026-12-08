@@ -11,18 +11,21 @@
 	  refusal also arrives as a `playtestEnded` reply, with `success = false`.
 	- With `players`, it starts a multiplayer test instead: a server and a
 	  client per player, each in its own Studio process.
-	- The playtest id, bridge port and edit instance id ride along as the test
-	  args. The playtest's DataModels cannot make the HTTP requests port
+	- The playtest id, bridge port, edit instance id and whether plugins were
+	  planted ride along as the test args. The playtest's DataModels cannot make the HTTP requests port
 	  discovery needs, so the plugin in each connects straight to that port and
 	  registers under the edit session's instance and the playtest id.
+	- With `plugins`, it plants those managed plugins in ReplicatedStorage, where
+	  the host in each playtest session starts them, since a playtest can't
+	  install one.
 	- With `bridge`, it first plants a copy of the plugin's script tree as a
 	  Script in ServerScriptService, for when Studio does not load user plugins
 	  into playtests, and with `bridge.client` as a LocalScript in
 	  StarterPlayerScripts. The copy cannot compile code, so it carries the
-	  action modules installed here and the scripts in `bridge.precompiled`.
-	  The plants are removed once the playtest ends.
+	  scripts in `bridge.precompiled`.
+	- The plants are removed once the playtest ends.
 
-	Request: `{ type: "startPlaytest", payload: { mode: "play" | "run", playtestId, bridgePort, instanceId, players?, bridge? } }`
+	Request: `{ type: "startPlaytest", payload: { mode: "play" | "run", playtestId, bridgePort, instanceId, players?, plugins?, bridge? } }`
 	`bridge`: `{ precompiled: { source }, client: boolean? }`
 	Response: `{ type: "playtestEnded", payload: { playtestId, success, error? } }`
 
@@ -32,6 +35,7 @@
 local require = require(script.Parent.loader).load(script)
 
 local ActionRouter = require("ActionRouter")
+local PluginHost = require("PluginHost")
 
 local PlaytestMessages = {}
 
@@ -39,6 +43,7 @@ export type Options = {
 	sendMessage: ActionRouter.SendMessage,
 	-- The plugin's script tree, cloned before it started
 	template: Instance,
+	pluginHost: PluginHost.PluginHost,
 }
 
 --[=[
@@ -82,27 +87,25 @@ function PlaytestMessages._startPlaytest(
 		error(`Invalid player count: {tostring(players)}`)
 	end
 
+	local plugins = payload.plugins
+	if plugins ~= nil and type(plugins) ~= "table" then
+		error("Invalid plugins in startPlaytest request")
+	end
+
 	local testArgs = {
 		studioBridgePlaytestId = playtestId,
 		studioBridgePort = bridgePort,
 		studioBridgeInstanceId = instanceId,
 		studioBridgePlayers = players,
+		studioBridgePlugins = if plugins and #plugins > 0 then true else nil,
 	}
-	local planted = {}
-	if payload.bridge ~= nil then
-		local plantOk, plantedOrError = pcall(
-			PlaytestMessages._plant,
-			router,
-			options.template,
-			router:GetModuleFolder(),
-			payload.bridge,
-			playtestId
-		)
-		if not plantOk then
-			return { success = false, code = "SCRIPT_LOAD_ERROR", message = tostring(plantedOrError) }
-		end
-		planted = plantedOrError
+
+	local plantOk, plantedOrError =
+		pcall(PlaytestMessages._plant, router, options, plugins or {}, payload.bridge, playtestId)
+	if not plantOk then
+		return { success = false, code = "SCRIPT_LOAD_ERROR", message = tostring(plantedOrError) }
 	end
+	local planted = plantedOrError
 	task.spawn(PlaytestMessages._runAsync, options.sendMessage, mode, testArgs, requestId, sessionId, planted)
 
 	-- Replied through sendMessage, so the router must not reply as well
@@ -117,6 +120,7 @@ function PlaytestMessages._runAsync(
 		studioBridgePort: number,
 		studioBridgeInstanceId: string,
 		studioBridgePlayers: number?,
+		studioBridgePlugins: boolean?,
 	},
 	requestId: string,
 	sessionId: string,
@@ -151,11 +155,55 @@ end
 
 function PlaytestMessages._plant(
 	router: ActionRouter.ActionRouter,
-	template: Instance,
-	moduleFolder: Instance,
+	options: Options,
+	pluginIds: { string },
 	bridge: any,
 	playtestId: string
 ): { Instance }
+	if bridge ~= nil then
+		PlaytestMessages._checkBridge(router, bridge)
+	end
+
+	local replicatedStorage = game:GetService("ReplicatedStorage")
+	local serverScriptService = game:GetService("ServerScriptService")
+	local starterPlayerScripts = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+
+	-- Plants left from an earlier playtest would stand in for this one's
+	for _, container in { replicatedStorage, serverScriptService, starterPlayerScripts } do
+		for _, child in container:GetChildren() do
+			if
+				child.Name == "StudioBridgePlaytest"
+				or child.Name == "StudioBridgePlaytestClient"
+				or child.Name == PluginHost.PLANTED_FOLDER_NAME
+			then
+				child:Destroy()
+			end
+		end
+	end
+
+	local planted: { Instance } = {}
+	if #pluginIds > 0 then
+		local plugins = options.pluginHost:Plant(pluginIds, playtestId)
+		plugins.Parent = replicatedStorage
+		table.insert(planted, plugins)
+	end
+
+	if bridge ~= nil then
+		local entry = PlaytestMessages._createBridge(options.template, bridge, playtestId)
+		entry.Parent = serverScriptService
+		table.insert(planted, entry)
+
+		if bridge.client == true then
+			local clientEntry = PlaytestMessages._createClientBridge(entry, playtestId)
+			clientEntry.Parent = starterPlayerScripts
+			table.insert(planted, clientEntry)
+		end
+	end
+
+	return planted
+end
+
+function PlaytestMessages._checkBridge(router: ActionRouter.ActionRouter, bridge: any)
 	if type(bridge) ~= "table" or type(bridge.precompiled) ~= "table" then
 		error("Invalid bridge in startPlaytest request")
 	end
@@ -169,24 +217,12 @@ function PlaytestMessages._plant(
 			)
 		end
 	end
+end
 
+function PlaytestMessages._createBridge(template: Instance, bridge: any, playtestId: string): Instance
 	local entry = template:Clone()
 	entry.Name = "StudioBridgePlaytest"
 	entry:SetAttribute("PlaytestId", playtestId)
-
-	local plantedModules = Instance.new("Folder")
-	plantedModules.Name = moduleFolder.Name
-	for _, child in moduleFolder:GetChildren() do
-		if child:IsA("ModuleScript") and child:GetAttribute("Hash") ~= nil then
-			child:Clone().Parent = plantedModules
-		end
-	end
-	local entryModules = entry:WaitForChild("modules")
-	local templateModules = entryModules:FindFirstChild(moduleFolder.Name)
-	if templateModules then
-		templateModules:Destroy()
-	end
-	plantedModules.Parent = entryModules
 
 	local precompiled = Instance.new("Folder")
 	precompiled.Name = "Precompiled"
@@ -198,36 +234,18 @@ function PlaytestMessages._plant(
 	end
 	precompiled.Parent = entry
 
-	local planted = { entry }
-	local clientEntry: LocalScript? = nil
-	if bridge.client == true then
-		clientEntry = Instance.new("LocalScript")
-		local client = clientEntry :: LocalScript
-		client.Name = "StudioBridgePlaytestClient"
-		client.Source = (entry :: Script).Source
-		client:SetAttribute("PlaytestId", playtestId)
-		for _, child in entry:GetChildren() do
-			child:Clone().Parent = client
-		end
-		table.insert(planted, client)
-	end
+	return entry
+end
 
-	-- A bridge left from an earlier playtest would stand in for this one's
-	local serverScriptService = game:GetService("ServerScriptService")
-	local starterPlayerScripts = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
-	for _, container in { serverScriptService, starterPlayerScripts } do
-		for _, child in container:GetChildren() do
-			if child.Name == entry.Name or child.Name == "StudioBridgePlaytestClient" then
-				child:Destroy()
-			end
-		end
+function PlaytestMessages._createClientBridge(entry: Instance, playtestId: string): LocalScript
+	local client = Instance.new("LocalScript")
+	client.Name = "StudioBridgePlaytestClient"
+	client.Source = (entry :: Script).Source
+	client:SetAttribute("PlaytestId", playtestId)
+	for _, child in entry:GetChildren() do
+		child:Clone().Parent = client
 	end
-
-	entry.Parent = serverScriptService
-	if clientEntry then
-		clientEntry.Parent = starterPlayerScripts
-	end
-	return planted
+	return client
 end
 
 return PlaytestMessages
