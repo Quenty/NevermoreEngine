@@ -34,7 +34,7 @@ Persistent WebSocket bridge between Node.js and Roblox Studio. Install a plugin 
 
 **Host** — A single process binds port 38741, accepts plugin and client connections, and tracks sessions. A command that finds no host starts `studio-bridge serve` in the background and connects to it (see [`serve`](#serve)); with `--no-autohost` it hosts in its own process instead.
 
-**Plugin** — A persistent Roblox Studio plugin that discovers the host by polling `GET /health`, then connects via WebSocket. Survives Studio restarts. Actions are pushed dynamically over the wire on connect.
+**Plugin** — A persistent Roblox Studio plugin that discovers the host by polling `GET /health`, then connects via WebSocket. Survives Studio restarts. The actions run as a [managed plugin](docs/managed-plugins.md) that the CLI installs into each Edit session the first time it needs one.
 
 **Client** — CLI commands connect as clients when a host is already running. Actions are relayed through the host to the target plugin.
 
@@ -378,7 +378,7 @@ Starts a playtest through `StudioTestService` in the open Studio. `--mode play` 
 
 `playtest start` leaves the playtest running, so other commands can target it with `--context server` or `--context client`. `playtest restart` stops it and starts a new one in the same mode, picking up code changed since it started; with none running, it starts one. `playtest stop` ends it.
 
-A playtest's sessions are the studio-bridge plugin, which Studio only loads into a playtest with **Load user plugins on playtest** on. With it off, the edit plugin plants a copy of itself into the playtest as ordinary scripts: a Script for the server and, in play mode, a LocalScript that every player's client runs, so the server and client sessions still connect and `start`, `restart`, `stop`, `playtest player`, `console logs` and the other actions all work. Without plugin permissions those sessions can't compile code, so they only run the code `playtest run` gave them when the playtest started, and `console exec` with new code asks for the setting. With the setting on, nothing is planted, and the plugin is the playtest's sessions.
+A playtest's sessions are the studio-bridge plugin, which Studio only loads into a playtest with **Load user plugins on playtest** on. With it off, the edit plugin plants a copy of itself into the playtest as ordinary scripts: a Script for the server and, in play mode, a LocalScript that every player's client runs, so the server and client sessions still connect and `start`, `restart`, `stop`, `playtest player`, `console logs` and the other actions all work. Without plugin permissions those sessions can't compile code, so they only run the code `playtest run` gave them when the playtest started, and `console exec` with new code asks for the setting. With the setting on, only the actions are planted, and the plugin is the playtest's sessions.
 
 Playtests need the current plugin: plugin sessions register with the playtest's id, and a planted session is a copy of the edit plugin. An outdated one is handled as on any other command (see [`plugin install`](#plugin-install--plugin-uninstall)).
 

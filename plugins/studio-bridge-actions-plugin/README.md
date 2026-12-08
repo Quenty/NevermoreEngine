@@ -13,7 +13,7 @@
 
 The actions [studio-bridge](../../tools/studio-bridge/README.md) runs in Studio: running Luau, reading logs, finding and inspecting instances, capturing the viewport and the rest. Each action's `.lua` lives next to the command that uses it, in `tools/studio-bridge/src/commands/`; `src/modules/Shared/Actions.project.json` maps that folder into this plugin.
 
-You don't install this package yourself. studio-bridge sends it to Studio.
+You don't install this package yourself. studio-bridge's `npm run build` builds it, and the CLI installs it into Studio as a [managed plugin](../../tools/studio-bridge/docs/managed-plugins.md). `src/modules/Shared/StudioBridgeActions.lua` registers each action, and `src/PluginEntry.lua` starts them, both from the entry Script and in a playtest the actions were planted into.
 
 ## Working on this package
 

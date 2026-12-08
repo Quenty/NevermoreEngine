@@ -85,5 +85,6 @@ Scripts and both use the registry, so anything that works in one works in the ot
   `studio-bridge-utils`, without changing its callers.
 - **A per-project list of plugins to load** would let `action run Name` skip `--plugin`. A plugin is
   never unloaded automatically, because a Studio session can be shared between projects.
-- **Playtests.** A planted copy can't use `SerializationService`, so guest plugins run in Edit only.
-  [The planted playtest bridge](playtest-bridge.md) covers what a playtest script can do.
+- **Playtests.** A playtest can't use `SerializationService`, so guest plugins run in Edit only.
+  studio-bridge's actions reach a playtest by being planted into it when it starts, as
+  [the planted playtest bridge](playtest-bridge.md) describes.

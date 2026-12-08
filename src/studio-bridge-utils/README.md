@@ -57,3 +57,4 @@ end)
 - A registry is an object you own, so it works with `Maid` and removes everything it registered when destroyed.
 - Depends only on Roblox, so a plugin that doesn't use Nevermore can use it.
 - Does nothing in a plugin installed for real, so the same code runs either way.
+- `ActionReply` and `InstanceRef` shape what a handler answers, the same way studio-bridge's own actions do.

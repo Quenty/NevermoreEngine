@@ -150,7 +150,7 @@ Every message a `studio-bridge` user sees follows one standard. It says what hap
 
 - Throw an expected failure as `StudioBridgeError({ code, message, fix?, cause? })` (`src/messages/studio-bridge-error.ts`), or `invalidInput(message, fix)` for bad flags and arguments. The CLI adapter alone renders it: the message, then the fix on its own line, or `{ success: false, code, error, fix }` in JSON. Anything else renders as `Unexpected error: <first line>. Run with --verbose for details.`, so a plain `Error` means a bug.
 - Warn through `warnUser({ code, message, fix?, cause?, oncePerMs? })` (`src/messages/warn-user.ts`). A warning that would repeat on every command, like auto-host failing, sets `oncePerMs: ONE_DAY_MS`. It is remembered in the state directory, and `--verbose` always shows it.
-- Pushed Luau actions return `ActionReply.failure(code, message)`. They put their action inside the message, since the plugin relays only `code`, `message` and `details`.
+- Luau actions return `ActionReply.failure(code, message)`. They put their action inside the message, since the plugin relays only `code`, `message` and `details`.
 - `src/messages/message-channels.test.ts` fails if a source file prints a warning or error directly.
 
 ## Naming Conventions
