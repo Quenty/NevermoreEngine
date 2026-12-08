@@ -23,6 +23,15 @@
         "commands": {
           "$path": "../src/commands"
         },
+        "build-scripts": {
+          "$className": "Folder",
+          "ManagedPluginScriptUtils": {
+            "$path": "../build-scripts/ManagedPluginScriptUtils.lua"
+          },
+          "ManagedPluginScriptUtils.spec": {
+            "$path": "../build-scripts/ManagedPluginScriptUtils.spec.lua"
+          }
+        },
         "node_modules": {
           "$className": "Folder",
           "@quenty": {
