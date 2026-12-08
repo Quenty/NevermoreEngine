@@ -3,6 +3,12 @@
  */
 
 import { defineCommand } from '../../framework/define-command.js';
+import { arg } from '../../framework/arg-builder.js';
+import {
+  uninstallManagedPluginAsync,
+  type ManagedUninstallResult,
+  assertNotManagedOnly,
+} from '../managed-plugins.js';
 import {
   getPersistentPluginPath,
   isPersistentPluginInstalled,
@@ -42,13 +48,43 @@ export async function uninstallPluginHandlerAsync(): Promise<UninstallPluginResu
   };
 }
 
-export const uninstallCommand = defineCommand({
+interface UninstallArgs {
+  path?: string;
+  managed?: boolean;
+}
+
+export const uninstallCommand = defineCommand<
+  UninstallArgs,
+  UninstallPluginResult | ManagedUninstallResult
+>({
   group: 'plugin',
   name: 'uninstall',
-  description: 'Remove the persistent Studio Bridge plugin',
+  description:
+    'Remove the persistent Studio Bridge plugin. With --managed, unload a managed plugin from one Studio instead',
   category: 'infrastructure',
   safety: 'none',
-  scope: 'standalone',
-  args: {},
-  handler: async () => uninstallPluginHandlerAsync(),
+  scope: 'session',
+  args: {
+    path: arg.positional({
+      description:
+        "With --managed, the project folder, or the plugin's id from 'plugin list' (default: the current folder)",
+      required: false,
+    }),
+    managed: arg.flag({
+      description: 'Unload a managed plugin from a Studio',
+    }),
+  },
+  standalone: {
+    when: (args) => !args.managed,
+    handler: async (args, targeting) => {
+      assertNotManagedOnly(
+        args.path,
+        targeting,
+        'Add --managed to unload a managed plugin.'
+      );
+      return uninstallPluginHandlerAsync();
+    },
+  },
+  handler: (session, args) =>
+    uninstallManagedPluginAsync(session, args.path ?? process.cwd()),
 });

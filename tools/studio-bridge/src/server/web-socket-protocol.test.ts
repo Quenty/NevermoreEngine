@@ -1000,3 +1000,84 @@ describe('decodeServerMessage (malformed)', () => {
     ).toBeNull();
   });
 });
+
+describe('managed plugin messages', () => {
+  it('round-trips installPlugin, uninstallPlugin and listPlugins', () => {
+    const messages: ServerMessage[] = [
+      {
+        type: 'installPlugin',
+        sessionId: 'sess-1',
+        requestId: 'req-1',
+        payload: { pluginId: 'my-plugin', hash: 'abc', data: 'PHJvYmxveCE=' },
+      },
+      {
+        type: 'uninstallPlugin',
+        sessionId: 'sess-1',
+        requestId: 'req-2',
+        payload: { pluginId: 'my-plugin' },
+      },
+      {
+        type: 'listPlugins',
+        sessionId: 'sess-1',
+        requestId: 'req-3',
+        payload: {},
+      },
+    ];
+    for (const msg of messages) {
+      expect(roundTripServer(msg)).toEqual(msg);
+    }
+  });
+
+  it('decodes the results', () => {
+    const results = [
+      {
+        type: 'installPluginResult',
+        sessionId: 'sess-1',
+        requestId: 'req-1',
+        payload: { pluginId: 'my-plugin', hash: 'abc', skipped: false },
+      },
+      {
+        type: 'uninstallPluginResult',
+        sessionId: 'sess-1',
+        requestId: 'req-2',
+        payload: { pluginId: 'my-plugin', uninstalled: true },
+      },
+      {
+        type: 'listPluginsResult',
+        sessionId: 'sess-1',
+        requestId: 'req-3',
+        payload: {
+          plugins: [
+            {
+              pluginId: 'my-plugin',
+              hash: 'abc',
+              definitions: [
+                {
+                  Name: 'Count',
+                  Description: 'Counts parts',
+                  Args: [
+                    { Type: 'string', Name: 'Class', Description: 'Class' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+    for (const msg of results) {
+      expect(roundTripPlugin(msg)).toEqual(msg);
+    }
+  });
+
+  it('rejects a listed plugin without a hash', () => {
+    expect(
+      roundTripPlugin({
+        type: 'listPluginsResult',
+        sessionId: 'sess-1',
+        requestId: 'req-3',
+        payload: { plugins: [{ pluginId: 'my-plugin', definitions: [] }] },
+      })
+    ).toBeNull();
+  });
+});

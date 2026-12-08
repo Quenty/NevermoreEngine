@@ -42,7 +42,10 @@ export type Capability =
   | 'playtestPlayers'
   | 'heartbeat'
   | 'registerAction'
-  | 'syncActions';
+  | 'syncActions'
+  | 'installPlugin'
+  | 'uninstallPlugin'
+  | 'listPlugins';
 
 export type ErrorCode =
   | 'UNKNOWN_REQUEST'
@@ -411,6 +414,55 @@ export interface SyncActionsResultMessage extends RequestMessage {
   };
 }
 
+export interface InstallPluginResultMessage extends RequestMessage {
+  type: 'installPluginResult';
+  payload: {
+    pluginId: string;
+    hash: string;
+    /** Already installed with this hash, so nothing changed. */
+    skipped: boolean;
+  };
+}
+
+export interface UninstallPluginResultMessage extends RequestMessage {
+  type: 'uninstallPluginResult';
+  payload: {
+    pluginId: string;
+    /** Whether it was installed. */
+    uninstalled: boolean;
+  };
+}
+
+export interface ListPluginsResultMessage extends RequestMessage {
+  type: 'listPluginsResult';
+  payload: {
+    plugins: ManagedPluginInfo[];
+  };
+}
+
+/** A managed plugin a session's PluginHost runs. */
+export interface ManagedPluginInfo {
+  pluginId: string;
+  hash: string;
+  definitions: HandlerDefinition[];
+}
+
+/** What a plugin registered through StudioBridgeRegistry, in Cmdr's shape. */
+export interface HandlerDefinition {
+  Name: string;
+  Description: string;
+  Args: HandlerArgument[];
+  ResponseType?: string;
+}
+
+export interface HandlerArgument {
+  Type: string;
+  Name: string;
+  Description: string;
+  Optional?: boolean;
+  Default?: unknown;
+}
+
 export interface FailedActionInfo {
   error: string;
   handlers?: string[];
@@ -481,6 +533,9 @@ export type PluginMessage =
   | HeartbeatMessage
   | RegisterActionResultMessage
   | SyncActionsResultMessage
+  | InstallPluginResultMessage
+  | UninstallPluginResultMessage
+  | ListPluginsResultMessage
   | PlaytestEndedMessage
   | EndPlaytestResultMessage
   | PlaytestPlayersResultMessage
@@ -647,6 +702,28 @@ export interface SyncActionsMessage extends RequestMessage {
   };
 }
 
+export interface InstallPluginMessage extends RequestMessage {
+  type: 'installPlugin';
+  payload: {
+    pluginId: string;
+    hash: string;
+    /** The managed plugin's `.rbxm`, base64-encoded. */
+    data: string;
+  };
+}
+
+export interface UninstallPluginMessage extends RequestMessage {
+  type: 'uninstallPlugin';
+  payload: {
+    pluginId: string;
+  };
+}
+
+export interface ListPluginsMessage extends RequestMessage {
+  type: 'listPlugins';
+  payload: Record<string, never>;
+}
+
 export interface StartPlaytestMessage extends RequestMessage {
   type: 'startPlaytest';
   payload: {
@@ -709,6 +786,9 @@ export type ServerMessage =
   | QueryLogsMessage
   | RegisterActionMessage
   | SyncActionsMessage
+  | InstallPluginMessage
+  | UninstallPluginMessage
+  | ListPluginsMessage
   | StartPlaytestMessage
   | EndPlaytestMessage
   | PlaytestPlayersMessage
@@ -900,6 +980,25 @@ function decodeFailedActions(
     };
   }
   return failed;
+}
+
+function isHandlerDefinition(value: unknown): value is HandlerDefinition {
+  return (
+    isRecord(value) &&
+    typeof value.Name === 'string' &&
+    typeof value.Description === 'string' &&
+    Array.isArray(value.Args) &&
+    (value.ResponseType === undefined || typeof value.ResponseType === 'string')
+  );
+}
+
+function isManagedPluginInfo(value: unknown): value is ManagedPluginInfo {
+  return (
+    isRecord(value) &&
+    typeof value.pluginId === 'string' &&
+    typeof value.hash === 'string' &&
+    isArrayOf(value.definitions, isHandlerDefinition)
+  );
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -1301,6 +1400,52 @@ export function decodePluginMessage(raw: string): PluginMessage | null {
         },
       };
 
+    case 'installPluginResult':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.hash !== 'string' ||
+        typeof payload.skipped !== 'boolean'
+      )
+        return null;
+      return {
+        type: 'installPluginResult',
+        sessionId,
+        requestId,
+        payload: {
+          pluginId: payload.pluginId,
+          hash: payload.hash,
+          skipped: payload.skipped,
+        },
+      };
+
+    case 'uninstallPluginResult':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.uninstalled !== 'boolean'
+      )
+        return null;
+      return {
+        type: 'uninstallPluginResult',
+        sessionId,
+        requestId,
+        payload: {
+          pluginId: payload.pluginId,
+          uninstalled: payload.uninstalled,
+        },
+      };
+
+    case 'listPluginsResult':
+      if (requestId === undefined) return null;
+      if (!isArrayOf(payload.plugins, isManagedPluginInfo)) return null;
+      return {
+        type: 'listPluginsResult',
+        sessionId,
+        requestId,
+        payload: { plugins: payload.plugins },
+      };
+
     case 'playtestEnded':
       if (requestId === undefined) return null;
       if (
@@ -1639,6 +1784,44 @@ export function decodeServerMessage(raw: string): ServerMessage | null {
         payload: {
           actions: payload.actions as Record<string, string>,
         },
+      };
+
+    case 'installPlugin':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.hash !== 'string' ||
+        typeof payload.data !== 'string'
+      )
+        return null;
+      return {
+        type: 'installPlugin',
+        sessionId,
+        requestId,
+        payload: {
+          pluginId: payload.pluginId,
+          hash: payload.hash,
+          data: payload.data,
+        },
+      };
+
+    case 'uninstallPlugin':
+      if (requestId === undefined) return null;
+      if (typeof payload.pluginId !== 'string') return null;
+      return {
+        type: 'uninstallPlugin',
+        sessionId,
+        requestId,
+        payload: { pluginId: payload.pluginId },
+      };
+
+    case 'listPlugins':
+      if (requestId === undefined) return null;
+      return {
+        type: 'listPlugins',
+        sessionId,
+        requestId,
+        payload: {},
       };
 
     case 'startPlaytest':

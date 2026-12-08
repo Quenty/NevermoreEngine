@@ -1,4 +1,10 @@
 import { defineCommand } from '../../framework/define-command.js';
+import { arg } from '../../framework/arg-builder.js';
+import {
+  installManagedPluginAsync,
+  type ManagedInstallResult,
+  assertNotManagedOnly,
+} from '../managed-plugins.js';
 import { BridgeConnection } from '../../../bridge/index.js';
 import type { SessionInfo } from '../../../bridge/index.js';
 import { installPersistentPluginAsync } from '../../../plugin/persistent-plugin-installer.js';
@@ -123,14 +129,44 @@ export function formatInstallSummary(
   return lines.join('\n');
 }
 
-export const installCommand = defineCommand({
+interface InstallArgs {
+  path?: string;
+  managed?: boolean;
+}
+
+export const installCommand = defineCommand<
+  InstallArgs,
+  InstallPluginResult | ManagedInstallResult
+>({
   group: 'plugin',
   name: 'install',
   description:
-    'Install the persistent Studio Bridge plugin, and wait for open Studios to reload it',
+    'Install the persistent Studio Bridge plugin, and wait for open Studios to reload it. With --managed, run a Rojo project as a plugin in one Studio instead',
   category: 'infrastructure',
   safety: 'none',
-  scope: 'standalone',
-  args: {},
-  handler: async () => installPluginHandlerAsync(),
+  scope: 'session',
+  args: {
+    path: arg.positional({
+      description:
+        'With --managed, the Rojo project folder to run (default: the current folder)',
+      required: false,
+    }),
+    managed: arg.flag({
+      description:
+        'Build the project and run it in a Studio as a managed plugin, until uninstalled or Studio closes',
+    }),
+  },
+  standalone: {
+    when: (args) => !args.managed,
+    handler: async (args, targeting) => {
+      assertNotManagedOnly(
+        args.path,
+        targeting,
+        'Add --managed to run the project as a managed plugin.'
+      );
+      return installPluginHandlerAsync();
+    },
+  },
+  handler: (session, args) =>
+    installManagedPluginAsync(session, args.path ?? process.cwd()),
 });

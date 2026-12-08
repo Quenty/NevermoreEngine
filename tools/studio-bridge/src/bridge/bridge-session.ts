@@ -45,6 +45,9 @@ import type {
   ViewportReadOptions,
   GrepScriptsMessage,
   GrepScriptsResultMessage,
+  InstallPluginResultMessage,
+  ManagedPluginInfo,
+  UninstallPluginResultMessage,
 } from '../server/web-socket-protocol.js';
 import {
   loadActionSourcesAsync,
@@ -76,6 +79,9 @@ const DEFAULT_TIMEOUTS: Record<string, number> = {
   inspectInstance: 60_000,
   exportInstances: 60_000,
   importInstances: 60_000,
+  installPlugin: 60_000,
+  uninstallPlugin: 30_000,
+  listPlugins: 10_000,
   findInstances: 60_000,
   sampleInstances: 30_000,
   recordViewport: 120_000,
@@ -503,6 +509,78 @@ export class BridgeSession extends EventEmitter {
     }
 
     throw pluginError('importInstancesResult', result);
+  }
+
+  /**
+   * Install a managed plugin into this edit session's PluginHost, replacing
+   * what is installed as `pluginId` unless it has the same hash.
+   */
+  async installPluginAsync(
+    pluginId: string,
+    hash: string,
+    data: Buffer
+  ): Promise<InstallPluginResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'installPlugin',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, hash, data: data.toString('base64') },
+      },
+      DEFAULT_TIMEOUTS.installPlugin
+    );
+
+    if (result.type === 'installPluginResult') {
+      return result.payload;
+    }
+
+    throw pluginError('installPluginResult', result);
+  }
+
+  /** Unload a managed plugin from this edit session's PluginHost. */
+  async uninstallPluginAsync(
+    pluginId: string
+  ): Promise<UninstallPluginResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'uninstallPlugin',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId },
+      },
+      DEFAULT_TIMEOUTS.uninstallPlugin
+    );
+
+    if (result.type === 'uninstallPluginResult') {
+      return result.payload;
+    }
+
+    throw pluginError('uninstallPluginResult', result);
+  }
+
+  /** The managed plugins this edit session's PluginHost runs. */
+  async listPluginsAsync(): Promise<ManagedPluginInfo[]> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'listPlugins',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: {} as Record<string, never>,
+      },
+      DEFAULT_TIMEOUTS.listPlugins
+    );
+
+    if (result.type === 'listPluginsResult') {
+      return result.payload.plugins;
+    }
+
+    throw pluginError('listPluginsResult', result);
   }
 
   /**

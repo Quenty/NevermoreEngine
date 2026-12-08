@@ -491,6 +491,59 @@ describe('handler — standalone scope', () => {
   });
 });
 
+describe('handler — session command with a standalone variant', () => {
+  function sessionOrStandaloneCommand() {
+    return defineCommand<{ remote?: boolean }, { summary: string }>({
+      group: null,
+      name: 'either',
+      description: 'Needs a Studio only with --remote',
+      category: 'infrastructure',
+      safety: 'none',
+      scope: 'session',
+      args: { remote: arg.flag({ description: 'Use a Studio' }) },
+      standalone: {
+        when: (args) => !args.remote,
+        handler: vi.fn(async () => ({ summary: 'standalone' })),
+      },
+      handler: vi.fn(async () => ({ summary: 'session' })),
+    });
+  }
+
+  it('runs the standalone handler without connecting when `when` holds', async () => {
+    const lifecycle = createMockLifecycle();
+    const cmd = sessionOrStandaloneCommand();
+    const module = buildYargsCommand(cmd, { lifecycle });
+
+    const output = await captureOutput(async () => {
+      await (module.handler as any)({ target: 'abc' });
+    });
+
+    expect(lifecycle.connectAsync).not.toHaveBeenCalled();
+    expect(
+      cmd.scope === 'session' && cmd.standalone?.handler
+    ).toHaveBeenCalledWith({}, { target: 'abc', context: undefined });
+    expect(output).toEqual([OutputHelper.formatDim('standalone')]);
+  });
+
+  it('resolves a session for the handler otherwise', async () => {
+    const lifecycle = createMockLifecycle();
+    const cmd = sessionOrStandaloneCommand();
+    const module = buildYargsCommand(cmd, { lifecycle });
+
+    const output = await captureOutput(async () => {
+      await (module.handler as any)({ remote: true });
+    });
+
+    expect(lifecycle.connectAsync).toHaveBeenCalledOnce();
+    expect(cmd.handler).toHaveBeenCalledWith(
+      lifecycle.mock.session,
+      { remote: true },
+      lifecycle.mock.connection
+    );
+    expect(output).toEqual([OutputHelper.formatDim('session')]);
+  });
+});
+
 describe('handler — connection lifecycle', () => {
   it('disconnects after handler completes', async () => {
     const lifecycle = createMockLifecycle();
