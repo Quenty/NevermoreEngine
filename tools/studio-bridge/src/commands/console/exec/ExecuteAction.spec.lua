@@ -263,6 +263,36 @@ describe("ExecuteAction.handleExecute() with a pluginId", function()
 		expect(calls).toEqual({ "load plugin-a return ...", "remove" })
 	end)
 
+	it("should load the code under the parentPath it was sent", function()
+		local loadedUnder
+		local result = ExecuteAction.handleExecute(
+			{ script = "return 1", pluginId = "plugin-a", parentPath = { "modules", "Server" } },
+			nil,
+			function(_pluginId, _source, parentPath)
+				loadedUnder = parentPath
+				return function()
+					return 1
+				end, function() end
+			end
+		)
+
+		expect(result.success).toEqual(true)
+		expect(loadedUnder).toEqual({ "modules", "Server" })
+	end)
+
+	it("should refuse a parentPath that isn't a list of names", function()
+		local result = ExecuteAction.handleExecute(
+			{ script = "return 1", pluginId = "plugin-a", parentPath = { modules = true } },
+			nil,
+			function()
+				error("should not load", 0)
+			end
+		)
+
+		expect(result.success).toEqual(false)
+		expect(result.error).toContain("parentPath")
+	end)
+
 	it("should report a plugin the code can't be loaded into", function()
 		local result = ExecuteAction.handleExecute({ script = "return 1", pluginId = "plugin-a" }, nil, function()
 			error("plugin-a isn't installed in this session.", 0)

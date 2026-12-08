@@ -9,7 +9,7 @@
 import { createHash } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { execa } from 'execa';
+import { listSourcemapFiles, readSourcemapAsync } from './rojo-sourcemap.js';
 
 export interface ActionManifestEntry {
   /** The command the action belongs to, as its folder names it: `explorer find`. */
@@ -75,44 +75,19 @@ export function computeActionManifest(files: SourceFile[]): ActionManifest {
 export async function createActionManifestAsync(
   projectDir: string
 ): Promise<ActionManifest> {
-  const { stdout } = await execa('rojo', ['sourcemap', 'default.project.json'], {
-    cwd: projectDir,
-  });
-  const sources: { path: string; filePath: string }[] = [];
-  collectSources(JSON.parse(stdout), '', sources);
-
+  const sources = listSourcemapFiles(await readSourcemapAsync(projectDir));
   const files = await Promise.all(
     sources
       .filter(
         ({ filePath }) =>
           filePath.endsWith('.lua') && !filePath.endsWith('.spec.lua')
       )
-      .map(async ({ path: instancePath, filePath }) => ({
-        path: instancePath,
+      .map(async ({ instancePath, filePath }) => ({
+        path: instancePath.join('/'),
         text: await fs.readFile(path.join(projectDir, filePath), 'utf-8'),
       }))
   );
   return computeActionManifest(files);
-}
-
-interface SourcemapNode {
-  name: string;
-  filePaths?: string[];
-  children?: SourcemapNode[];
-}
-
-function collectSources(
-  node: SourcemapNode,
-  parentPath: string,
-  into: { path: string; filePath: string }[]
-): void {
-  const instancePath = parentPath ? `${parentPath}/${node.name}` : node.name;
-  for (const filePath of node.filePaths ?? []) {
-    into.push({ path: instancePath, filePath });
-  }
-  for (const child of node.children ?? []) {
-    collectSources(child, instancePath, into);
-  }
 }
 
 function hashFiles(files: SourceFile[]): string {

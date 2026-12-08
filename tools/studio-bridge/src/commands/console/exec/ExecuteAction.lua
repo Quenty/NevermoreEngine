@@ -57,7 +57,7 @@ local OWN_FRAME_PREFIX = string.match(debug.traceback(), "^([^\n]-):%d+")
 local ExecuteAction = {}
 
 type Compile = (source: string, chunkName: string?) -> (any, string?)
-type LoadScript = (pluginId: string, source: string) -> ((...any) -> ...any, () -> ())
+type LoadScript = (pluginId: string, source: string, parentPath: { string }?) -> ((...any) -> ...any, () -> ())
 
 type QueuedRequest = {
 	payload: { [string]: any },
@@ -197,6 +197,11 @@ function ExecuteAction._handleExecute(
 		return { success = false, error = NO_LOAD_SCRIPT_MESSAGE, code = "SCRIPT_LOAD_ERROR" }
 	end
 
+	local parentPath = payload.parentPath
+	if parentPath ~= nil and not ExecuteAction._isNameList(parentPath) then
+		return { success = false, error = "parentPath must be a list of names", code = "SCRIPT_LOAD_ERROR" }
+	end
+
 	local canPlant = ExecuteAction._canPlantScripts()
 	if payload.runAs == "plugin" and not canPlant then
 		return { success = false, error = NO_PLUGIN_MESSAGE, code = "SCRIPT_LOAD_ERROR", ranAs = "game" }
@@ -227,7 +232,7 @@ function ExecuteAction._handleExecute(
 
 	local removeScript: (() -> ())? = nil
 	if pluginId and loadScript then
-		local loadOk, body, remove = pcall(loadScript, pluginId, code)
+		local loadOk, body, remove = pcall(loadScript, pluginId, code, parentPath)
 		if not loadOk then
 			return { success = false, error = tostring(body), code = "SCRIPT_LOAD_ERROR", ranAs = ranAs }
 		end
@@ -476,6 +481,18 @@ function ExecuteAction._runAsGameAsync(code: string, timeoutSec: number?, args: 
 			message = if type(err) == "table" then tostring(err.message) else tostring(err),
 			traceback = if type(err) == "table" then err.traceback else nil,
 		}
+end
+
+function ExecuteAction._isNameList(value: any): boolean
+	if type(value) ~= "table" then
+		return false
+	end
+	for index, name in value do
+		if type(index) ~= "number" or type(name) ~= "string" then
+			return false
+		end
+	end
+	return true
 end
 
 return ExecuteAction

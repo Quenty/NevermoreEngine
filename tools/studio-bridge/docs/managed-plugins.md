@@ -82,8 +82,11 @@ The host installs each of these as one more piece of the plugin's code, beside t
 tree. Each piece gets its own proxy `plugin`, and removing a piece fires its `Unloading` and drops
 what it created and registered, without touching the rest of the plugin:
 
-- **The code becomes a `RunContext` `Plugin` Script at the root of the plugin's tree**, so
-  `script.Parent` is the root and its `require`s resolve like the plugin's own scripts.
+- **The code becomes a `RunContext` `Plugin` Script where its file sits in the plugin's tree.** For
+  a `-f` file the project builds, the CLI looks the file up in the project's Rojo sourcemap and the
+  host parents the Script beside the module that file builds into, so `script.Parent` and its
+  `require`s resolve exactly as they do for that module, whatever loader the plugin uses. Inline
+  code, and a file the project doesn't build, go at the root of the tree.
 - **Its first line hands its body to the host**, on the same line as the code so line numbers stay
   the same. For an exec run, the host gives the body to `execute`, which runs it the way it runs
   any code: one at a time, with the timeout, the output it captures and the return values it

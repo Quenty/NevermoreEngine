@@ -19,6 +19,7 @@ import type { SerializedReturnValue } from '../../../server/web-socket-protocol.
 import { invalidInput } from '../../../messages/studio-bridge-error.js';
 import {
   ensureManagedPluginAsync,
+  findCodeParentAsync,
   resolvePluginReferenceAsync,
 } from '../../plugin/managed-plugins.js';
 
@@ -32,6 +33,8 @@ export interface ExecOptions {
   runAs?: RunAs;
   /** Run the code as one of this installed managed plugin's Scripts. */
   pluginId?: string;
+  /** Where in that plugin's tree the Script goes; its root by default. */
+  parentPath?: string[];
 }
 
 export interface ExecResult {
@@ -86,7 +89,8 @@ export async function execHandlerAsync(
         options.args,
         options.inputs,
         options.runAs,
-        options.pluginId
+        options.pluginId,
+        options.parentPath
       )
     : options.runAs
     ? await session.execAsync(
@@ -315,9 +319,10 @@ export const execCommand = defineCommand<ConsoleExecArgs, ExecResult>({
         'Drop --run-as, or drop --plugin.'
       );
     }
+    const reference = await resolvePluginReferenceAsync(args.plugin, args.file);
     const { pluginId, install } = await ensureManagedPluginAsync(
       session,
-      await resolvePluginReferenceAsync(args.plugin, args.file)
+      reference
     );
     const result = await execHandlerAsync(session, {
       scriptContent,
@@ -325,6 +330,7 @@ export const execCommand = defineCommand<ConsoleExecArgs, ExecResult>({
       args: args.scriptArgs,
       inputs,
       pluginId,
+      parentPath: await findCodeParentAsync(reference, args.file),
     });
     return install && install.status !== 'unchanged'
       ? { ...result, summary: `${install.summary} ${result.summary}` }

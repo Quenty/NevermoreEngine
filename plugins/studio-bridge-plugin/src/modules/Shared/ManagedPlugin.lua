@@ -173,25 +173,27 @@ end
 	@param hash string
 	@param source string
 	@param timeoutSeconds number
+	@param parentPath { string }? -- The names from the root down to the Script's parent; the root when nil
 ]=]
 function ManagedPlugin.InstallScriptAsync(
 	self: ManagedPlugin,
 	name: string,
 	hash: string,
 	source: string,
-	timeoutSeconds: number
+	timeoutSeconds: number,
+	parentPath: { string }?
 )
 	assert(type(name) == "string", "Bad name")
 	assert(type(hash) == "string", "Bad hash")
 
-	local root = self:_getRoot()
+	local parent = self:_findParent(parentPath)
 	self:RemoveScript(name)
 
 	local code = ManagedPluginCode.fromSource(self._plugin, name, source, true, self:_codeOptions())
 	local installed: InstalledScript = { name = name, hash = hash, code = code }
 	self._scripts[name] = installed
 
-	code:GetScript().Parent = root
+	code:GetScript().Parent = parent
 	local _body, err = code:WaitForBodyAsync(timeoutSeconds)
 	if err then
 		if self._scripts[name] == installed then
@@ -254,6 +256,7 @@ end
 	@param name string
 	@param source string
 	@param timeoutSeconds number -- How long the Script may take to hand over its body
+	@param parentPath { string }? -- The names from the root down to the Script's parent; the root when nil
 	@return (...any) -> ...any -- The body
 	@return () -> () -- Removes the code
 ]=]
@@ -261,9 +264,10 @@ function ManagedPlugin.LoadScriptAsync(
 	self: ManagedPlugin,
 	name: string,
 	source: string,
-	timeoutSeconds: number
+	timeoutSeconds: number,
+	parentPath: { string }?
 ): ((...any) -> ...any, () -> ())
-	local root = self:_getRoot()
+	local parent = self:_findParent(parentPath)
 	local code = ManagedPluginCode.fromSource(self._plugin, name, source, false, self:_codeOptions())
 	self._runs[code] = true
 
@@ -272,7 +276,7 @@ function ManagedPlugin.LoadScriptAsync(
 		code:Destroy()
 	end
 
-	code:GetScript().Parent = root
+	code:GetScript().Parent = parent
 	local body, err = code:WaitForBodyAsync(timeoutSeconds)
 	if not body then
 		remove()
@@ -323,6 +327,20 @@ function ManagedPlugin._getRoot(self: ManagedPlugin): Instance
 		error(`{self._pluginId} has no tree to add code to`, 0)
 	end
 	return root
+end
+
+-- Code goes beside the module its file builds into, so its requires resolve the same way
+function ManagedPlugin._findParent(self: ManagedPlugin, parentPath: { string }?): Instance
+	local parent = self:_getRoot()
+	for _, name in parentPath or {} do
+		local child = parent:FindFirstChild(name)
+		if not child then
+			local path = table.concat(parentPath :: { string }, ".")
+			error(`{self._pluginId} has nothing at {path}; reinstall it from its project`, 0)
+		end
+		parent = child
+	end
+	return parent
 end
 
 function ManagedPlugin._codeOptions(self: ManagedPlugin): ManagedPluginCode.Options

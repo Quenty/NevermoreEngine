@@ -19,6 +19,11 @@ import {
   type ManagedPluginBuild,
 } from '../../plugin/managed-plugin-builder.js';
 import { ACTIONS_PLUGIN_ID } from '../../plugin/actions-plugin.js';
+import {
+  findInstancePath,
+  readSourcemapAsync,
+  type SourcemapNode,
+} from '../../plugin/rojo-sourcemap.js';
 
 export type ManagedInstallStatus = 'installed' | 'reloaded' | 'unchanged';
 
@@ -176,6 +181,30 @@ export async function ensureManagedPluginAsync(
     });
   }
   return { pluginId: reference.pluginId };
+}
+
+/**
+ * Where code from `file` runs in the plugin `reference` names: as a sibling of
+ * the instance its project builds `file` into, so its requires resolve as
+ * they do for that module. `undefined`, the plugin's root, for a plugin id or
+ * a file the project doesn't build.
+ */
+export async function findCodeParentAsync(
+  reference: PluginReference,
+  file: string | undefined,
+  readSourcemap: (
+    projectDir: string
+  ) => Promise<SourcemapNode> = readSourcemapAsync
+): Promise<string[] | undefined> {
+  if (reference.kind !== 'project' || !file) {
+    return undefined;
+  }
+  const instancePath = findInstancePath(
+    await readSourcemap(reference.projectDir),
+    reference.projectDir,
+    file
+  );
+  return instancePath?.slice(0, -1);
 }
 
 /** The nearest folder at or above `file` with a `default.project.json`. */

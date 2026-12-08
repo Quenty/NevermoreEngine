@@ -78,11 +78,11 @@ function PluginHostMessages.register(
 			end,
 			GetLogs = options.getLogs,
 			LoadScript = if type(payload.pluginId) == "string" and PluginHost.IsActionsPlugin(payload.pluginId)
-				then function(pluginId, source)
+				then function(pluginId, source, parentPath)
 					if RunService:IsRunning() then
 						error(PluginHost.EDIT_ONLY_MESSAGE, 0)
 					end
-					return pluginHost:LoadScriptAsync(pluginId, source)
+					return pluginHost:LoadScriptAsync(pluginId, source, parentPath)
 				end
 				else nil,
 		}
@@ -207,11 +207,15 @@ function PluginHostMessages._installScript(
 	if type(pluginId) ~= "string" or type(name) ~= "string" or type(hash) ~= "string" or type(source) ~= "string" then
 		return ActionReply.failure("INVALID_PAYLOAD", "installScript needs pluginId, name, hash and source strings")
 	end
+	local parentPath = payload.parentPath
+	if parentPath ~= nil and type(parentPath) ~= "table" then
+		return ActionReply.failure("INVALID_PAYLOAD", "installScript's parentPath must be a list of names")
+	end
 	if RunService:IsRunning() then
 		return ActionReply.failure("CAPABILITY_NOT_SUPPORTED", PluginHost.EDIT_ONLY_MESSAGE)
 	end
 
-	local ok, skippedOrErr = pcall(pluginHost.InstallScriptAsync, pluginHost, pluginId, name, hash, source)
+	local ok, skippedOrErr = pcall(pluginHost.InstallScriptAsync, pluginHost, pluginId, name, hash, source, parentPath)
 	if not ok then
 		return ActionReply.failure("SCRIPT_LOAD_ERROR", `{name} couldn't be added to {pluginId}: {skippedOrErr}`)
 	end

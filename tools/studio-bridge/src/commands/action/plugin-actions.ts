@@ -22,6 +22,7 @@ import {
 } from '../../messages/studio-bridge-error.js';
 import {
   ensureManagedPluginAsync,
+  findCodeParentAsync,
   resolvePluginReferenceAsync,
   type ManagedInstallDeps,
 } from '../plugin/managed-plugins.js';
@@ -52,6 +53,12 @@ export function scriptNameOf(fileOrName: string): string {
     : base;
 }
 
+export interface ResolvedActionPlugin {
+  pluginId: string;
+  /** Where `-f` goes in the plugin's tree; its root when undefined. */
+  parentPath?: string[];
+}
+
 /**
  * The plugin `--plugin` names, installed or reloaded if it names a project.
  * Without `--plugin`, `-f` names the project, and without either the plugin
@@ -60,15 +67,23 @@ export function scriptNameOf(fileOrName: string): string {
 export async function resolveActionPluginAsync(
   session: BridgeSession,
   options: { plugin?: string; file?: string; actionName: string },
-  overrides: Partial<ManagedInstallDeps> = {}
-): Promise<string> {
+  overrides: Partial<ManagedInstallDeps> = {},
+  findCodeParent: typeof findCodeParentAsync = findCodeParentAsync
+): Promise<ResolvedActionPlugin> {
   if (options.plugin !== undefined || options.file !== undefined) {
+    const reference = await resolvePluginReferenceAsync(
+      options.plugin,
+      options.file
+    );
     const { pluginId } = await ensureManagedPluginAsync(
       session,
-      await resolvePluginReferenceAsync(options.plugin, options.file),
+      reference,
       overrides
     );
-    return pluginId;
+    return {
+      pluginId,
+      parentPath: await findCodeParent(reference, options.file),
+    };
   }
 
   const plugins = await session.listPluginsAsync();
@@ -76,7 +91,7 @@ export async function resolveActionPluginAsync(
     findAction(plugin, options.actionName)
   );
   if (owners.length === 1) {
-    return owners[0].pluginId;
+    return { pluginId: owners[0].pluginId };
   }
   if (owners.length === 0) {
     throw new StudioBridgeError({
@@ -100,11 +115,15 @@ export async function resolveActionPluginAsync(
 export async function addActionFileAsync(
   session: BridgeSession,
   pluginId: string,
-  file: string
+  file: string,
+  parentPath?: string[]
 ): Promise<AddedFile> {
   const source = await readFileAsync(file);
   const name = scriptNameOf(file);
-  const hash = createHash('sha256').update(source).digest('hex');
+  const hash = createHash('sha256')
+    .update(source)
+    .update(JSON.stringify(parentPath ?? []))
+    .digest('hex');
 
   const plugin = (await session.listPluginsAsync()).find(
     (info) => info.pluginId === pluginId
@@ -114,7 +133,13 @@ export async function addActionFileAsync(
     return { name, status: 'unchanged' };
   }
 
-  const result = await session.installScriptAsync(pluginId, name, hash, source);
+  const result = await session.installScriptAsync(
+    pluginId,
+    name,
+    hash,
+    source,
+    parentPath
+  );
   return {
     name,
     status: result.skipped ? 'unchanged' : existing ? 'replaced' : 'added',

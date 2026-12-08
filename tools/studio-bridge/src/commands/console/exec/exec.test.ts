@@ -129,13 +129,14 @@ describe('execHandlerAsync', () => {
     );
   });
 
-  it('forwards the managed plugin to run in', async () => {
+  it('forwards the managed plugin, and where in it the code runs', async () => {
     const session = createMockSession({ success: true, output: [] });
 
     await execHandlerAsync(session, {
       scriptContent: 'return ...',
       args: ['world'],
       pluginId: '@quenty/my-plugin',
+      parentPath: ['modules', 'Server'],
     });
 
     expect(session.execAsync).toHaveBeenCalledWith(
@@ -144,7 +145,8 @@ describe('execHandlerAsync', () => {
       ['world'],
       undefined,
       undefined,
-      '@quenty/my-plugin'
+      '@quenty/my-plugin',
+      ['modules', 'Server']
     );
   });
 

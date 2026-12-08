@@ -222,7 +222,8 @@ export class BridgeSession extends EventEmitter {
     args?: string[],
     inputs?: Buffer[],
     runAs?: 'plugin' | 'game',
-    pluginId?: string
+    pluginId?: string,
+    parentPath?: string[]
   ): Promise<ExecResult> {
     const inputBytes = (inputs ?? []).reduce((sum, b) => sum + b.length, 0);
     if (inputBytes > MAX_EXECUTE_INPUT_BYTES) {
@@ -251,6 +252,7 @@ export class BridgeSession extends EventEmitter {
           : {}),
         ...(runAs ? { runAs } : {}),
         ...(pluginId ? { pluginId } : {}),
+        ...(parentPath ? { parentPath } : {}),
       },
       timeoutMs + EXECUTE_REPLY_GRACE_MS
     );
@@ -502,7 +504,8 @@ export class BridgeSession extends EventEmitter {
     pluginId: string,
     name: string,
     hash: string,
-    source: string
+    source: string,
+    parentPath?: string[]
   ): Promise<InstallScriptResultMessage['payload']> {
     this._assertConnected();
 
@@ -511,7 +514,13 @@ export class BridgeSession extends EventEmitter {
         type: 'installScript',
         sessionId: this._info.sessionId,
         requestId: randomUUID(),
-        payload: { pluginId, name, hash, source },
+        payload: {
+          pluginId,
+          name,
+          hash,
+          source,
+          ...(parentPath ? { parentPath } : {}),
+        },
       },
       DEFAULT_TIMEOUTS.installScript
     );

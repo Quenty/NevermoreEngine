@@ -322,24 +322,29 @@ function PluginHost.IsActionsPlugin(pluginId: string): boolean
 end
 
 --[=[
-	Adds `source` to the plugin `pluginId` for one run, as a Script at the
-	root of its tree with its own proxy `plugin`, and returns the Script's
-	body without running it. Calling the remover removes the Script, firing
-	its proxy's `Unloading`. Edit only.
+	Adds `source` to the plugin `pluginId` for one run, as a Script with its
+	own proxy `plugin`, and returns the Script's body without running it.
+	Calling the remover removes the Script, firing its proxy's `Unloading`.
+	Edit only.
 
 	@param pluginId string
 	@param source string
+	@param parentPath { string }? -- The names from the plugin's root down to the Script's parent; the root when nil
 	@return (...any) -> ...any -- The body, which takes the run's arguments
 	@return () -> () -- Removes the Script
 ]=]
-function PluginHost.LoadScriptAsync(self: PluginHost, pluginId: string, source: string): ((...any) -> ...any, () -> ())
-	return self:_getGuest(pluginId):LoadScriptAsync(EXEC_SCRIPT_NAME, source, SCRIPT_START_TIMEOUT_SECONDS)
+function PluginHost.LoadScriptAsync(
+	self: PluginHost,
+	pluginId: string,
+	source: string,
+	parentPath: { string }?
+): ((...any) -> ...any, () -> ())
+	return self:_getGuest(pluginId):LoadScriptAsync(EXEC_SCRIPT_NAME, source, SCRIPT_START_TIMEOUT_SECONDS, parentPath)
 end
 
 --[=[
 	Adds a file to the plugin `pluginId` that stays until it's replaced or the
-	plugin unloads, as a Script named `name` at the root of its tree with its
-	own proxy `plugin`. It replaces the file added as `name`, firing that
+	plugin unloads, as a Script named `name` with its own proxy `plugin`. It replaces the file added as `name`, firing that
 	one's `Unloading` first, unless that one has the same hash. Waits for the
 	file's body to run, and errors if it fails. Edit only.
 
@@ -347,6 +352,7 @@ end
 	@param name string
 	@param hash string
 	@param source string
+	@param parentPath { string }? -- The names from the plugin's root down to the Script's parent; the root when nil
 	@return boolean -- Whether it was skipped, since the same file was already added
 ]=]
 function PluginHost.InstallScriptAsync(
@@ -354,14 +360,15 @@ function PluginHost.InstallScriptAsync(
 	pluginId: string,
 	name: string,
 	hash: string,
-	source: string
+	source: string,
+	parentPath: { string }?
 ): boolean
 	local managedPlugin = self:_getGuest(pluginId)
 	if managedPlugin:GetScriptHash(name) == hash then
 		return true
 	end
 
-	managedPlugin:InstallScriptAsync(name, hash, source, SCRIPT_START_TIMEOUT_SECONDS)
+	managedPlugin:InstallScriptAsync(name, hash, source, SCRIPT_START_TIMEOUT_SECONDS, parentPath)
 	return false
 end
 

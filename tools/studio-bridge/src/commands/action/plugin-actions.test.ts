@@ -125,7 +125,8 @@ describe('runActionHandlerAsync', () => {
       PLUGIN_ID,
       'Tools',
       expect.any(String),
-      'return 1'
+      'return 1',
+      undefined
     );
     expect(first.file).toEqual({ name: 'Tools', status: 'added' });
     expect(second.file).toEqual({ name: 'Tools', status: 'unchanged' });

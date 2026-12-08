@@ -8,6 +8,7 @@ import {
   installManagedPluginAsync,
   resolvePluginReferenceAsync,
   uninstallManagedPluginAsync,
+  findCodeParentAsync,
 } from './managed-plugins.js';
 import { ACTIONS_PLUGIN_ID } from '../../plugin/actions-plugin.js';
 import { listPluginsHandlerAsync } from './list/list.js';
@@ -277,5 +278,56 @@ describe('assertNotManagedOnly', () => {
     expect(() => assertNotManagedOnly(projectPath, targeting, 'fix')).toThrow(
       /only applies to a managed plugin/
     );
+  });
+});
+
+describe('findCodeParentAsync', () => {
+  const projectDir = path.resolve('project');
+  const reference = {
+    kind: 'project' as const,
+    projectDir,
+    pluginId: 'my-plugin',
+  };
+  const readSourcemap = async () => ({
+    name: 'my-plugin',
+    children: [
+      {
+        name: 'modules',
+        children: [{ name: 'Tools', filePaths: ['src/modules/Tools.lua'] }],
+      },
+    ],
+  });
+
+  it('puts a file beside the module the project builds it into', async () => {
+    expect(
+      await findCodeParentAsync(
+        reference,
+        path.join(projectDir, 'src', 'modules', 'Tools.lua'),
+        readSourcemap
+      )
+    ).toEqual(['modules']);
+  });
+
+  it('puts code at the root without a file the project builds', async () => {
+    expect(
+      await findCodeParentAsync(
+        reference,
+        path.join(projectDir, 'Elsewhere.lua'),
+        readSourcemap
+      )
+    ).toBeUndefined();
+    expect(
+      await findCodeParentAsync(reference, undefined, readSourcemap)
+    ).toBeUndefined();
+  });
+
+  it('puts code at the root of a plugin named by id', async () => {
+    expect(
+      await findCodeParentAsync(
+        { kind: 'id', pluginId: 'my-plugin' },
+        'Tools.lua',
+        readSourcemap
+      )
+    ).toBeUndefined();
   });
 });

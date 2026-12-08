@@ -48,13 +48,13 @@ export async function runActionHandlerAsync(
 ): Promise<RunActionResult> {
   assertEditSession(session);
 
-  const pluginId = await resolveActionPluginAsync(session, {
+  const { pluginId, parentPath } = await resolveActionPluginAsync(session, {
     plugin: options.plugin,
     file: options.file,
     actionName: options.name,
   });
   const file = options.file
-    ? await addActionFileAsync(session, pluginId, options.file)
+    ? await addActionFileAsync(session, pluginId, options.file, parentPath)
     : undefined;
 
   const plugin = (await session.listPluginsAsync()).find(

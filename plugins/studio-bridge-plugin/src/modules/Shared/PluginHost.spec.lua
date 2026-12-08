@@ -123,6 +123,38 @@ describe("PluginHost.LoadScriptAsync", function()
 		controller:Destroy()
 	end)
 
+	it("should run the code under the instance parentPath names, beside a module there", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		local modules = Instance.new("Folder")
+		modules.Name = "modules"
+		modules.Parent = tree
+		local server = Instance.new("Folder")
+		server.Name = "Server"
+		server.Parent = modules
+		host:Install("plugin-a", "hash-1", { tree })
+
+		local body, remove = host:LoadScriptAsync("plugin-a", "return script.Parent", { "modules", "Server" })
+
+		expect(body()).toBe(server)
+
+		remove()
+		controller:Destroy()
+	end)
+
+	it("should refuse a parentPath the plugin's tree doesn't have", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install("plugin-a", "hash-1", { controller.newTree() })
+
+		expect(function()
+			host:LoadScriptAsync("plugin-a", "return 1", { "modules", "Missing" })
+		end).toThrow("plugin-a has nothing at modules.Missing")
+
+		controller:Destroy()
+	end)
+
 	it("should fire the run's Unloading and remove its Script when removed", function()
 		local controller = PluginHostTestUtils.setup()
 		local host = controller.newHost()
@@ -220,6 +252,29 @@ describe("PluginHost.InstallScriptAsync", function()
 		local registration = (host:GetPlugin("plugin-a") :: any):GetRegistration("Ping")
 		expect(registration).never.toBeNil()
 		expect(registration.handler()).toEqual({ parent = tree.Name })
+
+		controller:Destroy()
+	end)
+
+	it("should add the file under the instance parentPath names", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		local modules = Instance.new("Folder")
+		modules.Name = "modules"
+		modules.Parent = tree
+		host:Install("plugin-a", "hash-1", { tree })
+
+		host:InstallScriptAsync(
+			"plugin-a",
+			"Tools",
+			"hash-1",
+			'plugin.__studioBridgeHost:RegisterHandler({ Name = "Ping", Description = "", Args = {} }, function() return { parent = script.Parent.Name } end)',
+			{ "modules" }
+		)
+
+		local registration = (host:GetPlugin("plugin-a") :: any):GetRegistration("Ping")
+		expect(registration.handler()).toEqual({ parent = "modules" })
 
 		controller:Destroy()
 	end)
