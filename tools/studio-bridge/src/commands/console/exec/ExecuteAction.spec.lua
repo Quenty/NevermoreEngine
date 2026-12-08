@@ -241,3 +241,58 @@ describe("ExecuteAction.register()", function()
 		controller:Destroy()
 	end)
 end)
+
+describe("ExecuteAction.handleExecute() with a pluginId", function()
+	it("should run the body the plugin loaded with the args, then remove it", function()
+		local calls = {}
+		local result = ExecuteAction.handleExecute(
+			{ script = "return ...", pluginId = "plugin-a", args = { "a", "b" } },
+			nil,
+			function(pluginId, source)
+				table.insert(calls, `load {pluginId} {source}`)
+				return function(...)
+					return `ran in {pluginId}`, ...
+				end, function()
+					table.insert(calls, "remove")
+				end
+			end
+		)
+
+		expect(result.success).toEqual(true)
+		expect(result.returnValues).toEqual({ "ran in plugin-a", "a", "b" })
+		expect(calls).toEqual({ "load plugin-a return ...", "remove" })
+	end)
+
+	it("should report a plugin the code can't be loaded into", function()
+		local result = ExecuteAction.handleExecute({ script = "return 1", pluginId = "plugin-a" }, nil, function()
+			error("plugin-a isn't installed in this session.", 0)
+		end)
+
+		expect(result).toEqual({
+			success = false,
+			error = "plugin-a isn't installed in this session.",
+			code = "SCRIPT_LOAD_ERROR",
+			ranAs = "plugin",
+		})
+	end)
+
+	it("should refuse when the session can't load code into a plugin", function()
+		local result = ExecuteAction.handleExecute({ script = "return 1", pluginId = "plugin-a" })
+
+		expect(result.success).toEqual(false)
+		expect(result.error).toContain("Edit only")
+	end)
+
+	it("should refuse --run-as game with a plugin", function()
+		local result = ExecuteAction.handleExecute(
+			{ script = "return 1", pluginId = "plugin-a", runAs = "game" },
+			nil,
+			function()
+				error("should not load", 0)
+			end
+		)
+
+		expect(result.success).toEqual(false)
+		expect(result.error).toContain("not both")
+	end)
+end)

@@ -103,6 +103,106 @@ describe("PluginHost.GetProxy", function()
 	end)
 end)
 
+describe("PluginHost.LoadScriptAsync", function()
+	it("should run the code at the plugin's root with its own proxy, and hand back its body", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		host:Install("plugin-a", "hash-1", { tree })
+
+		local body, remove =
+			host:LoadScriptAsync("plugin-a", "return script.Parent, plugin, plugin == ..., select('#', ...)")
+		local parent, proxy, _isSame, count = body("a", "b")
+
+		expect(parent).toBe(tree)
+		expect(tostring(proxy)).toEqual("plugin-a")
+		expect(proxy).never.toBe(host:GetProxy(tree))
+		expect(count).toEqual(2)
+
+		remove()
+		controller:Destroy()
+	end)
+
+	it("should fire the run's Unloading and remove its Script when removed", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		host:Install("plugin-a", "hash-1", { tree })
+		local pluginUnloaded = false
+		host:GetProxy(tree).Unloading:Connect(function()
+			pluginUnloaded = true
+		end)
+
+		local body, remove = host:LoadScriptAsync("plugin-a", "return plugin, script")
+		local proxy, runScript = body()
+		local runUnloaded = false
+		proxy.Unloading:Connect(function()
+			runUnloaded = true
+		end)
+		remove()
+
+		expect(runUnloaded).toEqual(true)
+		expect(pluginUnloaded).toEqual(false)
+		expect(runScript.Parent).toBeNil()
+
+		controller:Destroy()
+	end)
+
+	it("should drop the handlers the run registered once it's removed", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install("plugin-a", "hash-1", { controller.newTree() })
+
+		local body, remove = host:LoadScriptAsync(
+			"plugin-a",
+			'plugin.__studioBridgeHost:RegisterHandler({ Name = "Ping", Description = "", Args = {} }, function() return {} end)'
+		)
+		body()
+		local managedPlugin = host:GetPlugin("plugin-a") :: any
+		expect(managedPlugin:GetRegistration("Ping")).never.toBeNil()
+
+		remove()
+
+		expect(managedPlugin:GetRegistration("Ping")).toBeNil()
+
+		controller:Destroy()
+	end)
+
+	it("should refuse studio-bridge's own actions", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install(PluginHost.ACTIONS_PLUGIN_ID, "hash-1", { controller.newTree() })
+
+		expect(function()
+			host:LoadScriptAsync(PluginHost.ACTIONS_PLUGIN_ID, "return 1")
+		end).toThrow("No code can be added")
+
+		controller:Destroy()
+	end)
+
+	it("should refuse a plugin that isn't installed", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+
+		expect(function()
+			host:LoadScriptAsync("plugin-a", "return 1")
+		end).toThrow("plugin-a isn't installed")
+
+		controller:Destroy()
+	end)
+
+	it("should refuse in a playtest host", function()
+		local controller = PluginHostTestUtils.setup()
+		local planted = controller.maid:Add(PluginHost.newPlanted())
+
+		expect(function()
+			planted:LoadScriptAsync("plugin-a", "return 1")
+		end).toThrow("Edit only")
+
+		controller:Destroy()
+	end)
+end)
+
 describe("PluginHost.Uninstall", function()
 	it("should unload the plugin and report whether it was installed", function()
 		local controller = PluginHostTestUtils.setup()

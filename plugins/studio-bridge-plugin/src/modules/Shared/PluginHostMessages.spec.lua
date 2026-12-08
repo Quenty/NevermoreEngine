@@ -7,6 +7,7 @@ local require = require(script.Parent.loader).load(script)
 
 local ActionRouter = require("ActionRouter")
 local Jest = require("Jest")
+local PluginHost = require("PluginHost")
 local PluginHostMessages = require("PluginHostMessages")
 local PluginHostTestUtils = require("PluginHostTestUtils")
 local StudioBridgeRegistry = require("StudioBridgeRegistry")
@@ -175,6 +176,26 @@ describe("invokeAction", function()
 		controller.dispatch("invokeAction", { pluginId = "plugin-a", name = "ping", payload = {} })
 
 		expect(controller.sent[1].payload).toEqual({ from = "a" })
+
+		controller:Destroy()
+	end)
+
+	it("should give only studio-bridge's own actions LoadScript", function()
+		local controller = setup()
+		local hasLoadScript = {}
+		controller.installWithHandler(PluginHost.ACTIONS_PLUGIN_ID, "ping", function(_payload, context)
+			hasLoadScript.actions = context.LoadScript ~= nil
+			return {}
+		end)
+		controller.installWithHandler("plugin-a", "ping", function(_payload, context)
+			hasLoadScript.guest = context.LoadScript ~= nil
+			return {}
+		end)
+
+		controller.dispatch("invokeAction", { pluginId = PluginHost.ACTIONS_PLUGIN_ID, name = "ping", payload = {} })
+		controller.dispatch("invokeAction", { pluginId = "plugin-a", name = "ping", payload = {} })
+
+		expect(hasLoadScript).toEqual({ actions = true, guest = false })
 
 		controller:Destroy()
 	end)

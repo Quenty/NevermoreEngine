@@ -13,7 +13,8 @@
 	- `invokeAction` runs the handler `name` that the plugin `pluginId`
 	  registered, with `payload`. Each plugin's names are its own, so one
 	  plugin can't answer for another. The reply is the handler's, typed by
-	  its definition's `ResponseType`.
+	  its definition's `ResponseType`. Only studio-bridge's own actions get
+	  `LoadScript` in their context, to run code in another plugin.
 
 	@class PluginHostMessages
 ]=]
@@ -67,6 +68,14 @@ function PluginHostMessages.register(
 				return router:Compile(source, chunkName)
 			end,
 			GetLogs = options.getLogs,
+			LoadScript = if type(payload.pluginId) == "string" and PluginHost.IsActionsPlugin(payload.pluginId)
+				then function(pluginId, source)
+					if RunService:IsRunning() then
+						error(PluginHost.EDIT_ONLY_MESSAGE, 0)
+					end
+					return pluginHost:LoadScriptAsync(pluginId, source)
+				end
+				else nil,
 		}
 		return PluginHostMessages._invokeAction(pluginHost, payload, context)
 	end)

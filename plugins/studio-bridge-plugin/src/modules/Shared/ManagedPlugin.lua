@@ -1,11 +1,15 @@
 --!strict
 --[=[
-	One plugin a [PluginHost] runs: its tree, the proxy `plugin` its scripts
-	get, and the handlers they register through [StudioBridgeRegistry].
+	One plugin a [PluginHost] runs: the [ManagedPluginCode] installed into it,
+	and the handlers that code registers through [StudioBridgeRegistry].
 
-	Destroying it unloads the plugin: its `Unloading` fires, then what it created
-	through its `plugin` is destroyed, its handlers are dropped, and its tree is
-	destroyed, which stops its scripts.
+	Its own tree is one piece of code. Each `console exec --plugin` run is
+	another, parented to the plugin's root,
+	each with its own proxy `plugin` and `Unloading`. Handler names belong to
+	the plugin, so a name is taken whichever piece registered it.
+
+	Destroying it unloads the plugin: every piece is removed, the added ones
+	first, then its own tree.
 
 	In a playtest the host planted itself into there is no `Plugin`. Its proxy
 	then offers `Unloading` and the registry's host, and errors on the rest.
@@ -15,12 +19,7 @@
 
 local require = require(script.Parent.loader).load(script)
 
-local HttpService = game:GetService("HttpService")
-
-local Maid = require("Maid")
-local ManagedPluginProxy = require("ManagedPluginProxy")
-local Signal = require("Signal")
-local StudioBridgeHostConstants = require("StudioBridgeHostConstants")
+local ManagedPluginCode = require("ManagedPluginCode")
 local StudioBridgeTypes = require("StudioBridgeTypes")
 
 local ManagedPlugin = {}
@@ -34,14 +33,14 @@ export type Registration = {
 
 export type ManagedPlugin = typeof(setmetatable(
 	{} :: {
+		_plugin: Plugin?,
 		_pluginId: string,
 		_hash: string,
-		_roots: { Instance },
 		_templates: { Instance },
-		_createdMaid: any, -- Maid.Maid
-		_unloading: any, -- Signal.Signal<>
+		_main: ManagedPluginCode.ManagedPluginCode,
+		_root: Instance?,
+		_runs: { [ManagedPluginCode.ManagedPluginCode]: true },
 		_registrations: { [string]: Registration },
-		_proxy: any,
 	},
 	{} :: typeof({ __index = ManagedPlugin })
 ))
@@ -63,31 +62,17 @@ function ManagedPlugin.new(plugin: Plugin?, pluginId: string, hash: string, root
 
 	local self: ManagedPlugin = setmetatable({} :: any, ManagedPlugin)
 
+	self._plugin = plugin
 	self._pluginId = pluginId
 	self._hash = hash
-	self._roots = table.clone(roots)
 	self._templates = {}
 	for _, root in roots do
 		table.insert(self._templates, root:Clone())
 	end
-	self._createdMaid = Maid.new()
-	self._unloading = Signal.new()
+	self._root = roots[1]
+	self._runs = {}
 	self._registrations = {}
-
-	local host: StudioBridgeTypes.Host = {
-		Version = StudioBridgeHostConstants.HOST_INTERFACE_VERSION,
-		RegisterHandler = function(_host, definition, handler)
-			return self:_registerHandler(definition, handler)
-		end,
-	}
-
-	self._proxy = ManagedPluginProxy.new(plugin or ManagedPlugin._createMissingPlugin(), {
-		scope = pluginId,
-		loadId = HttpService:GenerateGUID(false),
-		maid = self._createdMaid,
-		unloading = self._unloading,
-		host = host,
-	})
+	self._main = ManagedPluginCode.new(plugin, roots, self:_codeOptions())
 
 	return self
 end
@@ -107,12 +92,12 @@ function ManagedPlugin.GetHash(self: ManagedPlugin): string
 end
 
 --[=[
-	The `plugin` this plugin's scripts get.
+	The `plugin` the plugin's own scripts get.
 
 	@return table
 ]=]
 function ManagedPlugin.GetProxy(self: ManagedPlugin): any
-	return self._proxy
+	return self._main:GetProxy()
 end
 
 --[=[
@@ -139,18 +124,65 @@ function ManagedPlugin.GetRegistration(self: ManagedPlugin, name: string): Regis
 end
 
 --[=[
-	Whether `instance` is part of this plugin's tree.
+	The piece of code `instance` is part of, if it's part of this plugin.
+
+	@param instance Instance
+	@return ManagedPluginCode?
+]=]
+function ManagedPlugin.FindCode(self: ManagedPlugin, instance: Instance): ManagedPluginCode.ManagedPluginCode?
+	-- Added code sits inside the plugin's own tree, so it's checked first
+	for code in self._runs do
+		if code:IsInTree(instance) then
+			return code
+		end
+	end
+	return if self._main:IsInTree(instance) then self._main else nil
+end
+
+--[=[
+	Whether `instance` is part of this plugin.
 
 	@param instance Instance
 	@return boolean
 ]=]
 function ManagedPlugin.IsInTree(self: ManagedPlugin, instance: Instance): boolean
-	for _, root in self._roots do
-		if instance == root or instance:IsDescendantOf(root) then
-			return true
-		end
+	return self:FindCode(instance) ~= nil
+end
+
+--[=[
+	Adds code for one run, as a Script named `name`, and returns its body
+	without running it. Calling the remover removes the code, firing its
+	`Unloading`.
+
+	@param name string
+	@param source string
+	@param timeoutSeconds number -- How long the Script may take to hand over its body
+	@return (...any) -> ...any -- The body
+	@return () -> () -- Removes the code
+]=]
+function ManagedPlugin.LoadScriptAsync(
+	self: ManagedPlugin,
+	name: string,
+	source: string,
+	timeoutSeconds: number
+): ((...any) -> ...any, () -> ())
+	local root = self:_getRoot()
+	local code = ManagedPluginCode.fromSource(self._plugin, name, source, false, self:_codeOptions())
+	self._runs[code] = true
+
+	local function remove()
+		self._runs[code] = nil
+		code:Destroy()
 	end
-	return false
+
+	code:GetScript().Parent = root
+	local body, err = code:WaitForBodyAsync(timeoutSeconds)
+	if not body then
+		remove()
+		error(err or "The script handed over no body", 0)
+	end
+
+	return body, remove
 end
 
 --[=[
@@ -173,29 +205,33 @@ end
 	Unloads the plugin.
 ]=]
 function ManagedPlugin.Destroy(self: ManagedPlugin)
-	self._unloading:Fire()
-	self._createdMaid:DoCleaning()
+	for code in table.clone(self._runs) do
+		self._runs[code] = nil
+		code:Destroy()
+	end
+	self._main:Destroy()
 	table.clear(self._registrations)
 
-	for _, root in self._roots do
-		root:Destroy()
-	end
 	for _, template in self._templates do
 		template:Destroy()
 	end
-
-	self._unloading:Destroy()
 end
 
-function ManagedPlugin._createMissingPlugin(): any
-	return setmetatable({}, {
-		__index = function(_, key: any)
-			error(
-				`plugin.{tostring(key)} isn't available in a playtest Studio doesn't load plugins into. Turn on "Load user plugins on playtest" to use it.`,
-				2
-			)
+function ManagedPlugin._getRoot(self: ManagedPlugin): Instance
+	local root = self._root
+	if not (root and root.Parent) then
+		error(`{self._pluginId} has no tree to add code to`, 0)
+	end
+	return root
+end
+
+function ManagedPlugin._codeOptions(self: ManagedPlugin): ManagedPluginCode.Options
+	return {
+		pluginId = self._pluginId,
+		registerHandler = function(definition, handler)
+			return self:_registerHandler(definition, handler)
 		end,
-	})
+	}
 end
 
 function ManagedPlugin._registerHandler(
@@ -208,7 +244,7 @@ function ManagedPlugin._registerHandler(
 
 	local name = definition.Name
 	if self._registrations[name] then
-		error(`'{name}' is already registered by {self._pluginId}`, 2)
+		error(`'{name}' is already registered by {self._pluginId}`, 3)
 	end
 
 	local registration: Registration = {

@@ -129,6 +129,25 @@ describe('execHandlerAsync', () => {
     );
   });
 
+  it('forwards the managed plugin to run in', async () => {
+    const session = createMockSession({ success: true, output: [] });
+
+    await execHandlerAsync(session, {
+      scriptContent: 'return ...',
+      args: ['world'],
+      pluginId: '@quenty/my-plugin',
+    });
+
+    expect(session.execAsync).toHaveBeenCalledWith(
+      'return ...',
+      undefined,
+      ['world'],
+      undefined,
+      undefined,
+      '@quenty/my-plugin'
+    );
+  });
+
   it('forwards --run-as and reports where the code ran', async () => {
     const session = createMockSession({
       success: true,

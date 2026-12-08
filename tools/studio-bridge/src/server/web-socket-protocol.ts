@@ -510,6 +510,8 @@ export type ExecuteRequest = {
   /** Base64 files, passed to the script as buffers in `...` before `args`. */
   inputs?: string[];
   runAs?: RunAs;
+  /** Run the code as one of this managed plugin's Scripts. Edit only. */
+  pluginId?: string;
 };
 
 export type RunAs = 'plugin' | 'game' | 'mcp';

@@ -11,7 +11,7 @@ import { BuildContext } from '@quenty/nevermore-template-helpers/build';
 import { resolvePackagePath } from '@quenty/nevermore-template-helpers/resolve-template-path';
 import { StudioBridgeError } from '../messages/studio-bridge-error.js';
 
-const PROJECT_FILE_NAME = 'default.project.json';
+export const MANAGED_PLUGIN_PROJECT_FILE = 'default.project.json';
 
 const transformScriptPath = resolvePackagePath(
   import.meta.url,
@@ -70,14 +70,14 @@ export async function buildManagedPluginAsync(
 ): Promise<ManagedPluginBuild> {
   const deps = { ...defaultDeps, ...overrides };
   const resolvedDir = path.resolve(projectDir);
-  const projectPath = path.join(resolvedDir, PROJECT_FILE_NAME);
+  const projectPath = path.join(resolvedDir, MANAGED_PLUGIN_PROJECT_FILE);
 
   try {
     await fs.access(projectPath);
   } catch {
     throw new StudioBridgeError({
       code: 'MANAGED_PLUGIN_NOT_FOUND',
-      message: `${projectDir} has no ${PROJECT_FILE_NAME}, so it can't be built as a plugin.`,
+      message: `${projectDir} has no ${MANAGED_PLUGIN_PROJECT_FILE}, so it can't be built as a plugin.`,
       fix: 'Pass the folder of a Rojo project.',
     });
   }

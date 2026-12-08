@@ -82,6 +82,8 @@ studio-bridge console exec --file test.lua
 studio-bridge console exec 'return game.PlaceId' --format json
 studio-bridge console exec -f spawn-npc.lua -- Goblin 3
 studio-bridge console exec -f load-map.lua --input europe-15m.json.zst -- europe
+studio-bridge console exec --plugin plugins/my-plugin 'return require(script.Parent.loader).load(script)("Greeter").greet(...)' -- world
+studio-bridge console exec --plugin -f plugins/my-plugin/scripts/try-it.lua
 ```
 
 | Option | Alias | Description |
@@ -92,6 +94,7 @@ studio-bridge console exec -f load-map.lua --input europe-15m.json.zst -- europe
 | `--script-timeout` | — | Cancel the script after this many milliseconds (default: 120000) |
 | `--allow-edit` | — | Change Edit even while a playtest of it runs |
 | `--input <file>` | — | Send a file with the script, which receives it as a `buffer` in `...` before any args (`local data, region = ...`). Repeat for more files, up to 192 MiB in all |
+| `--plugin [path]` | — | Run the code inside a [managed plugin](#managed-plugins) (see below) |
 | `-- <args..>` | — | Passed to the script as `...`, as strings (`local name, count = ...`) |
 
 Output includes everything logged while the script runs, including prints from modules it requires and from threads it starts. A runtime error comes with a traceback. A script that runs past `--script-timeout` is cancelled, so the scripts queued behind it still run. While a playtest is running, `exec` on Edit is refused, since the playtest runs a copy and would not see the change; target the playtest with `--context server` or `--context client` instead.
@@ -105,6 +108,8 @@ Output includes everything logged while the script runs, including prints from m
 | `mcp` | Studio's MCP Assistant sandbox | refused for the game's own modules | wherever Studio's MCP server reaches that Studio; takes no args or `--input` |
 
 Without `--run-as` the code runs in the plugin, or, in a playtest Studio loads no plugins into, as game code in the bridge planted there, which only runs code compiled when the playtest started. A plugin that does load into the playtest replaces that bridge.
+
+`--plugin` runs the code as one more of a managed plugin's Scripts, at the root of its tree, so `require` resolves through that plugin's own loader and `node_modules` the way its code does, and `plugin` is a stand-in of its own whose `Unloading` fires when the run ends. It takes a Rojo project folder, which is installed first, or reloaded if its build changed; the id of a plugin `plugin list` shows; or no value, to find the project from `--file` (the nearest folder above the file with a `default.project.json`). Put the path right after `--plugin`, since a value there is read as the path. It runs in Edit only, takes no `--run-as`, and can't target studio-bridge's own actions. Args, `--input`, return values, output and `--script-timeout` work as without it.
 
 ### `console logs`
 

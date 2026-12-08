@@ -74,9 +74,26 @@ The `plugin` global reaches Scripts only. A ModuleScript reads `nil`, even insid
 | `console exec --plugin [path] ...` | The same code, run as one of that plugin's Scripts | One run, then its `Unloading` fires |
 | `action run [--plugin X] [-f file] Name` | An action, from a pushed file or one the plugin registered itself | Until it's replaced by a new hash, or the plugin unloads |
 
-`--plugin` with no path finds the plugin from `-f`: the nearest `default.project.json` whose tree
-contains the file. An exec and an action differ only in how long they last. Both run as plugin
+`--plugin` with no path finds the plugin from `-f`: the nearest folder above the file with a
+`default.project.json`. An exec and an action differ only in how long they last. Both run as plugin
 Scripts and both use the registry, so anything that works in one works in the other.
+
+The host installs each of these as one more piece of the plugin's code, beside the plugin's own
+tree. Each piece gets its own proxy `plugin`, and removing a piece fires its `Unloading` and drops
+what it created and registered, without touching the rest of the plugin:
+
+- **The code becomes a `RunContext` `Plugin` Script at the root of the plugin's tree**, so
+  `script.Parent` is the root and its `require`s resolve like the plugin's own scripts.
+- **Its first line hands its body to the host**, on the same line as the code so line numbers stay
+  the same. For an exec run, the host gives the body to `execute`, which runs it the way it runs
+  any code: one at a time, with the timeout, the output it captures and the return values it
+  serializes. Then the host removes the Script.
+
+Running code inside another plugin is the host's to grant. Only studio-bridge's own actions get
+the call that does it, in the context of each request routed to them, and the host refuses to add
+code to studio-bridge's own actions, so a guest can neither run code in another plugin nor reach
+code into ours. Guests share one Luau VM with plugin security, so this keeps the API apart rather
+than sandboxing them.
 
 ## Not covered yet
 

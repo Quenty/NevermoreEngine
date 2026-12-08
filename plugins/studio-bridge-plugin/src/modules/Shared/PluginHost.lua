@@ -9,6 +9,11 @@
 	line asks [ManagedPluginProxyProvider], which the host also parents there,
 	for the [ManagedPluginProxy] that stands in for `plugin`.
 
+	The host can also add code to a plugin it runs, as one more of the plugin's
+	Scripts with its own proxy: a `console exec --plugin` run. Only
+	studio-bridge's own actions can ask for that, and no code can be added to
+	them, so a plugin never runs code in another.
+
 	A playtest can't deserialize a plugin, so the host plants the plugins a
 	playtest needs into it before it starts, and the host in each playtest
 	session starts them by calling their `PluginEntry` module rather than
@@ -20,23 +25,31 @@
 local require = require(script.Parent.loader).load(script)
 
 local ManagedPlugin = require("ManagedPlugin")
+local ManagedPluginCode = require("ManagedPluginCode")
 local StudioBridgeLogUtils = require("StudioBridgeLogUtils")
 
 local PLANTED_FOLDER_NAME = "StudioBridgePlaytestPlugins"
 local PLAYTEST_ID_ATTRIBUTE = "PlaytestId"
 local HASH_ATTRIBUTE = "Hash"
 local ENTRY_MODULE_NAME = "PluginEntry"
+local EXEC_SCRIPT_NAME = "StudioBridgeExec"
+local SCRIPT_START_TIMEOUT_SECONDS = 10
 
 local PluginHost = {}
 PluginHost.ClassName = "PluginHost"
 PluginHost.__index = PluginHost
 PluginHost.PLANTED_FOLDER_NAME = PLANTED_FOLDER_NAME
 
+-- studio-bridge's own actions, which alone may add code to other plugins
+PluginHost.ACTIONS_PLUGIN_ID = "@quenty/studio-bridge-actions-plugin"
+PluginHost.EDIT_ONLY_MESSAGE =
+	"Code runs in a managed plugin in Edit only, and this is a playtest. Target the Edit session with --context edit."
+
 export type PluginHost = typeof(setmetatable(
 	{} :: {
 		_plugin: Plugin?,
 		_container: Instance?,
-		_proxyProvider: any,
+		_clearProxyProviderHost: (() -> ())?,
 		_plugins: { [string]: ManagedPlugin.ManagedPlugin },
 	},
 	{} :: typeof({ __index = PluginHost })
@@ -60,10 +73,14 @@ function PluginHost.new(plugin: Plugin, container: Instance, proxyProviderModule
 	local self = PluginHost._new(plugin, container)
 
 	proxyProviderModule.Parent = container
-	self._proxyProvider = (require :: any)(proxyProviderModule)
-	self._proxyProvider.SetGetProxy(function(guestScript: Instance)
-		return self:GetProxy(guestScript)
-	end)
+	self._clearProxyProviderHost = (require :: any)(proxyProviderModule).SetHost({
+		GetProxy = function(guestScript: Instance)
+			return self:GetProxy(guestScript)
+		end,
+		RunBody = function(guestScript: Instance, body: (...any) -> ...any)
+			self:_findCode(guestScript):RunBody(body)
+		end,
+	})
 
 	return self
 end
@@ -83,7 +100,7 @@ function PluginHost._new(plugin: Plugin?, container: Instance?): PluginHost
 
 	self._plugin = plugin
 	self._container = container
-	self._proxyProvider = nil
+	self._clearProxyProviderHost = nil
 	self._plugins = {}
 
 	return self
@@ -278,13 +295,62 @@ end
 	@return table
 ]=]
 function PluginHost.GetProxy(self: PluginHost, guestScript: Instance): any
+	return self:_findCode(guestScript):GetProxy()
+end
+
+function PluginHost._findCode(self: PluginHost, guestScript: Instance): ManagedPluginCode.ManagedPluginCode
 	for _, managedPlugin in self._plugins do
-		if managedPlugin:IsInTree(guestScript) then
-			return managedPlugin:GetProxy()
+		local code = managedPlugin:FindCode(guestScript)
+		if code then
+			return code
 		end
 	end
 
-	error(`{guestScript:GetFullName()} isn't part of a plugin studio-bridge runs`, 2)
+	error(`{guestScript:GetFullName()} isn't part of a plugin studio-bridge runs`, 3)
+end
+
+--[=[
+	Whether `pluginId` is studio-bridge's own actions, the one plugin allowed
+	to add code to others.
+
+	@param pluginId string
+	@return boolean
+]=]
+function PluginHost.IsActionsPlugin(pluginId: string): boolean
+	return pluginId == PluginHost.ACTIONS_PLUGIN_ID
+end
+
+--[=[
+	Adds `source` to the plugin `pluginId` for one run, as a Script at the
+	root of its tree with its own proxy `plugin`, and returns the Script's
+	body without running it. Calling the remover removes the Script, firing
+	its proxy's `Unloading`. Edit only.
+
+	@param pluginId string
+	@param source string
+	@return (...any) -> ...any -- The body, which takes the run's arguments
+	@return () -> () -- Removes the Script
+]=]
+function PluginHost.LoadScriptAsync(self: PluginHost, pluginId: string, source: string): ((...any) -> ...any, () -> ())
+	return self:_getGuest(pluginId):LoadScriptAsync(EXEC_SCRIPT_NAME, source, SCRIPT_START_TIMEOUT_SECONDS)
+end
+
+-- A plugin code can be added to: installed in Edit, and not studio-bridge's own actions
+function PluginHost._getGuest(self: PluginHost, pluginId: string): ManagedPlugin.ManagedPlugin
+	assert(type(pluginId) == "string", "Bad pluginId")
+
+	if not self._container then
+		error(PluginHost.EDIT_ONLY_MESSAGE, 0)
+	end
+	if PluginHost.IsActionsPlugin(pluginId) then
+		error(`No code can be added to {pluginId}, studio-bridge's own actions.`, 0)
+	end
+
+	local managedPlugin = self._plugins[pluginId]
+	if not managedPlugin then
+		error(`{pluginId} isn't installed in this session.`, 0)
+	end
+	return managedPlugin
 end
 
 --[=[
@@ -295,8 +361,9 @@ function PluginHost.Destroy(self: PluginHost)
 		self:Uninstall(pluginId)
 	end
 
-	if self._proxyProvider then
-		self._proxyProvider.SetGetProxy(nil)
+	if self._clearProxyProviderHost then
+		self._clearProxyProviderHost()
+		self._clearProxyProviderHost = nil
 	end
 end
 

@@ -15,6 +15,10 @@
 	  output from required modules and from threads the script starts comes back.
 	- Marshals everything the script returns onto `payload.returnValues`, so a
 	  caller reads a result as a value instead of scraping it out of the output.
+	- With `payload.pluginId`, runs the code as one of that managed plugin's
+	  Scripts, which the host adds through the context's `LoadScript` and
+	  removes once the run ends, so `require` resolves the way that plugin's own
+	  code does.
 
 	Compiles through the context's `Compile`, which still works in a playtest's
 	client where `loadstring` does not exist.
@@ -41,6 +45,8 @@ local NO_PLUGIN_MESSAGE =
 local NOT_RUNNING_MESSAGE =
 	"--run-as game needs a running playtest. Run 'studio-bridge playtest start', then add --context server."
 local CANCELLED_MESSAGE = "studio-bridge reloaded its actions before this script ran, so it didn't run. Run it again."
+local NO_LOAD_SCRIPT_MESSAGE =
+	"This session can't run code in a managed plugin. Code runs in a managed plugin in Edit only, so target the Edit session."
 
 local MIN_OUTPUT_WAIT_FRAMES = 3
 local MAX_OUTPUT_WAIT_FRAMES = 30
@@ -51,6 +57,7 @@ local OWN_FRAME_PREFIX = string.match(debug.traceback(), "^([^\n]-):%d+")
 local ExecuteAction = {}
 
 type Compile = (source: string, chunkName: string?) -> (any, string?)
+type LoadScript = (pluginId: string, source: string) -> ((...any) -> ...any, () -> ())
 
 type QueuedRequest = {
 	payload: { [string]: any },
@@ -108,10 +115,15 @@ end
 
 	@param payload { [string]: any }
 	@param compile Compile? -- Defaults to `loadstring`
+	@param loadScript LoadScript? -- Adds code to a managed plugin, for `payload.pluginId`
 	@return { [string]: any }
 ]=]
-function ExecuteAction.handleExecute(payload: { [string]: any }, compile: Compile?): { [string]: any }
-	return ExecuteAction._handleExecute(payload, compile or loadstring :: any, nil)
+function ExecuteAction.handleExecute(
+	payload: { [string]: any },
+	compile: Compile?,
+	loadScript: LoadScript?
+): { [string]: any }
+	return ExecuteAction._handleExecute(payload, compile or loadstring :: any, nil, loadScript)
 end
 
 function ExecuteAction._cancelQueue()
@@ -140,7 +152,12 @@ function ExecuteAction._processQueue()
 
 	while #queue > 0 do
 		local request = table.remove(queue, 1) :: QueuedRequest
-		local response = ExecuteAction._handleExecute(request.payload, request.context.Compile, request.receivedAt)
+		local response = ExecuteAction._handleExecute(
+			request.payload,
+			request.context.Compile,
+			request.receivedAt,
+			request.context.LoadScript
+		)
 		ExecuteAction._reply(request.context, response)
 	end
 
@@ -159,11 +176,25 @@ end
 function ExecuteAction._handleExecute(
 	payload: { [string]: any },
 	compile: Compile,
-	receivedAt: number?
+	receivedAt: number?,
+	loadScript: LoadScript?
 ): { [string]: any }
 	local code = payload and (payload.script or payload.code)
 	if type(code) ~= "string" then
 		return { success = false, error = "Missing code in execute request", code = "SCRIPT_LOAD_ERROR" }
+	end
+
+	local pluginId = payload.pluginId
+	if pluginId ~= nil and type(pluginId) ~= "string" then
+		return { success = false, error = "pluginId must be a string", code = "SCRIPT_LOAD_ERROR" }
+	elseif pluginId and payload.runAs == "game" then
+		return {
+			success = false,
+			error = "Code runs either in a managed plugin or as the game, not both. Drop --plugin or --run-as game.",
+			code = "SCRIPT_LOAD_ERROR",
+		}
+	elseif pluginId and not loadScript then
+		return { success = false, error = NO_LOAD_SCRIPT_MESSAGE, code = "SCRIPT_LOAD_ERROR" }
 	end
 
 	local canPlant = ExecuteAction._canPlantScripts()
@@ -194,12 +225,25 @@ function ExecuteAction._handleExecute(
 		return { success = false, error = `Script {argsErr}`, code = "SCRIPT_LOAD_ERROR" }
 	end
 
+	local removeScript: (() -> ())? = nil
+	if pluginId and loadScript then
+		local loadOk, body, remove = pcall(loadScript, pluginId, code)
+		if not loadOk then
+			return { success = false, error = tostring(body), code = "SCRIPT_LOAD_ERROR", ranAs = ranAs }
+		end
+		fn = body
+		removeScript = remove
+	end
+
 	local timeoutMs = payload.timeoutMs
 	local timeoutSeconds = if type(timeoutMs) == "number" then timeoutMs / 1000 else nil
 	-- The caller's timeout started when it sent the request, not when its turn came
 	if timeoutSeconds and receivedAt then
 		timeoutSeconds -= os.clock() - receivedAt
 		if timeoutSeconds <= 0 then
+			if removeScript then
+				removeScript()
+			end
 			return {
 				success = false,
 				error = `The script waited {ExecuteAction._formatSeconds(timeoutMs)} behind other scripts and never ran. Run it again once they finish, or pass a longer --script-timeout.`,
@@ -215,6 +259,9 @@ function ExecuteAction._handleExecute(
 		status, result = ExecuteAction._runAsGameAsync(code, timeoutSeconds, scriptArgs)
 	else
 		status, result = ExecuteAction._runAsync(fn, timeoutSeconds, scriptArgs)
+	end
+	if removeScript then
+		removeScript()
 	end
 
 	ExecuteAction._waitForOutputAsync(captured)

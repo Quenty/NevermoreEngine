@@ -82,6 +82,7 @@ export type LogSnapshot = {
 	.SendMessage (message: { [string]: any }) -> () -- Sends a message to the bridge, for replies that come later or in parts
 	.Compile (source: string, chunkName: string?) -> (any, string?) -- Compiles Luau, also where `loadstring` isn't available
 	.GetLogs (direction: LogDirection?, count: number?) -> LogSnapshot -- Reads the host's log buffer
+	.LoadScript ((pluginId: string, source: string) -> ((...any) -> ...any, () -> ()))? -- Internal: only studio-bridge's own actions get it. Adds code to another managed plugin for one run and returns its body and a remover. Yields
 	@within StudioBridgeTypes
 ]=]
 export type ActionContext = {
@@ -90,6 +91,7 @@ export type ActionContext = {
 	SendMessage: (message: { [string]: any }) -> (),
 	Compile: (source: string, chunkName: string?) -> (any, string?),
 	GetLogs: (direction: LogDirection?, count: number?) -> LogSnapshot,
+	LoadScript: ((pluginId: string, source: string) -> ((...any) -> ...any, () -> ()))?,
 }
 
 --[=[

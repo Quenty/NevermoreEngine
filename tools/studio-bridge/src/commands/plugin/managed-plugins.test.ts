@@ -4,9 +4,12 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertNotManagedOnly,
+  ensureManagedPluginAsync,
   installManagedPluginAsync,
+  resolvePluginReferenceAsync,
   uninstallManagedPluginAsync,
 } from './managed-plugins.js';
+import { ACTIONS_PLUGIN_ID } from '../../plugin/actions-plugin.js';
 import { listPluginsHandlerAsync } from './list/list.js';
 import type { ManagedPluginInfo } from '../../server/web-socket-protocol.js';
 
@@ -136,6 +139,106 @@ describe('uninstallManagedPluginAsync', () => {
     expect(result.summary).toBe(
       "other-plugin isn't installed in Place1. Nothing to remove."
     );
+  });
+});
+
+describe('resolvePluginReferenceAsync', () => {
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'managed-resolve-'));
+    await fs.writeFile(path.join(tempDir, 'default.project.json'), '{}');
+    await fs.writeFile(
+      path.join(tempDir, 'package.json'),
+      JSON.stringify({ name: BUILD.pluginId })
+    );
+    await fs.mkdir(path.join(tempDir, 'scripts', 'nested'), {
+      recursive: true,
+    });
+  });
+
+  afterEach(async () => {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  it('takes a folder as a project', async () => {
+    expect(await resolvePluginReferenceAsync(tempDir)).toEqual({
+      kind: 'project',
+      projectDir: path.resolve(tempDir),
+      pluginId: BUILD.pluginId,
+    });
+  });
+
+  it('takes anything else as an id', async () => {
+    expect(await resolvePluginReferenceAsync('other-plugin')).toEqual({
+      kind: 'id',
+      pluginId: 'other-plugin',
+    });
+  });
+
+  it('finds the project from the file with no value', async () => {
+    const file = path.join(tempDir, 'scripts', 'nested', 'Hello.lua');
+
+    const reference = await resolvePluginReferenceAsync('', file);
+
+    expect(reference).toMatchObject({
+      kind: 'project',
+      projectDir: path.resolve(tempDir),
+    });
+  });
+
+  it('needs a file when there is no value', async () => {
+    await expect(resolvePluginReferenceAsync('')).rejects.toThrow(
+      '--plugin needs a project folder'
+    );
+  });
+});
+
+describe('ensureManagedPluginAsync', () => {
+  it('installs a project', async () => {
+    const session = fakeSession();
+
+    const result = await ensureManagedPluginAsync(
+      session as any,
+      { kind: 'project', projectDir: 'dir', pluginId: BUILD.pluginId },
+      { buildAsync: async () => BUILD }
+    );
+
+    expect(result.pluginId).toBe(BUILD.pluginId);
+    expect(result.install?.status).toBe('installed');
+  });
+
+  it('takes an id that is installed', async () => {
+    const session = fakeSession({ installed: [installed('hash')] });
+
+    const result = await ensureManagedPluginAsync(session as any, {
+      kind: 'id',
+      pluginId: BUILD.pluginId,
+    });
+
+    expect(result).toEqual({ pluginId: BUILD.pluginId });
+  });
+
+  it("refuses an id that isn't installed", async () => {
+    const session = fakeSession();
+
+    await expect(
+      ensureManagedPluginAsync(session as any, {
+        kind: 'id',
+        pluginId: 'other-plugin',
+      })
+    ).rejects.toThrow("other-plugin isn't installed in Place1.");
+  });
+
+  it("refuses studio-bridge's own actions", async () => {
+    const session = fakeSession();
+
+    await expect(
+      ensureManagedPluginAsync(session as any, {
+        kind: 'id',
+        pluginId: ACTIONS_PLUGIN_ID,
+      })
+    ).rejects.toThrow("studio-bridge's own actions don't take code");
   });
 });
 

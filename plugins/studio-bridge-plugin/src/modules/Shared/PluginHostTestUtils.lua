@@ -4,6 +4,10 @@
 	that records what is created through it, and factories for hosts, managed
 	plugins and plugin trees.
 
+	A host's container stands in for Studio too: a `RunContext` `Plugin` Script
+	the host writes and parents into it starts, with `plugin` set to the real
+	plugin, the way Studio starts one under a `Plugin`.
+
 	@class PluginHostTestUtils
 ]=]
 
@@ -128,6 +132,11 @@ function PluginHostTestUtils.setup(): PluginHostTestController
 			assert(template and template:IsA("ModuleScript"), "No ManagedPluginProxyProvider")
 			local proxyProviderModule = maid:Add(template:Clone())
 			local host = maid:Add(PluginHost.new(plugin :: any, container, proxyProviderModule))
+			maid:GiveTask(container.DescendantAdded:Connect(function(descendant)
+				if descendant:IsA("Script") and descendant.RunContext == Enum.RunContext.Plugin then
+					task.defer(PluginHostTestUtils._startScript, descendant, proxyProviderModule)
+				end
+			end))
 			return host, proxyProviderModule
 		end,
 		newManagedPlugin = function(pluginId: string?, hash: string?)
@@ -144,6 +153,22 @@ function PluginHostTestUtils.setup(): PluginHostTestController
 	maid:GiveTask(JestUtils.afterThis(controller))
 
 	return controller
+end
+
+function PluginHostTestUtils._startScript(pluginScript: Script, proxyProviderModule: ModuleScript)
+	if not pluginScript.Parent then
+		return
+	end
+
+	local fn = assert((loadstring :: any)(pluginScript.Source, `={pluginScript.Name}`))
+	setfenv(
+		fn,
+		setmetatable({
+			plugin = { ManagedPluginProxyProvider = proxyProviderModule },
+			script = pluginScript,
+		}, { __index = getfenv() }) :: any
+	)
+	fn()
 end
 
 return PluginHostTestUtils

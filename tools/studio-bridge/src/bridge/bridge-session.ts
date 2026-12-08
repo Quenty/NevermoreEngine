@@ -217,7 +217,8 @@ export class BridgeSession extends EventEmitter {
     timeout?: number,
     args?: string[],
     inputs?: Buffer[],
-    runAs?: 'plugin' | 'game'
+    runAs?: 'plugin' | 'game',
+    pluginId?: string
   ): Promise<ExecResult> {
     const inputBytes = (inputs ?? []).reduce((sum, b) => sum + b.length, 0);
     if (inputBytes > MAX_EXECUTE_INPUT_BYTES) {
@@ -245,6 +246,7 @@ export class BridgeSession extends EventEmitter {
           ? { inputs: inputs.map((input) => input.toString('base64')) }
           : {}),
         ...(runAs ? { runAs } : {}),
+        ...(pluginId ? { pluginId } : {}),
       },
       timeoutMs + EXECUTE_REPLY_GRACE_MS
     );
