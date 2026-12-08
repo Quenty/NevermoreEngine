@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.46.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/buttondragmodel@1.45.0...@quenty/buttondragmodel@1.46.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/buttondragmodel
+
 # [1.45.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/buttondragmodel@1.43.2...@quenty/buttondragmodel@1.45.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/buttondragmodel

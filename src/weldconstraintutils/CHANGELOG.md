@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [3.5.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/weldconstraintutils@3.4.0...@quenty/weldconstraintutils@3.5.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/weldconstraintutils
+
 # [3.4.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/weldconstraintutils@3.2.4...@quenty/weldconstraintutils@3.4.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/weldconstraintutils

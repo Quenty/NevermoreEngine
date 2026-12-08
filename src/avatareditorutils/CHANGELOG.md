@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.59.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/avatareditorutils@7.58.0...@quenty/avatareditorutils@7.59.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/avatareditorutils
+
 # [7.58.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/avatareditorutils@7.56.1...@quenty/avatareditorutils@7.58.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/avatareditorutils

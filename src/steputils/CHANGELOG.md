@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [3.12.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/steputils@3.11.0...@quenty/steputils@3.12.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/steputils
+
 # [3.11.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/steputils@3.9.4...@quenty/steputils@3.11.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/steputils

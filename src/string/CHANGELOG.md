@@ -1,20 +1,13 @@
-# v3.8.0 (Tue Dec 08 2026)
-
-#### 🚀 Enhancement
-
-- feat(nevermore-claude): Add code style, unit test, review and docs skills [#876](https://github.com/Quenty/NevermoreEngine/pull/876) ([@Quenty](https://github.com/Quenty))
-- feat(string): Add String.replaceFirst ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [3.8.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/string@3.7.0...@quenty/string@3.8.0) (2026-12-08)
+
+### Features
+
+- **string:** Add String.replaceFirst ([132fc13](https://github.com/Quenty/NevermoreEngine/commit/132fc135e5d2a15bc253c3e9832f951fd3793efc))
 
 # [3.7.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/string@3.5.4...@quenty/string@3.7.0) (2026-11-25)
 

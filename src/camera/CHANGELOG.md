@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [14.61.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/camera@14.60.0...@quenty/camera@14.61.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/camera
+
 # [14.60.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/camera@14.58.2...@quenty/camera@14.60.0) (2026-11-25)
 
 ### Features

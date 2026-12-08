@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [14.43.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/statestack@14.42.0...@quenty/statestack@14.43.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/statestack
+
 # [14.42.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/statestack@14.40.2...@quenty/statestack@14.42.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/statestack

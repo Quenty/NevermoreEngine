@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [10.21.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/overriddenproperty@10.20.0...@quenty/overriddenproperty@10.21.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/overriddenproperty
+
 # [10.20.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/overriddenproperty@10.18.4...@quenty/overriddenproperty@10.20.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/overriddenproperty

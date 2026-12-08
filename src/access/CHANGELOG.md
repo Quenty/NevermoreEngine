@@ -1,24 +1,13 @@
-# v1.17.0 (Tue Dec 08 2026)
-
-#### 🚀 Enhancement
-
-- feat(nevermore-claude): Add code style, unit test, review and docs skills [#876](https://github.com/Quenty/NevermoreEngine/pull/876) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- refactor(access): Follow code style conventions ([@Quenty](https://github.com/Quenty))
-- fix(access): Stop listing an unregistered policy as enabled ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [1.17.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/access@1.16.0...@quenty/access@1.17.0) (2026-12-08)
+
+### Bug Fixes
+
+- **access:** Stop listing an unregistered policy as enabled ([63cac9b](https://github.com/Quenty/NevermoreEngine/commit/63cac9bbb53b279d484e30804c5f27358e4f7246))
 
 # [1.16.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/access@1.15.0...@quenty/access@1.16.0) (2026-12-01)
 

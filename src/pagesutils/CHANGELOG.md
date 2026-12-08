@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [5.29.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/pagesutils@5.28.0...@quenty/pagesutils@5.29.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/pagesutils
+
 # [5.28.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/pagesutils@5.26.2...@quenty/pagesutils@5.28.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/pagesutils

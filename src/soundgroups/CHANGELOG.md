@@ -1,23 +1,11 @@
-# v1.63.0 (Tue Dec 08 2026)
-
-#### 🚀 Enhancement
-
-- feat(nevermore-claude): Add code style, unit test, review and docs skills [#876](https://github.com/Quenty/NevermoreEngine/pull/876) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- refactor(soundgroups): Follow code style conventions ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [1.63.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/soundgroup@1.62.0...@quenty/soundgroup@1.63.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/soundgroup
 
 # [1.62.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/soundgroup@1.60.1...@quenty/soundgroup@1.62.0) (2026-11-25)
 

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [14.55.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/playerbinder@14.54.0...@quenty/playerbinder@14.55.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/playerbinder
+
 # [14.54.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/playerbinder@14.52.2...@quenty/playerbinder@14.54.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/playerbinder

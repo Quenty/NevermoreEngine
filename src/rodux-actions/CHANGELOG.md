@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.17.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rodux-actions@9.16.0...@quenty/rodux-actions@9.17.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/rodux-actions
+
 # [9.16.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rodux-actions@9.14.3...@quenty/rodux-actions@9.16.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/rodux-actions

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [6.23.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/randomutils@6.22.0...@quenty/randomutils@6.23.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/randomutils
+
 # [6.22.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/randomutils@6.20.4...@quenty/randomutils@6.22.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/randomutils

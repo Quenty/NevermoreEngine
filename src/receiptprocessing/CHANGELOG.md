@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.50.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/receiptprocessing@7.49.0...@quenty/receiptprocessing@7.50.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/receiptprocessing
+
 # [7.49.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/receiptprocessing@7.47.2...@quenty/receiptprocessing@7.49.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/receiptprocessing

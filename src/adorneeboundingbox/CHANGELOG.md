@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [8.58.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/adorneeboundingbox@8.57.0...@quenty/adorneeboundingbox@8.58.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/adorneeboundingbox
+
 # [8.57.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/adorneeboundingbox@8.55.1...@quenty/adorneeboundingbox@8.57.0) (2026-11-25)
 
 **Note:** Version bump only for package @quenty/adorneeboundingbox

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.28.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/studio-bridge@0.27.0...@quenty/studio-bridge@0.28.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/studio-bridge
+
 # [0.27.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/studio-bridge@0.25.1...@quenty/studio-bridge@0.27.0) (2026-11-25)
 
 ### Bug Fixes

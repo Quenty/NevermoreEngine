@@ -1,23 +1,11 @@
-# v12.58.0 (Tue Dec 08 2026)
-
-#### 🚀 Enhancement
-
-- feat(nevermore-claude): Add code style, unit test, review and docs skills [#876](https://github.com/Quenty/NevermoreEngine/pull/876) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- test(observablecollection): Split the ObservableSortedList spec by area ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [12.58.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/observablecollection@12.57.0...@quenty/observablecollection@12.58.0) (2026-12-08)
+
+**Note:** Version bump only for package @quenty/observablecollection
 
 # [12.57.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/observablecollection@12.55.1...@quenty/observablecollection@12.57.0) (2026-11-25)
 
