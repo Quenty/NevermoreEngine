@@ -26,6 +26,7 @@ end
 
 local require = require(loader).bootstrapPlugin(modules)
 
+local PluginHost = require("PluginHost")
 local PrecompiledSources = require("PrecompiledSources")
 local StudioBridgeClient = require("StudioBridgeClient")
 local StudioBridgePlaceIdentityUtils = require("StudioBridgePlaceIdentityUtils")
@@ -70,15 +71,30 @@ local function startPlugin(pluginObject: Plugin)
 		return require("png")
 	end)
 
+	-- Managed plugins run in Edit only, since a playtest can't deserialize them
+	local pluginHost = if RunService:IsRunning()
+		then nil
+		else PluginHost.new(
+			pluginObject,
+			pluginObject,
+			script:WaitForChild("ManagedPluginProxyProvider") :: ModuleScript
+		)
+
 	local stop = StudioBridgeClient.start({
 		ephemeral = if IS_EPHEMERAL then { port = PORT, sessionId = SESSION_ID } else nil,
 		playtestArgs = playtestArgs,
 		vendorPng = if pngOk then png else nil,
 		playtestBridgeTemplate = playtestBridgeTemplate,
 		pushedModules = pushedModules,
+		pluginHost = pluginHost,
 	})
 
-	pluginObject.Unloading:Connect(stop)
+	pluginObject.Unloading:Connect(function()
+		stop()
+		if pluginHost then
+			pluginHost:Destroy()
+		end
+	end)
 end
 
 local function startPlanted()

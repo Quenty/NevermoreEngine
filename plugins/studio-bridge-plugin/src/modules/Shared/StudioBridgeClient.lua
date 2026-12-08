@@ -1,7 +1,8 @@
 --!strict
 --[=[
 	The studio-bridge client: an action router, the log buffer `queryLogs` reads,
-	and the WebSocket to the bridge.
+	the [PluginHost] messages when it's given a host, and the WebSocket to the
+	bridge.
 
 	It connects one of three ways:
 
@@ -26,6 +27,8 @@ local ActionRouter = require("ActionRouter")
 local BuiltInActions = require("BuiltInActions")
 local DiscoveryStateMachine = require("DiscoveryStateMachine")
 local MessageBuffer = require("MessageBuffer")
+local PluginHost = require("PluginHost")
+local PluginHostMessages = require("PluginHostMessages")
 local StudioBridgeConnection = require("StudioBridgeConnection")
 local StudioBridgeLogUtils = require("StudioBridgeLogUtils")
 local StudioBridgeSessionUtils = require("StudioBridgeSessionUtils")
@@ -49,6 +52,7 @@ export type Options = {
 	vendorPng: any?,
 	playtestBridgeTemplate: Instance?,
 	pushedModules: Instance?,
+	pluginHost: PluginHost.PluginHost?,
 }
 
 --[=[
@@ -119,6 +123,9 @@ function StudioBridgeClient.start(options: Options): () -> ()
 			currentConnection:Send(message)
 		end
 	end, logBuffer)
+	if options.pluginHost then
+		PluginHostMessages.register(router, options.pluginHost)
+	end
 
 	-- Hybrid clock: the wall clock at load, then os.clock() deltas, which are cheaper per entry
 	local clockBase = os.clock()

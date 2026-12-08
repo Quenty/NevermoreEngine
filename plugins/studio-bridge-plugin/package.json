@@ -31,9 +31,13 @@
     "access": "public"
   },
   "dependencies": {
-    "@quenty/loader": "workspace:*"
+    "@quenty/loader": "workspace:*",
+    "@quenty/maid": "workspace:*",
+    "@quenty/signal": "workspace:*",
+    "@quenty/studio-bridge-utils": "workspace:*"
   },
   "devDependencies": {
+    "@quenty/jestutils": "workspace:*",
     "@quenty/nevermore-test-runner": "workspace:*",
     "@quentystudios/jest-lua": "3.10.0-quenty.3"
   }

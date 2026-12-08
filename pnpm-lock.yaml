@@ -140,7 +140,19 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../../src/loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../../src/maid
+      '@quenty/signal':
+        specifier: workspace:*
+        version: link:../../src/signal
+      '@quenty/studio-bridge-utils':
+        specifier: workspace:*
+        version: link:../../src/studio-bridge-utils
     devDependencies:
+      '@quenty/jestutils':
+        specifier: workspace:*
+        version: link:../../src/jest-utils
       '@quenty/nevermore-test-runner':
         specifier: workspace:*
         version: link:../../src/nevermore-test-runner
