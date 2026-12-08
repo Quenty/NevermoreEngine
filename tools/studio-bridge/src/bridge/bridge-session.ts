@@ -44,7 +44,9 @@ import type {
   GrepScriptsRequest,
   GrepScriptsResultMessage,
   InstallPluginResultMessage,
+  InstallScriptResultMessage,
   ManagedPluginInfo,
+  RemoveScriptResultMessage,
   UninstallPluginResultMessage,
 } from '../server/web-socket-protocol.js';
 import {
@@ -80,6 +82,8 @@ const DEFAULT_TIMEOUTS: Record<string, number> = {
   importInstances: 60_000,
   installPlugin: 60_000,
   uninstallPlugin: 30_000,
+  installScript: 30_000,
+  removeScript: 10_000,
   listPlugins: 10_000,
   findInstances: 60_000,
   sampleInstances: 30_000,
@@ -489,6 +493,85 @@ export class BridgeSession extends EventEmitter {
     throw pluginError('uninstallPluginResult', result);
   }
 
+  /**
+   * Add a file to the managed plugin `pluginId` in this edit session, which
+   * runs once and stays until a file with the same name replaces it or the
+   * plugin unloads. A file with the same name and hash is skipped.
+   */
+  async installScriptAsync(
+    pluginId: string,
+    name: string,
+    hash: string,
+    source: string
+  ): Promise<InstallScriptResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'installScript',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, name, hash, source },
+      },
+      DEFAULT_TIMEOUTS.installScript
+    );
+
+    if (result.type === 'installScriptResult') {
+      return result.payload;
+    }
+
+    throw pluginError('installScriptResult', result);
+  }
+
+  /** Remove a file added to a managed plugin with `installScriptAsync`. */
+  async removeScriptAsync(
+    pluginId: string,
+    name: string
+  ): Promise<RemoveScriptResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'removeScript',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, name },
+      },
+      DEFAULT_TIMEOUTS.removeScript
+    );
+
+    if (result.type === 'removeScriptResult') {
+      return result.payload;
+    }
+
+    throw pluginError('removeScriptResult', result);
+  }
+
+  /**
+   * Run the handler `name` that the managed plugin `pluginId` registered,
+   * and return its reply as it came, for the caller to read in that plugin's
+   * terms.
+   */
+  async invokePluginActionAsync(
+    pluginId: string,
+    name: string,
+    payload: object,
+    timeoutMs: number
+  ): Promise<PluginMessage> {
+    this._assertConnected();
+
+    return this._sendAsync(
+      {
+        type: 'invokeAction',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, name, payload },
+      },
+      timeoutMs,
+      name
+    );
+  }
+
   /** The managed plugins this session's PluginHost runs. */
   async listPluginsAsync(): Promise<ManagedPluginInfo[]> {
     this._assertConnected();
@@ -636,15 +719,11 @@ export class BridgeSession extends EventEmitter {
     payload: object,
     timeoutMs: number
   ): Promise<PluginMessage> {
-    return this._sendAsync(
-      {
-        type: 'invokeAction',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: { pluginId: ACTIONS_PLUGIN_ID, name, payload },
-      },
-      timeoutMs,
-      name
+    return this.invokePluginActionAsync(
+      ACTIONS_PLUGIN_ID,
+      name,
+      payload,
+      timeoutMs
     );
   }
 

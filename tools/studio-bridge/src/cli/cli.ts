@@ -49,6 +49,9 @@ import { playtestPlayerRemoveCommand } from '../commands/playtest/player/remove/
 import { installCommand } from '../commands/plugin/install/install.js';
 import { uninstallCommand } from '../commands/plugin/uninstall/uninstall.js';
 import { pluginListCommand } from '../commands/plugin/list/list.js';
+import { actionRunCommand } from '../commands/action/run/run.js';
+import { actionListCommand } from '../commands/action/list/list.js';
+import { actionRemoveCommand } from '../commands/action/remove/remove.js';
 import { serveCommand } from '../commands/serve/serve.js';
 import { linuxSetupCommand } from '../commands/linux/setup/setup.js';
 import { linuxInjectCredentialsCommand } from '../commands/linux/inject-credentials/inject-credentials.js';
@@ -84,6 +87,9 @@ registry.register(processRunCommand);
 registry.register(installCommand);
 registry.register(uninstallCommand);
 registry.register(pluginListCommand);
+registry.register(actionRunCommand);
+registry.register(actionListCommand);
+registry.register(actionRemoveCommand);
 registry.register(serveCommand);
 
 // Linux commands

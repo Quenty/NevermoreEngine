@@ -131,11 +131,57 @@ describe("listPlugins", function()
 				{
 					pluginId = "plugin-a",
 					hash = "hash-1",
-					definitions = { { Name = "Count", Description = "Counts parts", Args = {} } },
+					definitions = {
+						{ Name = "Count", Description = "Counts parts", Args = {}, ResponseType = "actionResult" },
+					},
+					scripts = {},
 				},
-				{ pluginId = "plugin-b", hash = "hash-2", definitions = {} },
+				{ pluginId = "plugin-b", hash = "hash-2", definitions = {}, scripts = {} },
 			},
 		})
+
+		controller:Destroy()
+	end)
+end)
+
+describe("listPlugins with added files", function()
+	it("should list the files added to each plugin with their hashes", function()
+		local controller = setup()
+		controller.host:Install("plugin-a", "hash-1", { controller.newTree() })
+		controller.host:InstallScriptAsync("plugin-a", "Tools", "tools-hash", "local _ = 1")
+
+		local response = controller.dispatch("listPlugins", {})
+
+		expect(response and response.payload.plugins[1].scripts).toEqual({ { name = "Tools", hash = "tools-hash" } })
+
+		controller:Destroy()
+	end)
+end)
+
+describe("installScript", function()
+	it("should refuse a payload without pluginId, name, hash and source", function()
+		local controller = setup()
+
+		local response = controller.dispatch("installScript", { pluginId = "plugin-a", name = "Tools" })
+
+		expect(response and response.payload.code).toEqual("INVALID_PAYLOAD")
+
+		controller:Destroy()
+	end)
+end)
+
+describe("removeScript", function()
+	it("should report whether the file was added", function()
+		local controller = setup()
+		controller.host:Install("plugin-a", "hash-1", { controller.newTree() })
+		controller.host:InstallScriptAsync("plugin-a", "Tools", "tools-hash", "local _ = 1")
+
+		local first = controller.dispatch("removeScript", { pluginId = "plugin-a", name = "Tools" })
+		local second = controller.dispatch("removeScript", { pluginId = "plugin-a", name = "Tools" })
+
+		expect(first and first.type).toEqual("removeScriptResult")
+		expect(first and first.payload.removed).toEqual(true)
+		expect(second and second.payload.removed).toEqual(false)
 
 		controller:Destroy()
 	end)

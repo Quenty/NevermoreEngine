@@ -66,6 +66,7 @@ Execution:
   explorer <command>     Inspect, search and modify the DataModel
   viewport <command>     Screenshots and camera control
   playtest <command>     Control play test sessions
+  action <command>       Run actions managed plugins register
 
 Infrastructure:
   process <command>      Open and manage Studio
@@ -435,6 +436,45 @@ studio-bridge plugin uninstall plugins/my-plugin --managed
 `--managed` builds a Rojo project (its `default.project.json`) and runs it in one Studio's Edit session the way Studio runs an installed plugin, until it's uninstalled or Studio closes. It installs under its `package.json` name, or its folder's name. Installing an unchanged build does nothing; a changed one reloads, firing the old copy's `plugin.Unloading` first. `plugin uninstall --managed` takes the project folder or the name `plugin list` shows, and `plugin list` shows each managed plugin with the actions it registered through `StudioBridgeRegistry`.
 
 Its scripts get a stand-in `plugin`, which is a table rather than the `Plugin` instance. [Managed plugins](docs/managed-plugins.md) covers how they run.
+
+### `action run` / `action list` / `action remove`
+
+```bash
+studio-bridge action run --plugin plugins/my-plugin -f plugins/my-plugin/Tools.lua Greet -- world
+studio-bridge action run Greet -- again
+studio-bridge action list
+studio-bridge action remove --plugin plugins/my-plugin Tools.lua
+```
+
+An action is a function a managed plugin registers with `StudioBridgeRegistry`, from `@quenty/studio-bridge-utils`:
+
+```lua
+local registry = StudioBridgeRegistry.new(plugin)
+
+registry:RegisterAction({
+	Name = "Greet",
+	Description = "Says hello",
+	Args = {},
+}, function(_context, name)
+	return `Hello, {name}!`
+end)
+
+plugin.Unloading:Connect(function()
+	registry:Destroy()
+end)
+```
+
+`action run` calls it with the `--input` files as buffers, then the args after `--` as strings, and prints what it returns the way `console exec` does. `-f` first adds the file to the plugin, as one more of its Scripts at the root of its tree with its own `plugin`. The file runs once and stays, keeping its state between calls, until a changed file with the same name replaces it (the old one's `plugin.Unloading` fires first), `action remove` takes it out, or the plugin unloads. An unchanged file isn't sent again.
+
+| Option | Alias | Description |
+|--------|-------|-------------|
+| `--plugin [path]` | — | The plugin, read as for `console exec --plugin`: a project folder (installed, or reloaded if its build changed), an installed plugin's id, or no value to find the project from `-f`. Without it, `-f`'s project, else the one plugin that registered the action |
+| `--file` | `-f` | A file that registers actions, added to the plugin first |
+| `--input <file>` | — | A file passed to the action as a `buffer`, before any args. Repeat for more files |
+| `--action-timeout` | — | Stop waiting for the action after this many milliseconds (default: 120000) |
+| `-- <args..>` | — | Passed to the action after its context, as strings |
+
+Without `-f`, the action must already be registered, by the plugin's own scripts or by an earlier `-f`. `action list` shows each plugin's actions with their arguments and descriptions, and the files `-f` added, and `--plugin` narrows it to one plugin. `action remove` takes the file, or the name `action list` shows, and needs `--plugin`. Actions run in Edit only.
 
 ### `serve`
 

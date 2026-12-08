@@ -36,6 +36,7 @@ function createHost(installedHash?: string): ActionsPluginHost & {
               pluginId: ACTIONS_PLUGIN_ID,
               hash: installedHash,
               definitions: [],
+              scripts: [],
             },
           ]
     ),

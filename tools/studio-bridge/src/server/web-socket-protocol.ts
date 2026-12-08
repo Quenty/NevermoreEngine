@@ -30,6 +30,8 @@ export type Capability =
   | 'heartbeat'
   | 'installPlugin'
   | 'uninstallPlugin'
+  | 'installScript'
+  | 'removeScript'
   | 'listPlugins'
   | 'invokeAction'
   | 'startPlaytest';
@@ -400,6 +402,36 @@ export interface UninstallPluginResultMessage extends RequestMessage {
   };
 }
 
+export interface InstallScriptResultMessage extends RequestMessage {
+  type: 'installScriptResult';
+  payload: {
+    pluginId: string;
+    name: string;
+    hash: string;
+    /** Already added with this hash, so nothing changed. */
+    skipped: boolean;
+  };
+}
+
+export interface RemoveScriptResultMessage extends RequestMessage {
+  type: 'removeScriptResult';
+  payload: {
+    pluginId: string;
+    name: string;
+    /** Whether it was added. */
+    removed: boolean;
+  };
+}
+
+/** What an action registered with `RegisterAction` returned. */
+export interface ActionResultMessage extends RequestMessage {
+  type: 'actionResult';
+  payload: {
+    /** Whatever the action returned, serialized like `console exec`'s. */
+    returnValues: SerializedReturnValue[];
+  };
+}
+
 export interface ListPluginsResultMessage extends RequestMessage {
   type: 'listPluginsResult';
   payload: {
@@ -412,6 +444,14 @@ export interface ManagedPluginInfo {
   pluginId: string;
   hash: string;
   definitions: HandlerDefinition[];
+  /** Files added with `action run -f`, which stay until replaced. */
+  scripts: ManagedScriptInfo[];
+}
+
+/** A file added to a managed plugin with `action run -f`. */
+export interface ManagedScriptInfo {
+  name: string;
+  hash: string;
 }
 
 /** What a plugin registered through StudioBridgeRegistry, in Cmdr's shape. */
@@ -495,6 +535,9 @@ export type PluginMessage =
   | HeartbeatMessage
   | InstallPluginResultMessage
   | UninstallPluginResultMessage
+  | InstallScriptResultMessage
+  | RemoveScriptResultMessage
+  | ActionResultMessage
   | ListPluginsResultMessage
   | PlaytestEndedMessage
   | EndPlaytestResultMessage
@@ -635,6 +678,25 @@ export interface UninstallPluginMessage extends RequestMessage {
   };
 }
 
+export interface InstallScriptMessage extends RequestMessage {
+  type: 'installScript';
+  payload: {
+    pluginId: string;
+    /** The Script's name, which a later file with the same name replaces. */
+    name: string;
+    hash: string;
+    source: string;
+  };
+}
+
+export interface RemoveScriptMessage extends RequestMessage {
+  type: 'removeScript';
+  payload: {
+    pluginId: string;
+    name: string;
+  };
+}
+
 export interface ListPluginsMessage extends RequestMessage {
   type: 'listPlugins';
   payload: {
@@ -702,6 +764,8 @@ export type ServerMessage =
   | ShutdownMessage
   | InstallPluginMessage
   | UninstallPluginMessage
+  | InstallScriptMessage
+  | RemoveScriptMessage
   | ListPluginsMessage
   | InvokeActionMessage
   | StartPlaytestMessage
@@ -832,13 +896,32 @@ function isHandlerDefinition(value: unknown): value is HandlerDefinition {
   );
 }
 
-function isManagedPluginInfo(value: unknown): value is ManagedPluginInfo {
+function isManagedScriptInfo(value: unknown): value is ManagedScriptInfo {
   return (
     isRecord(value) &&
-    typeof value.pluginId === 'string' &&
-    typeof value.hash === 'string' &&
-    isArrayOf(value.definitions, isHandlerDefinition)
+    typeof value.name === 'string' &&
+    typeof value.hash === 'string'
   );
+}
+
+function decodeManagedPluginInfo(value: unknown): ManagedPluginInfo | null {
+  if (
+    !isRecord(value) ||
+    typeof value.pluginId !== 'string' ||
+    typeof value.hash !== 'string' ||
+    !isArrayOf(value.definitions, isHandlerDefinition)
+  ) {
+    return null;
+  }
+  return {
+    pluginId: value.pluginId,
+    hash: value.hash,
+    definitions: value.definitions,
+    // A host plugin from before files could be added sends none
+    scripts: Array.isArray(value.scripts)
+      ? value.scripts.filter(isManagedScriptInfo)
+      : [],
+  };
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -1233,14 +1316,71 @@ export function decodePluginMessage(raw: string): PluginMessage | null {
         },
       };
 
-    case 'listPluginsResult':
+    case 'listPluginsResult': {
       if (requestId === undefined) return null;
-      if (!isArrayOf(payload.plugins, isManagedPluginInfo)) return null;
+      if (!Array.isArray(payload.plugins)) return null;
+      const plugins = payload.plugins.map(decodeManagedPluginInfo);
+      if (plugins.some((plugin) => plugin === null)) return null;
       return {
         type: 'listPluginsResult',
         sessionId,
         requestId,
-        payload: { plugins: payload.plugins },
+        payload: { plugins: plugins as ManagedPluginInfo[] },
+      };
+    }
+
+    case 'installScriptResult':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.name !== 'string' ||
+        typeof payload.hash !== 'string' ||
+        typeof payload.skipped !== 'boolean'
+      )
+        return null;
+      return {
+        type: 'installScriptResult',
+        sessionId,
+        requestId,
+        payload: {
+          pluginId: payload.pluginId,
+          name: payload.name,
+          hash: payload.hash,
+          skipped: payload.skipped,
+        },
+      };
+
+    case 'removeScriptResult':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.name !== 'string' ||
+        typeof payload.removed !== 'boolean'
+      )
+        return null;
+      return {
+        type: 'removeScriptResult',
+        sessionId,
+        requestId,
+        payload: {
+          pluginId: payload.pluginId,
+          name: payload.name,
+          removed: payload.removed,
+        },
+      };
+
+    case 'actionResult':
+      if (requestId === undefined) return null;
+      return {
+        type: 'actionResult',
+        sessionId,
+        requestId,
+        payload: {
+          // The values are whatever the action returned, carried through as-is
+          returnValues: Array.isArray(payload.returnValues)
+            ? (payload.returnValues as SerializedReturnValue[])
+            : [],
+        },
       };
 
     case 'playtestEnded':
@@ -1387,6 +1527,41 @@ export function decodeServerMessage(raw: string): ServerMessage | null {
         sessionId,
         requestId,
         payload: { pluginId: payload.pluginId },
+      };
+
+    case 'installScript':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.name !== 'string' ||
+        typeof payload.hash !== 'string' ||
+        typeof payload.source !== 'string'
+      )
+        return null;
+      return {
+        type: 'installScript',
+        sessionId,
+        requestId,
+        payload: {
+          pluginId: payload.pluginId,
+          name: payload.name,
+          hash: payload.hash,
+          source: payload.source,
+        },
+      };
+
+    case 'removeScript':
+      if (requestId === undefined) return null;
+      if (
+        typeof payload.pluginId !== 'string' ||
+        typeof payload.name !== 'string'
+      )
+        return null;
+      return {
+        type: 'removeScript',
+        sessionId,
+        requestId,
+        payload: { pluginId: payload.pluginId, name: payload.name },
       };
 
     case 'listPlugins':

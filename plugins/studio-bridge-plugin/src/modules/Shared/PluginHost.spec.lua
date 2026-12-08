@@ -203,6 +203,108 @@ describe("PluginHost.LoadScriptAsync", function()
 	end)
 end)
 
+describe("PluginHost.InstallScriptAsync", function()
+	it("should run the file once at the plugin's root, where its registrations stay", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		host:Install("plugin-a", "hash-1", { tree })
+
+		host:InstallScriptAsync(
+			"plugin-a",
+			"Tools",
+			"hash-1",
+			'plugin.__studioBridgeHost:RegisterHandler({ Name = "Ping", Description = "", Args = {} }, function() return { parent = script.Parent.Name } end)'
+		)
+
+		local registration = (host:GetPlugin("plugin-a") :: any):GetRegistration("Ping")
+		expect(registration).never.toBeNil()
+		expect(registration.handler()).toEqual({ parent = tree.Name })
+
+		controller:Destroy()
+	end)
+
+	it("should skip a file added with the same hash", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install("plugin-a", "hash-1", { controller.newTree() })
+
+		expect(host:InstallScriptAsync("plugin-a", "Tools", "hash-1", "local _ = 1")).toEqual(false)
+		expect(host:InstallScriptAsync("plugin-a", "Tools", "hash-1", "local _ = 1")).toEqual(true)
+
+		controller:Destroy()
+	end)
+
+	it("should fire the old file's Unloading and drop its handlers when it's replaced", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		host:Install("plugin-a", "hash-1", { tree })
+		local source =
+			'plugin.__studioBridgeHost:RegisterHandler({ Name = "Ping", Description = "", Args = {} }, function() return {} end)'
+		host:InstallScriptAsync("plugin-a", "Tools", "hash-1", source)
+		local oldScript = tree:FindFirstChild("Tools") :: Instance
+		local unloaded = false
+		host:GetProxy(oldScript).Unloading:Connect(function()
+			unloaded = true
+		end)
+
+		host:InstallScriptAsync("plugin-a", "Tools", "hash-2", source)
+
+		expect(unloaded).toEqual(true)
+		expect(oldScript.Parent).toBeNil()
+		expect((host:GetPlugin("plugin-a") :: any):GetRegistration("Ping")).never.toBeNil()
+
+		controller:Destroy()
+	end)
+
+	it("should remove a file whose body errors, and report the error", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install("plugin-a", "hash-1", { controller.newTree() })
+
+		expect(function()
+			host:InstallScriptAsync("plugin-a", "Tools", "hash-1", 'error("broken file")')
+		end).toThrow("broken file")
+		expect(#(host:GetPlugin("plugin-a") :: any):GetScripts()).toEqual(0)
+
+		controller:Destroy()
+	end)
+
+	it("should refuse studio-bridge's own actions", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		host:Install(PluginHost.ACTIONS_PLUGIN_ID, "hash-1", { controller.newTree() })
+
+		expect(function()
+			host:InstallScriptAsync(PluginHost.ACTIONS_PLUGIN_ID, "Tools", "hash-1", "local _ = 1")
+		end).toThrow("No code can be added")
+
+		controller:Destroy()
+	end)
+end)
+
+describe("PluginHost.RemoveScript", function()
+	it("should fire the file's Unloading and remove its Script", function()
+		local controller = PluginHostTestUtils.setup()
+		local host = controller.newHost()
+		local tree = controller.newTree()
+		host:Install("plugin-a", "hash-1", { tree })
+		host:InstallScriptAsync("plugin-a", "Tools", "hash-1", "local _ = 1")
+		local unloaded = false
+		host:GetProxy(tree:FindFirstChild("Tools") :: Instance).Unloading:Connect(function()
+			unloaded = true
+		end)
+
+		expect(host:RemoveScript("plugin-a", "Tools")).toEqual(true)
+		expect(host:RemoveScript("plugin-a", "Tools")).toEqual(false)
+		expect(unloaded).toEqual(true)
+		expect(tree:FindFirstChild("Tools")).toBeNil()
+
+		controller:Destroy()
+	end)
+end)
+
 describe("PluginHost.Uninstall", function()
 	it("should unload the plugin and report whether it was installed", function()
 		local controller = PluginHostTestUtils.setup()

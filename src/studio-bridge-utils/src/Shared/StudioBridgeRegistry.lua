@@ -37,6 +37,9 @@ local ReturnValueUtils = require("ReturnValueUtils")
 local StudioBridgeHostConstants = require("StudioBridgeHostConstants")
 local StudioBridgeTypes = require("StudioBridgeTypes")
 
+-- The message every action's result is sent as, whatever its name
+local ACTION_RESPONSE_TYPE = "actionResult"
+
 local StudioBridgeRegistry = {}
 StudioBridgeRegistry.ClassName = "StudioBridgeRegistry"
 StudioBridgeRegistry.__index = StudioBridgeRegistry
@@ -67,9 +70,10 @@ function StudioBridgeRegistry.new(plugin: any): StudioBridgeRegistry
 end
 
 --[=[
-	Registers an action. A call passes its inputs as buffers, then its args as
-	strings, to `execute` after the context, and what `execute` returns is the
-	call's result, serialized by [ReturnValueUtils].
+	Registers an action, which `studio-bridge action run` calls. A call passes
+	its inputs as buffers, then its args as strings, to `execute` after the
+	context, and what `execute` returns is the call's result, serialized by
+	[ReturnValueUtils] and sent as an `actionResult` message.
 
 	@param definition ActionDefinition
 	@param execute (context: ActionContext, ...any) -> ...any
@@ -86,6 +90,7 @@ function StudioBridgeRegistry.RegisterAction(
 		Name = definition.Name,
 		Description = definition.Description,
 		Args = definition.Args,
+		ResponseType = ACTION_RESPONSE_TYPE,
 	}, function(payload, context)
 		return self:_runAction(definition.Name, execute, payload, context)
 	end)

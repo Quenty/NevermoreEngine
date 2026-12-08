@@ -72,7 +72,7 @@ The `plugin` global reaches Scripts only. A ModuleScript reads `nil`, even insid
 | --- | --- | --- |
 | `console exec 'code'` or `-f file` | Code with no plugin context, as before | One run |
 | `console exec --plugin [path] ...` | The same code, run as one of that plugin's Scripts | One run, then its `Unloading` fires |
-| `action run [--plugin X] [-f file] Name` | An action, from a pushed file or one the plugin registered itself | Until it's replaced by a new hash, or the plugin unloads |
+| `action run [--plugin X] [-f file] Name` | An action, from a file added with `-f` or one the plugin registered itself | The file stays until a changed file with its name replaces it, `action remove`, or the plugin unloads |
 
 `--plugin` with no path finds the plugin from `-f`: the nearest folder above the file with a
 `default.project.json`. An exec and an action differ only in how long they last. Both run as plugin
@@ -88,6 +88,15 @@ what it created and registered, without touching the rest of the plugin:
   the same. For an exec run, the host gives the body to `execute`, which runs it the way it runs
   any code: one at a time, with the timeout, the output it captures and the return values it
   serializes. Then the host removes the Script.
+- **A file added with `action run -f` runs its body in its own Script's thread**, so what it
+  connects or spawns stops when it's removed, and the host waits for the body to finish before
+  answering, so its actions are registered by the time the call comes. A body that errors is
+  removed again and the error is reported. The file is named after its file name, so a changed
+  file replaces the one with its name, and the host keeps its hash to skip an unchanged one.
+
+An action is what `RegisterAction` registers. Its result always comes back as one message type,
+`actionResult`, so the CLI reads any plugin's action the same way, and `action list` tells actions
+apart from the raw handlers `RegisterHandler` registers, like studio-bridge's own.
 
 Running code inside another plugin is the host's to grant. Only studio-bridge's own actions get
 the call that does it, in the context of each request routed to them, and the host refuses to add

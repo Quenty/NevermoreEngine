@@ -170,6 +170,7 @@ describe("StudioBridgeRegistry.RegisterAction", function()
 			Name = "Greet",
 			Description = "Says hello",
 			Args = ACTION_DEFINITION.Args,
+			ResponseType = "actionResult",
 		})
 
 		controller:Destroy()

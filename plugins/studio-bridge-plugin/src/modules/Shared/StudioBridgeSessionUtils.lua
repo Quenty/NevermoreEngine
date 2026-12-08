@@ -39,6 +39,8 @@ StudioBridgeSessionUtils.CAPABILITIES = table.freeze({
 	"heartbeat",
 	"installPlugin",
 	"uninstallPlugin",
+	"installScript",
+	"removeScript",
 	"listPlugins",
 	"invokeAction",
 	"startPlaytest",

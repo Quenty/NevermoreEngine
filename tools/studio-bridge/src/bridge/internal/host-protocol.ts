@@ -146,6 +146,25 @@ const ServerMessageSchema = z.discriminatedUnion('type', [
     payload: z.object({ pluginId: z.string() }).loose(),
   }),
   z.object({
+    type: z.literal('installScript'),
+    sessionId: z.string(),
+    requestId: z.string(),
+    payload: z
+      .object({
+        pluginId: z.string(),
+        name: z.string(),
+        hash: z.string(),
+        source: z.string(),
+      })
+      .loose(),
+  }),
+  z.object({
+    type: z.literal('removeScript'),
+    sessionId: z.string(),
+    requestId: z.string(),
+    payload: z.object({ pluginId: z.string(), name: z.string() }).loose(),
+  }),
+  z.object({
     type: z.literal('listPlugins'),
     sessionId: z.string(),
     requestId: z.string(),

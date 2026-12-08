@@ -42,7 +42,12 @@ describe("ManagedPlugin.GetHandlerDefinitions", function()
 
 		local expected: { StudioBridgeTypes.HandlerDefinition } = {
 			{ Name = "Alpha", Description = "First", Args = {}, ResponseType = "alphaResult" },
-			COUNT_DEFINITION,
+			{
+				Name = COUNT_DEFINITION.Name,
+				Description = COUNT_DEFINITION.Description,
+				Args = COUNT_DEFINITION.Args,
+				ResponseType = "actionResult",
+			},
 		}
 		expect(managedPlugin:GetHandlerDefinitions()).toEqual(expected)
 

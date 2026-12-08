@@ -862,6 +862,23 @@ describe('managed plugin messages', () => {
         requestId: 'req-4',
         payload: { verbose: true },
       },
+      {
+        type: 'installScript',
+        sessionId: 'sess-1',
+        requestId: 'req-5',
+        payload: {
+          pluginId: 'my-plugin',
+          name: 'Tools',
+          hash: 'def',
+          source: 'return 1',
+        },
+      },
+      {
+        type: 'removeScript',
+        sessionId: 'sess-1',
+        requestId: 'req-6',
+        payload: { pluginId: 'my-plugin', name: 'Tools' },
+      },
     ];
     for (const msg of messages) {
       expect(roundTripServer(msg)).toEqual(msg);
@@ -900,14 +917,55 @@ describe('managed plugin messages', () => {
                   ],
                 },
               ],
+              scripts: [{ name: 'Tools', hash: 'def' }],
             },
           ],
         },
+      },
+      {
+        type: 'installScriptResult',
+        sessionId: 'sess-1',
+        requestId: 'req-4',
+        payload: {
+          pluginId: 'my-plugin',
+          name: 'Tools',
+          hash: 'def',
+          skipped: false,
+        },
+      },
+      {
+        type: 'removeScriptResult',
+        sessionId: 'sess-1',
+        requestId: 'req-5',
+        payload: { pluginId: 'my-plugin', name: 'Tools', removed: true },
+      },
+      {
+        type: 'actionResult',
+        sessionId: 'sess-1',
+        requestId: 'req-6',
+        payload: { returnValues: ['Hello', 2] },
       },
     ];
     for (const msg of results) {
       expect(roundTripPlugin(msg)).toEqual(msg);
     }
+  });
+
+  it('reads no added files from a host that sends none', () => {
+    const decoded = roundTripPlugin({
+      type: 'listPluginsResult',
+      sessionId: 'sess-1',
+      requestId: 'req-3',
+      payload: {
+        plugins: [{ pluginId: 'my-plugin', hash: 'abc', definitions: [] }],
+      },
+    });
+
+    expect(decoded?.payload).toEqual({
+      plugins: [
+        { pluginId: 'my-plugin', hash: 'abc', definitions: [], scripts: [] },
+      ],
+    });
   });
 
   it('rejects a listed plugin without a hash', () => {

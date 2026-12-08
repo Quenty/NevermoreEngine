@@ -41,7 +41,7 @@ function fakeSession(
 }
 
 function installed(hash: string): ManagedPluginInfo {
-  return { pluginId: BUILD.pluginId, hash, definitions: [] };
+  return { pluginId: BUILD.pluginId, hash, definitions: [], scripts: [] };
 }
 
 describe('installManagedPluginAsync', () => {
@@ -249,6 +249,7 @@ describe('listPluginsHandlerAsync', () => {
         pluginId: BUILD.pluginId,
         hash: BUILD.hash,
         definitions: [{ Name: 'Count', Description: 'Counts', Args: [] }],
+        scripts: [],
       },
     ];
     const session = fakeSession({ installed: plugins });

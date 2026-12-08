@@ -3,8 +3,8 @@
 	One plugin a [PluginHost] runs: the [ManagedPluginCode] installed into it,
 	and the handlers that code registers through [StudioBridgeRegistry].
 
-	Its own tree is one piece of code. Each `console exec --plugin` run is
-	another, parented to the plugin's root,
+	Its own tree is one piece of code. Each file added with `action run -f` and
+	each `console exec --plugin` run is another, parented to the plugin's root,
 	each with its own proxy `plugin` and `Unloading`. Handler names belong to
 	the plugin, so a name is taken whichever piece registered it.
 
@@ -31,6 +31,12 @@ export type Registration = {
 	handler: StudioBridgeTypes.Handler,
 }
 
+export type InstalledScript = {
+	name: string,
+	hash: string,
+	code: ManagedPluginCode.ManagedPluginCode,
+}
+
 export type ManagedPlugin = typeof(setmetatable(
 	{} :: {
 		_plugin: Plugin?,
@@ -39,6 +45,7 @@ export type ManagedPlugin = typeof(setmetatable(
 		_templates: { Instance },
 		_main: ManagedPluginCode.ManagedPluginCode,
 		_root: Instance?,
+		_scripts: { [string]: InstalledScript },
 		_runs: { [ManagedPluginCode.ManagedPluginCode]: true },
 		_registrations: { [string]: Registration },
 	},
@@ -70,6 +77,7 @@ function ManagedPlugin.new(plugin: Plugin?, pluginId: string, hash: string, root
 		table.insert(self._templates, root:Clone())
 	end
 	self._root = roots[1]
+	self._scripts = {}
 	self._runs = {}
 	self._registrations = {}
 	self._main = ManagedPluginCode.new(plugin, roots, self:_codeOptions())
@@ -131,6 +139,11 @@ end
 ]=]
 function ManagedPlugin.FindCode(self: ManagedPlugin, instance: Instance): ManagedPluginCode.ManagedPluginCode?
 	-- Added code sits inside the plugin's own tree, so it's checked first
+	for _, installed in self._scripts do
+		if installed.code:IsInTree(instance) then
+			return installed.code
+		end
+	end
 	for code in self._runs do
 		if code:IsInTree(instance) then
 			return code
@@ -147,6 +160,90 @@ end
 ]=]
 function ManagedPlugin.IsInTree(self: ManagedPlugin, instance: Instance): boolean
 	return self:FindCode(instance) ~= nil
+end
+
+--[=[
+	Adds a file that stays until it's replaced or the plugin unloads, as a
+	Script named `name`, replacing the one already added as `name`, whose
+	`Unloading` fires first. Its body runs once, and this waits for it to
+	finish. If it errors, or doesn't finish within `timeoutSeconds`, it's
+	removed again and this errors.
+
+	@param name string
+	@param hash string
+	@param source string
+	@param timeoutSeconds number
+]=]
+function ManagedPlugin.InstallScriptAsync(
+	self: ManagedPlugin,
+	name: string,
+	hash: string,
+	source: string,
+	timeoutSeconds: number
+)
+	assert(type(name) == "string", "Bad name")
+	assert(type(hash) == "string", "Bad hash")
+
+	local root = self:_getRoot()
+	self:RemoveScript(name)
+
+	local code = ManagedPluginCode.fromSource(self._plugin, name, source, true, self:_codeOptions())
+	local installed: InstalledScript = { name = name, hash = hash, code = code }
+	self._scripts[name] = installed
+
+	code:GetScript().Parent = root
+	local _body, err = code:WaitForBodyAsync(timeoutSeconds)
+	if err then
+		if self._scripts[name] == installed then
+			self._scripts[name] = nil
+		end
+		code:Destroy()
+		error(err, 0)
+	end
+end
+
+--[=[
+	Removes the file added as `name`, firing its `Unloading`.
+
+	@param name string
+	@return boolean -- Whether there was one
+]=]
+function ManagedPlugin.RemoveScript(self: ManagedPlugin, name: string): boolean
+	local installed = self._scripts[name]
+	if not installed then
+		return false
+	end
+
+	self._scripts[name] = nil
+	installed.code:Destroy()
+	return true
+end
+
+--[=[
+	The files added to this plugin, sorted by name.
+
+	@return { InstalledScript }
+]=]
+function ManagedPlugin.GetScripts(self: ManagedPlugin): { InstalledScript }
+	local scripts: { InstalledScript } = {}
+	for _, installed in self._scripts do
+		table.insert(scripts, installed)
+	end
+	table.sort(scripts, function(a, b)
+		return a.name < b.name
+	end)
+	return scripts
+end
+
+--[=[
+	The hash of the file added as `name`, or `nil` when there is none.
+
+	@param name string
+	@return string?
+]=]
+function ManagedPlugin.GetScriptHash(self: ManagedPlugin, name: string): string?
+	local installed = self._scripts[name]
+	return if installed then installed.hash else nil
 end
 
 --[=[
@@ -205,6 +302,9 @@ end
 	Unloads the plugin.
 ]=]
 function ManagedPlugin.Destroy(self: ManagedPlugin)
+	for name in table.clone(self._scripts) do
+		self:RemoveScript(name)
+	end
 	for code in table.clone(self._runs) do
 		self._runs[code] = nil
 		code:Destroy()

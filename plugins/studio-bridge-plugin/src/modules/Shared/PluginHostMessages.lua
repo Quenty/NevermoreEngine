@@ -7,9 +7,12 @@
 	  it when the same hash is already installed. Edit only, since a playtest
 	  can't deserialize one.
 	- `uninstallPlugin` unloads one.
-	- `listPlugins` reports each installed plugin's hash and the definitions of
-	  the handlers it registered. `verbose` sets whether the plugin logs its
-	  own progress.
+	- `installScript` adds a file to an installed plugin that stays until it's
+	  replaced or the plugin unloads, skipping it when the same hash is already
+	  added, and `removeScript` removes one. Edit only.
+	- `listPlugins` reports each installed plugin's hash, the definitions of
+	  the handlers it registered, and the files added to it. `verbose` sets
+	  whether the plugin logs its own progress.
 	- `invokeAction` runs the handler `name` that the plugin `pluginId`
 	  registered, with `payload`. Each plugin's names are its own, so one
 	  plugin can't answer for another. The reply is the handler's, typed by
@@ -39,7 +42,7 @@ export type Options = {
 }
 
 --[=[
-	Registers the four messages on `router`.
+	Registers the messages on `router`.
 
 	@param router ActionRouter
 	@param pluginHost PluginHost
@@ -55,6 +58,12 @@ function PluginHostMessages.register(
 	end)
 	router:register("uninstallPlugin", function(payload)
 		return PluginHostMessages._uninstallPlugin(pluginHost, payload)
+	end)
+	router:register("installScript", function(payload)
+		return PluginHostMessages._installScript(pluginHost, payload)
+	end)
+	router:register("removeScript", function(payload)
+		return PluginHostMessages._removeScript(pluginHost, payload)
 	end)
 	router:register("listPlugins", function(payload)
 		return PluginHostMessages._listPlugins(pluginHost, payload)
@@ -187,6 +196,42 @@ function PluginHostMessages._uninstallPlugin(
 	}
 end
 
+function PluginHostMessages._installScript(
+	pluginHost: PluginHost.PluginHost,
+	payload: { [string]: any }
+): { [string]: any }
+	local pluginId = payload.pluginId
+	local name = payload.name
+	local hash = payload.hash
+	local source = payload.source
+	if type(pluginId) ~= "string" or type(name) ~= "string" or type(hash) ~= "string" or type(source) ~= "string" then
+		return ActionReply.failure("INVALID_PAYLOAD", "installScript needs pluginId, name, hash and source strings")
+	end
+	if RunService:IsRunning() then
+		return ActionReply.failure("CAPABILITY_NOT_SUPPORTED", PluginHost.EDIT_ONLY_MESSAGE)
+	end
+
+	local ok, skippedOrErr = pcall(pluginHost.InstallScriptAsync, pluginHost, pluginId, name, hash, source)
+	if not ok then
+		return ActionReply.failure("SCRIPT_LOAD_ERROR", `{name} couldn't be added to {pluginId}: {skippedOrErr}`)
+	end
+
+	return { pluginId = pluginId, name = name, hash = hash, skipped = skippedOrErr }
+end
+
+function PluginHostMessages._removeScript(
+	pluginHost: PluginHost.PluginHost,
+	payload: { [string]: any }
+): { [string]: any }
+	local pluginId = payload.pluginId
+	local name = payload.name
+	if type(pluginId) ~= "string" or type(name) ~= "string" then
+		return ActionReply.failure("INVALID_PAYLOAD", "removeScript needs pluginId and name strings")
+	end
+
+	return { pluginId = pluginId, name = name, removed = pluginHost:RemoveScript(pluginId, name) }
+end
+
 function PluginHostMessages._listPlugins(
 	pluginHost: PluginHost.PluginHost,
 	payload: { [string]: any }
@@ -197,10 +242,16 @@ function PluginHostMessages._listPlugins(
 
 	local plugins = {}
 	for _, managedPlugin in pluginHost:GetPlugins() do
+		local scripts = {}
+		for _, installed in managedPlugin:GetScripts() do
+			table.insert(scripts, { name = installed.name, hash = installed.hash })
+		end
+
 		table.insert(plugins, {
 			pluginId = managedPlugin:GetPluginId(),
 			hash = managedPlugin:GetHash(),
 			definitions = managedPlugin:GetHandlerDefinitions(),
+			scripts = scripts,
 		})
 	end
 

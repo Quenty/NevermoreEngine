@@ -10,7 +10,8 @@
 	for the [ManagedPluginProxy] that stands in for `plugin`.
 
 	The host can also add code to a plugin it runs, as one more of the plugin's
-	Scripts with its own proxy: a `console exec --plugin` run. Only
+	Scripts with its own proxy: a file added with `action run -f`, which stays,
+	or a `console exec --plugin` run. Only
 	studio-bridge's own actions can ask for that, and no code can be added to
 	them, so a plugin never runs code in another.
 
@@ -333,6 +334,48 @@ end
 ]=]
 function PluginHost.LoadScriptAsync(self: PluginHost, pluginId: string, source: string): ((...any) -> ...any, () -> ())
 	return self:_getGuest(pluginId):LoadScriptAsync(EXEC_SCRIPT_NAME, source, SCRIPT_START_TIMEOUT_SECONDS)
+end
+
+--[=[
+	Adds a file to the plugin `pluginId` that stays until it's replaced or the
+	plugin unloads, as a Script named `name` at the root of its tree with its
+	own proxy `plugin`. It replaces the file added as `name`, firing that
+	one's `Unloading` first, unless that one has the same hash. Waits for the
+	file's body to run, and errors if it fails. Edit only.
+
+	@param pluginId string
+	@param name string
+	@param hash string
+	@param source string
+	@return boolean -- Whether it was skipped, since the same file was already added
+]=]
+function PluginHost.InstallScriptAsync(
+	self: PluginHost,
+	pluginId: string,
+	name: string,
+	hash: string,
+	source: string
+): boolean
+	local managedPlugin = self:_getGuest(pluginId)
+	if managedPlugin:GetScriptHash(name) == hash then
+		return true
+	end
+
+	managedPlugin:InstallScriptAsync(name, hash, source, SCRIPT_START_TIMEOUT_SECONDS)
+	return false
+end
+
+--[=[
+	Removes the file added to the plugin `pluginId` as `name`, firing its
+	`Unloading`.
+
+	@param pluginId string
+	@param name string
+	@return boolean -- Whether there was one
+]=]
+function PluginHost.RemoveScript(self: PluginHost, pluginId: string, name: string): boolean
+	local managedPlugin = self._plugins[pluginId]
+	return if managedPlugin then managedPlugin:RemoveScript(name) else false
 end
 
 -- A plugin code can be added to: installed in Edit, and not studio-bridge's own actions
