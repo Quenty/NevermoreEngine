@@ -493,6 +493,7 @@ pnpm test:integration  # End-to-end smoke test (requires Studio)
 ## Working on this package
 
 - [docs/playtest-bridge.md](docs/playtest-bridge.md): how a playtest gets a server session without Studio loading plugins into it, and what an ordinary playtest Script can and can't do.
+- [docs/managed-plugins.md](docs/managed-plugins.md): how a project runs in Studio as a managed plugin, and the rules that keep studio-bridge's own actions and a guest plugin's on the same path.
 - The Studio plugin is its own package, `plugins/studio-bridge-plugin`; see its README. Run `studio-bridge plugin install` after editing it.
 - Check what the published package ships with `npm pack --dry-run`.
 
