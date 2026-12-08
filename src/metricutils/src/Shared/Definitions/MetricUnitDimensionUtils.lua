@@ -13,6 +13,10 @@
 	@class MetricUnitDimensionUtils
 ]=]
 
+local require = require(script.Parent.loader).load(script)
+
+local Table = require("Table")
+
 local MetricUnitDimensionUtils = {}
 
 --[=[
@@ -153,10 +157,7 @@ function MetricUnitDimensionUtils.describe(dimensions: Dimensions): string
 end
 
 function MetricUnitDimensionUtils._sortedNames(dimensions: Dimensions): { string }
-	local names: { string } = {}
-	for name in dimensions do
-		table.insert(names, name)
-	end
+	local names = Table.keys(dimensions)
 	table.sort(names)
 	return names
 end

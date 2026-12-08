@@ -177,7 +177,9 @@ end
 
 	@return Observable<boolean>
 ]=]
-function GameProductServiceClient:ObserveServerOnlyPromptingEnabled(): Observable.Observable<boolean>
+function GameProductServiceClient.ObserveServerOnlyPromptingEnabled(
+	self: GameProductServiceClient
+): Observable.Observable<boolean>
 	return self._gameProductDataService:ObserveServerOnlyPrompting(
 		Players.LocalPlayer or PlayerMock.getMockedLocalPlayer()
 	)

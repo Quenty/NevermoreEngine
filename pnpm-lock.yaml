@@ -272,6 +272,9 @@ importers:
       '@quenty/signal':
         specifier: workspace:*
         version: link:../signal
+      '@quenty/table':
+        specifier: workspace:*
+        version: link:../table
       '@quenty/tie':
         specifier: workspace:*
         version: link:../tie
@@ -3349,6 +3352,9 @@ importers:
       '@quenty/brio':
         specifier: workspace:*
         version: link:../brio
+      '@quenty/functionutils':
+        specifier: workspace:*
+        version: link:../functionutils
       '@quenty/immediateutils':
         specifier: workspace:*
         version: link:../immediateutils
@@ -3595,6 +3601,12 @@ importers:
       '@quenty/rx':
         specifier: workspace:*
         version: link:../rx
+      '@quenty/string':
+        specifier: workspace:*
+        version: link:../string
+      '@quenty/table':
+        specifier: workspace:*
+        version: link:../table
       '@quenty/time':
         specifier: workspace:*
         version: link:../time
@@ -6237,6 +6249,9 @@ importers:
       '@quenty/steputils':
         specifier: workspace:*
         version: link:../steputils
+      '@quenty/table':
+        specifier: workspace:*
+        version: link:../table
       '@quenty/valueobject':
         specifier: workspace:*
         version: link:../valueobject

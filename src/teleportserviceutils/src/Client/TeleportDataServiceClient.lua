@@ -38,7 +38,7 @@ export type PerPlayerTeleportDataProvider = TeleportDataBuilder.PerPlayerTelepor
 
 -- Bounded wait for the server's trusted-band response; on timeout the trusted band reads as nil (we
 -- could not prove any key trusted) rather than hanging the read.
-local DEFAULT_TRUSTED_FETCH_TIMEOUT = 8
+local DEFAULT_TRUSTED_FETCH_TIMEOUT_SECONDS = 8
 
 local TeleportDataServiceClient = {}
 TeleportDataServiceClient.ServiceName = "TeleportDataServiceClient"
@@ -57,20 +57,10 @@ export type TeleportDataServiceClient = typeof(setmetatable(
 		-- Cached trusted-band fetch (server pull); boxed override stands in for the server in tests.
 		_trustedPromise: any,
 		_trustedOverride: { any }?,
-		_trustedFetchTimeout: number,
+		_trustedFetchTimeoutSeconds: number,
 	},
 	{} :: typeof({ __index = TeleportDataServiceClient })
 ))
-
-local function readLocalPlayerTeleportData(): { [string]: any }?
-	local ok, teleportData = pcall(function()
-		return TeleportService:GetLocalPlayerTeleportData()
-	end)
-	if ok and type(teleportData) == "table" then
-		return teleportData :: { [string]: any }
-	end
-	return nil
-end
 
 function TeleportDataServiceClient.Init(self: TeleportDataServiceClient, serviceBag: ServiceBag.ServiceBag)
 	assert(not (self :: any)._serviceBag, "Already initialized")
@@ -82,7 +72,7 @@ function TeleportDataServiceClient.Init(self: TeleportDataServiceClient, service
 	self._read = false
 	self._trustedPromise = nil
 	self._trustedOverride = nil
-	self._trustedFetchTimeout = DEFAULT_TRUSTED_FETCH_TIMEOUT
+	self._trustedFetchTimeoutSeconds = DEFAULT_TRUSTED_FETCH_TIMEOUT_SECONDS
 
 	self._builder = TeleportDataBuilder.new(function(_player: Player): number
 		return self:_getLocalUserId()
@@ -138,23 +128,6 @@ function TeleportDataServiceClient.PromiseBuildTeleportData(
 	baseData: { [string]: any }?
 ): Promise.Promise<{ [string]: any }>
 	return self._builder:PromiseBuildTeleportData(players, baseData)
-end
-
---[=[
-	Resolves the UserId used to select the local player's envelope slice. A method so tests can stand in a
-	fixed id (a headless client has no `Players.LocalPlayer`), mirroring the server's `_getUserId`.
-
-	@return number
-]=]
-function TeleportDataServiceClient._getLocalUserId(_self: TeleportDataServiceClient): number
-	-- Headless (test) sessions have no Players.LocalPlayer; the designated PlayerMock stands in.
-	-- Mirrors TeleportDataService._getUserId on the server.
-	local localPlayer = Players.LocalPlayer or PlayerMock.getMockedLocalPlayer()
-	if localPlayer == nil then
-		return 0 -- No local identity at all; no envelope slice will match.
-	end
-
-	return if PlayerMock.isMock(localPlayer) then PlayerMock.read(localPlayer, "UserId") else localPlayer.UserId
 end
 
 --[=[
@@ -310,12 +283,33 @@ end
 ]=]
 function TeleportDataServiceClient.SetTrustedFetchTimeoutForTesting(self: TeleportDataServiceClient, seconds: number)
 	assert(type(seconds) == "number", "Bad seconds")
-	self._trustedFetchTimeout = seconds
+	self._trustedFetchTimeoutSeconds = seconds
+end
+
+-- A method so tests can stand in a fixed id. Headless (test) sessions have no Players.LocalPlayer, so
+-- the designated PlayerMock stands in.
+function TeleportDataServiceClient._getLocalUserId(_self: TeleportDataServiceClient): number
+	local localPlayer = Players.LocalPlayer or PlayerMock.getMockedLocalPlayer()
+	if localPlayer == nil then
+		return 0 -- No local identity at all; no envelope slice will match.
+	end
+
+	return if PlayerMock.isMock(localPlayer) then PlayerMock.read(localPlayer, "UserId") else localPlayer.UserId
+end
+
+function TeleportDataServiceClient._readLocalPlayerTeleportData(_self: TeleportDataServiceClient): { [string]: any }?
+	local ok, teleportData = pcall(function()
+		return TeleportService:GetLocalPlayerTeleportData()
+	end)
+	if ok and type(teleportData) == "table" then
+		return teleportData :: { [string]: any }
+	end
+	return nil
 end
 
 function TeleportDataServiceClient._getNonTrustedRaw(self: TeleportDataServiceClient): { [string]: any }?
 	if not self._nonTrustedResolved then
-		self._nonTrustedRaw = readLocalPlayerTeleportData()
+		self._nonTrustedRaw = self:_readLocalPlayerTeleportData()
 		self._nonTrustedResolved = true
 	end
 	return self._nonTrustedRaw
@@ -338,7 +332,7 @@ function TeleportDataServiceClient._promiseTrustedSlice(self: TeleportDataServic
 
 		self._trustedPromise = Promise.new()
 		self._trustedPromise:Resolve(fetch)
-		task.delay(self._trustedFetchTimeout, function()
+		task.delay(self._trustedFetchTimeoutSeconds, function()
 			-- A missing server response leaves trust unprovable; resolve to nil so reads never hang.
 			self._trustedPromise:Resolve(nil)
 		end)

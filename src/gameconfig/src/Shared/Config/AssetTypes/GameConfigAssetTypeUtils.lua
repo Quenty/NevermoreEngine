@@ -7,9 +7,7 @@ local require = require(script.Parent.loader).load(script)
 
 local GameConfigAssetTypes = require("GameConfigAssetTypes")
 
-local GameConfigAssetTypeUtils = {}
-
-local pluralMap: { [GameConfigAssetTypes.GameConfigAssetType]: string } = {
+local PLURAL_BY_ASSET_TYPE: { [GameConfigAssetTypes.GameConfigAssetType]: string } = {
 	[GameConfigAssetTypes.BADGE] = "badges",
 	[GameConfigAssetTypes.PRODUCT] = "products",
 	[GameConfigAssetTypes.PASS] = "passes",
@@ -22,8 +20,10 @@ local pluralMap: { [GameConfigAssetTypes.GameConfigAssetType]: string } = {
 }
 
 for _, item: any in GameConfigAssetTypes:GetValues() do
-	assert(pluralMap[item], "Missing plural")
+	assert(PLURAL_BY_ASSET_TYPE[item], "Missing plural")
 end
+
+local GameConfigAssetTypeUtils = {}
 
 --[=[
 	Returns true if the asset type is valid
@@ -42,7 +42,7 @@ end
 	@return string
 ]=]
 function GameConfigAssetTypeUtils.getPlural(assetType: GameConfigAssetTypes.GameConfigAssetType): string
-	return pluralMap[assetType] or error("Bad assetType")
+	return PLURAL_BY_ASSET_TYPE[assetType] or error("Bad assetType")
 end
 
 return GameConfigAssetTypeUtils

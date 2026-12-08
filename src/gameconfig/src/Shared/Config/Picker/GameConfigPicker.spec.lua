@@ -18,72 +18,90 @@ local it = Jest.Globals.it
 
 local PLACE: GameConfigAssetTypes.GameConfigAssetType = GameConfigAssetTypes.PLACE
 
-local function newPicker()
+local function setup()
 	local serviceBag = ServiceBag.new()
 	local gameConfigService: GameConfigService.GameConfigService = serviceBag:GetService(GameConfigService) :: any
 	serviceBag:Init()
 	serviceBag:Start()
-	return serviceBag, gameConfigService, gameConfigService:GetConfigPicker()
+
+	local binders: any = serviceBag:GetService(GameConfigBindersServer)
+
+	return {
+		gameConfigService = gameConfigService,
+		picker = gameConfigService:GetConfigPicker(),
+		addInactiveConfigPlace = function(assetKey: string, placeId: number, priority: number): Instance
+			local config = GameConfigUtils.create(binders.GameConfig, game.GameId + 1)
+			config.Parent = gameConfigService:GetPreferredParent()
+
+			local asset = GameConfigAssetUtils.create(binders.GameConfigAsset, PLACE, assetKey, placeId, priority)
+			asset.Parent = GameConfigUtils.getOrCreateAssetFolder(config, PLACE)
+
+			return config
+		end,
+		Destroy = function(_self)
+			serviceBag:Destroy()
+		end,
+	}
 end
 
 describe("GameConfigPicker.FindFirstActiveAssetOfKey priority", function()
 	it("resolves a single added place", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		gameConfigService:AddPlace("specResolve", 111)
-		local asset = picker:FindFirstActiveAssetOfKey(PLACE, "specResolve")
+		controller.gameConfigService:AddPlace("specResolve", 111)
+		local asset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specResolve")
 		expect(asset).never.toBeNil()
 		assert(asset, "No asset")
 		expect(asset:GetAssetId()).toEqual(111)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("defaults an asset without a priority to DEFAULT_PRIORITY", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		gameConfigService:AddPlace("specDefaultPriority", 111)
-		local asset = picker:FindFirstActiveAssetOfKey(PLACE, "specDefaultPriority")
+		controller.gameConfigService:AddPlace("specDefaultPriority", 111)
+		local asset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specDefaultPriority")
 		assert(asset, "No asset")
 		expect(asset:GetPriority()).toEqual(0)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("prefers the higher-priority asset added after a default one", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		gameConfigService:AddPlace("specClashAfter", 111)
-		gameConfigService:AddPlace("specClashAfter", 222, 100)
+		controller.gameConfigService:AddPlace("specClashAfter", 111)
+		controller.gameConfigService:AddPlace("specClashAfter", 222, 100)
 
-		local asset = picker:FindFirstActiveAssetOfKey(PLACE, "specClashAfter")
+		local asset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specClashAfter")
 		assert(asset, "No asset")
 		expect(asset:GetAssetId()).toEqual(222)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("prefers the higher-priority asset even when added first", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		gameConfigService:AddPlace("specClashFirst", 222, 100)
-		gameConfigService:AddPlace("specClashFirst", 111)
+		controller.gameConfigService:AddPlace("specClashFirst", 222, 100)
+		controller.gameConfigService:AddPlace("specClashFirst", 111)
 
-		local asset = picker:FindFirstActiveAssetOfKey(PLACE, "specClashFirst")
+		local asset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specClashFirst")
 		assert(asset, "No asset")
 		expect(asset:GetAssetId()).toEqual(222)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("resolves deterministically to a matching asset when priorities tie", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		gameConfigService:AddPlace("specTie", 111)
-		gameConfigService:AddPlace("specTie", 222)
+		controller.gameConfigService:AddPlace("specTie", 111)
+		controller.gameConfigService:AddPlace("specTie", 222)
 
-		local firstAsset = picker:FindFirstActiveAssetOfKey(PLACE, "specTie")
-		local secondAsset = picker:FindFirstActiveAssetOfKey(PLACE, "specTie")
+		local firstAsset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specTie")
+		local secondAsset = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specTie")
 		assert(firstAsset, "No firstAsset")
 		assert(secondAsset, "No secondAsset")
 		local first = firstAsset:GetAssetId()
@@ -91,59 +109,42 @@ describe("GameConfigPicker.FindFirstActiveAssetOfKey priority", function()
 		expect(first).toEqual(second)
 		expect(first == 111 or first == 222).toEqual(true)
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("returns nil for a key with no active asset", function()
-		local serviceBag, _, picker = newPicker()
+		local controller = setup()
 
-		expect(picker:FindFirstActiveAssetOfKey(PLACE, "specDefinitelyMissing")).toBeNil()
+		expect(controller.picker:FindFirstActiveAssetOfKey(PLACE, "specDefinitelyMissing")).toBeNil()
 
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 end)
 
 describe("GameConfigPicker gameId gate dominates priority", function()
-	local function addInactiveConfigPlace(
-		serviceBag: any,
-		gameConfigService: any,
-		assetKey: string,
-		placeId: number,
-		priority: number
-	): Instance
-		local binders = serviceBag:GetService(GameConfigBindersServer)
-		local config = GameConfigUtils.create(binders.GameConfig, game.GameId + 1)
-		config.Parent = gameConfigService:GetPreferredParent()
-
-		local asset = GameConfigAssetUtils.create(binders.GameConfigAsset, PLACE, assetKey, placeId, priority)
-		asset.Parent = GameConfigUtils.getOrCreateAssetFolder(config, PLACE)
-
-		return config
-	end
-
 	it("excludes a high-priority asset whose config gameId does not match", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		local inactive = addInactiveConfigPlace(serviceBag, gameConfigService, "specGateOnly", 888, 5000)
+		local inactive = controller.addInactiveConfigPlace("specGateOnly", 888, 5000)
 
-		expect(picker:FindFirstActiveAssetOfKey(PLACE, "specGateOnly")).toBeNil()
+		expect(controller.picker:FindFirstActiveAssetOfKey(PLACE, "specGateOnly")).toBeNil()
 
 		inactive:Destroy()
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 
 	it("keeps a lower-priority active asset over a higher-priority wrong-gameId one", function()
-		local serviceBag, gameConfigService, picker = newPicker()
+		local controller = setup()
 
-		local inactive = addInactiveConfigPlace(serviceBag, gameConfigService, "specGateBeatsPriority", 888, 5000)
-		gameConfigService:AddPlace("specGateBeatsPriority", 111)
+		local inactive = controller.addInactiveConfigPlace("specGateBeatsPriority", 888, 5000)
+		controller.gameConfigService:AddPlace("specGateBeatsPriority", 111)
 
-		local resolved = picker:FindFirstActiveAssetOfKey(PLACE, "specGateBeatsPriority")
+		local resolved = controller.picker:FindFirstActiveAssetOfKey(PLACE, "specGateBeatsPriority")
 		expect(resolved).never.toBeNil()
 		assert(resolved, "No resolved asset")
 		expect(resolved:GetAssetId()).toEqual(111)
 
 		inactive:Destroy()
-		serviceBag:Destroy()
+		controller:Destroy()
 	end)
 end)

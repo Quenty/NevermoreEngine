@@ -47,10 +47,10 @@ export type SaveSlotService = typeof(setmetatable(
 		_hasSaveSlotsBinder: any,
 		_selectionRequired: boolean,
 		_maxSlotCount: number,
-		_defaultSummaryProviders: ObservableMap.ObservableMap<string, HasSaveSlots.SummaryProvider>,
+		_defaultSummaryProviderByName: ObservableMap.ObservableMap<string, HasSaveSlots.SummaryProvider>,
 		-- ObservableSet<PreSelectCallback>; erased because the generic parameterized by a
 		-- function type blows up inference.
-		_preSelectCallbacks: any,
+		_preSelectCallbackSet: any,
 		_remoting: any,
 		_teleportDataService: any,
 		_playerDataStoreService: any,
@@ -83,8 +83,8 @@ function SaveSlotService.Init(self: SaveSlotService, serviceBag: ServiceBag.Serv
 
 	self._selectionRequired = false
 	self._maxSlotCount = 1
-	self._defaultSummaryProviders = self._maid:Add(ObservableMap.new())
-	self._preSelectCallbacks = self._maid:Add(ObservableSet.new())
+	self._defaultSummaryProviderByName = self._maid:Add(ObservableMap.new())
+	self._preSelectCallbackSet = self._maid:Add(ObservableSet.new())
 
 	self._remoting = self._maid:Add(Remoting.Server.new(ReplicatedStorage, "SaveSlotService"))
 
@@ -133,7 +133,7 @@ function SaveSlotService.Start(self: SaveSlotService)
 
 		-- Mirror every default summary provider onto this player, and keep it in sync: a provider
 		-- registered or unregistered later is added to or removed from every bound player reactively.
-		maid:GiveTask(self._defaultSummaryProviders:ObservePairsBrio():Subscribe(function(pairBrio)
+		maid:GiveTask(self._defaultSummaryProviderByName:ObservePairsBrio():Subscribe(function(pairBrio)
 			if pairBrio:IsDead() then
 				return
 			end
@@ -175,58 +175,6 @@ function SaveSlotService.Start(self: SaveSlotService)
 				end)
 		end)
 	end))
-end
-
---[=[
-	Selects the player's last active slot, or creates and selects the default slot.
-	Does nothing when explicit selection is required.
-
-	Every hop is maid-owned and re-checks the binder for the same reason as the caller: any of
-	these reads can settle after the player left, and continuing into the destroyed binder throws.
-]=]
-function SaveSlotService._promiseSelectDefaultSlot(
-	self: SaveSlotService,
-	maid: any,
-	hasSaveSlots: any
-): Promise.Promise<any>?
-	if self._selectionRequired then
-		return nil -- Consumer handles selection
-	end
-
-	return maid:GivePromise(hasSaveSlots:PromiseLastActiveSlotId())
-		:Then(function(lastActiveSlotId: SaveSlotData.SlotId?): any
-			if not hasSaveSlots.Destroy then
-				return nil
-			end
-			return maid:GivePromise(hasSaveSlots:PromiseHasSlot(lastActiveSlotId))
-				:Then(function(hasLastSlot: boolean): any
-					if not hasSaveSlots.Destroy then
-						return nil
-					end
-					if hasLastSlot then
-						return hasSaveSlots:PromiseSelectSlot(lastActiveSlotId)
-					end
-
-					-- Or create and select default slot
-					return maid:GivePromise(hasSaveSlots:PromiseSlotIdFromIndex(SaveSlotConstants.DEFAULT_SLOT_INDEX))
-						:Then(function(defaultSlotId: SaveSlotData.SlotId?): any
-							if not hasSaveSlots.Destroy then
-								return nil
-							end
-							if defaultSlotId then
-								return defaultSlotId
-							else
-								return hasSaveSlots:PromiseCreateSlot(SaveSlotConstants.DEFAULT_SLOT_INDEX)
-							end
-						end)
-						:Then(function(slotId: SaveSlotData.SlotId?): any
-							if not slotId or not hasSaveSlots.Destroy then
-								return nil
-							end
-							return hasSaveSlots:PromiseSelectSlot(slotId)
-						end)
-				end)
-		end)
 end
 
 --[=[
@@ -363,7 +311,7 @@ function SaveSlotService.RegisterDefaultSummaryProvider(
 	assert(type(name) == "string", "Bad name")
 	assert(type(provider) == "function", "Bad provider")
 
-	return self._defaultSummaryProviders:Set(name, provider :: any)
+	return self._defaultSummaryProviderByName:Set(name, provider :: any)
 end
 
 --[=[
@@ -384,7 +332,7 @@ end
 function SaveSlotService.RegisterPreSelectCallback(self: SaveSlotService, callback: PreSelectCallback): () -> ()
 	assert(type(callback) == "function", "Bad callback")
 
-	return self._preSelectCallbacks:Add(callback)
+	return self._preSelectCallbackSet:Add(callback)
 end
 
 --[=[
@@ -409,7 +357,7 @@ function SaveSlotService.PromisePreSelect(
 	local promises = {}
 	local refused = false
 
-	for _, callback in self._preSelectCallbacks:GetList() do
+	for _, callback in self._preSelectCallbackSet:GetList() do
 		local ok, result = pcall(callback, player, slotId, previousSlotId)
 		if not ok then
 			warn(`[SaveSlotService] - Pre-select callback errored: {tostring(result)}`)
@@ -638,6 +586,58 @@ end
 ]=]
 function SaveSlotService.Destroy(self: SaveSlotService): ()
 	self._maid:Destroy()
+end
+
+--[[
+	Selects the player's last active slot, or creates and selects the default slot.
+	Does nothing when explicit selection is required.
+
+	Every hop is maid-owned and re-checks the binder for the same reason as the caller: any of
+	these reads can settle after the player left, and continuing into the destroyed binder throws.
+]]
+function SaveSlotService._promiseSelectDefaultSlot(
+	self: SaveSlotService,
+	maid: any,
+	hasSaveSlots: any
+): Promise.Promise<any>?
+	if self._selectionRequired then
+		return nil -- Consumer handles selection
+	end
+
+	return maid:GivePromise(hasSaveSlots:PromiseLastActiveSlotId())
+		:Then(function(lastActiveSlotId: SaveSlotData.SlotId?): any
+			if not hasSaveSlots.Destroy then
+				return nil
+			end
+			return maid:GivePromise(hasSaveSlots:PromiseHasSlot(lastActiveSlotId))
+				:Then(function(hasLastSlot: boolean): any
+					if not hasSaveSlots.Destroy then
+						return nil
+					end
+					if hasLastSlot then
+						return hasSaveSlots:PromiseSelectSlot(lastActiveSlotId)
+					end
+
+					-- Or create and select default slot
+					return maid:GivePromise(hasSaveSlots:PromiseSlotIdFromIndex(SaveSlotConstants.DEFAULT_SLOT_INDEX))
+						:Then(function(defaultSlotId: SaveSlotData.SlotId?): any
+							if not hasSaveSlots.Destroy then
+								return nil
+							end
+							if defaultSlotId then
+								return defaultSlotId
+							else
+								return hasSaveSlots:PromiseCreateSlot(SaveSlotConstants.DEFAULT_SLOT_INDEX)
+							end
+						end)
+						:Then(function(slotId: SaveSlotData.SlotId?): any
+							if not slotId or not hasSaveSlots.Destroy then
+								return nil
+							end
+							return hasSaveSlots:PromiseSelectSlot(slotId)
+						end)
+				end)
+		end)
 end
 
 return SaveSlotService

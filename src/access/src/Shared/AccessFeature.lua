@@ -52,6 +52,7 @@ local BaseObject = require("BaseObject")
 local Observable = require("Observable")
 local Rx = require("Rx")
 local RxAccessStateUtils = require("RxAccessStateUtils")
+local Table = require("Table")
 local ValueObject = require("ValueObject")
 
 local AccessFeature = setmetatable({}, BaseObject)
@@ -59,15 +60,10 @@ AccessFeature.ClassName = "AccessFeature"
 AccessFeature.__index = AccessFeature
 
 --[=[
-	@type AccessFeatureCompute (Observable<AccessFactState>, subject: any?) -> Observable<AccessStateUtils>
-	@within AccessFeature
-]=]
---[=[
 	Everything a compute gets beyond its facts and its subject.
 
 	A named bag rather than more positional arguments: facts and subject are what nearly every feature
-	uses, and the rest has already grown three times. Adding to this cannot churn a compute that does not
-	read it.
+	uses, and adding to this cannot churn a compute that does not read it.
 
 	@interface AccessFeatureInput
 	.observeContext Observable<{ [string]: any }> -- the declared non-fact inputs, resolved for this subject
@@ -81,6 +77,10 @@ export type AccessFeatureInput = {
 	player: Player?,
 }
 
+--[=[
+	@type AccessFeatureCompute (Observable<AccessFactState>, subject: any?, input: AccessFeatureInput) -> Observable<AccessState>
+	@within AccessFeature
+]=]
 export type AccessFeatureCompute = (
 	observeFacts: Observable.Observable<AccessStateUtils.AccessFactState>,
 	subject: any?,
@@ -113,8 +113,8 @@ export type AccessFeature =
 			-- fail to unify with itself under the old solver, and the cascade reaches half the package.
 			_factNames: any,
 			_context: AccessFeatureContext,
-			-- Loosely typed for the same reason the fact layers are: an array of a BaseObject-derived class
-			-- does not unify with itself under the old solver.
+			-- Loosely typed: an array of a BaseObject-derived class does not unify with itself under the
+			-- old solver.
 			_featureInputs: any,
 			_requiresSubject: boolean,
 			_pushCounts: { [string]: number? },
@@ -366,9 +366,8 @@ function AccessFeature.PushFactNameAllowsFeature(self: AccessFeature, factName: 
 	local current = self._factNames.Value
 
 	-- Counted per name, so a second push of the same fact is a second claim on it rather than a no-op.
-	-- A no-op remover looked harmless and was not: whoever pushed first ends up owning the name, and their
-	-- remover takes it away from everyone -- which is how replication could revoke a grant that shared
-	-- game code had made and expected to keep.
+	-- Otherwise whoever pushed first would own the name, and their remover would take it away from
+	-- everyone else who pushed it -- replication revoking a grant shared game code expects to keep.
 	self._pushCounts[factName] = (self._pushCounts[factName] or 0) + 1
 
 	if not table.find(current, factName) then
@@ -437,8 +436,8 @@ end
 	feature to *fact* -- which collapses it to a boolean; this keeps the whole state, so a refusal for
 	`boughtAccessDisabled` stays distinguishable from one for `notOwned`.
 
-	Returns loosely typed for the same reason the fact layers are: an array of a BaseObject-derived class
-	does not unify with itself under the old solver, and the cascade reaches every caller.
+	Returns loosely typed: an array of a BaseObject-derived class does not unify with itself under the old
+	solver, and the cascade reaches every caller.
 
 	@return { AccessFeature }
 ]=]
@@ -452,10 +451,7 @@ end
 	@return { string }
 ]=]
 function AccessFeature.GetContextNames(self: AccessFeature): { string }
-	local names = {}
-	for name in self._context do
-		table.insert(names, name)
-	end
+	local names = Table.keys(self._context)
 	table.sort(names)
 
 	return names

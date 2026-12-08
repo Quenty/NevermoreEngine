@@ -99,7 +99,10 @@ end
 	Sets the callback which will query ownership
 	@param promiseOwnsAsset function
 ]=]
-function PlayerAssetOwnershipTracker:SetQueryOwnershipCallback(promiseOwnsAsset: (any) -> Promise.Promise<boolean>?): ()
+function PlayerAssetOwnershipTracker.SetQueryOwnershipCallback(
+	self: PlayerAssetOwnershipTracker,
+	promiseOwnsAsset: (any) -> Promise.Promise<boolean>?
+): ()
 	assert(type(promiseOwnsAsset) == "function" or promiseOwnsAsset == nil, "Bad promiseOwnsAsset")
 
 	if self._ownershipCallback.Value == promiseOwnsAsset then
@@ -152,7 +155,7 @@ end
 ]=]
 function PlayerAssetOwnershipTracker._consumeObservedQueryFailure(_self: any, _err: any): () end
 
-function PlayerAssetOwnershipTracker:_promiseQueryAssetId(assetId: number): Promise.Promise<boolean>?
+function PlayerAssetOwnershipTracker._promiseQueryAssetId(self: any, assetId: number): Promise.Promise<boolean>?
 	assert(type(assetId) == "number", "Bad assetId")
 
 	local promiseOwnershipCallback = self._ownershipCallback.Value
@@ -203,7 +206,7 @@ end
 	@param idOrKey number
 	@param ownsAsset boolean
 ]=]
-function PlayerAssetOwnershipTracker:SetOwnership(idOrKey, ownsAsset: boolean): ()
+function PlayerAssetOwnershipTracker.SetOwnership(self: PlayerAssetOwnershipTracker, idOrKey, ownsAsset: boolean): ()
 	assert(type(idOrKey) == "number" or type(idOrKey) == "string", "idOrKey")
 	assert(type(ownsAsset) == "boolean", "Bad ownsAsset")
 
@@ -306,7 +309,7 @@ end
 	@param idOrKey string | number
 	@return Promise<boolean>
 ]=]
-function PlayerAssetOwnershipTracker:PromiseOwnsAsset(idOrKey)
+function PlayerAssetOwnershipTracker.PromiseOwnsAsset(self: PlayerAssetOwnershipTracker, idOrKey)
 	assert(type(idOrKey) == "number" or type(idOrKey) == "string", "idOrKey")
 
 	local assetId = self._configPicker:ToAssetId(self._assetType, idOrKey)
@@ -341,7 +344,10 @@ end
 	@param idOrKey number | number
 	@return Observable<boolean>
 ]=]
-function PlayerAssetOwnershipTracker:ObserveOwnsAsset(idOrKey): Observable.Observable<boolean>
+function PlayerAssetOwnershipTracker.ObserveOwnsAsset(
+	self: PlayerAssetOwnershipTracker,
+	idOrKey
+): Observable.Observable<boolean>
 	assert(type(idOrKey) == "number" or type(idOrKey) == "string", "Bad idOrKey")
 
 	-- TODO: Get rid of several concepts here, including well known assets, attributes, and more

@@ -143,6 +143,37 @@ function Table.count(_table: Map<any, any>): number
 end
 
 --[=[
+	Returns whether `_table` is an array: its keys are exactly the integers 1 through n, with no
+	gaps. An empty table counts as an array.
+
+	:::warning
+	This walks every key, so it is O(n). It is correct where `#_table` is not: `#` is only defined
+	for sequences, so a table with holes or extra keys can report a misleading length. Returns as
+	soon as it sees a key that is not a positive integer, but avoid it on hot paths.
+	:::
+
+	@param _table table
+	@return boolean
+]=]
+function Table.isArray(_table: Map<any, any>): boolean
+	local count = 0
+	local maxKey = 0
+	for key, _ in _table do
+		if type(key) ~= "number" or key < 1 or key % 1 ~= 0 then
+			return false
+		end
+
+		count += 1
+		if key > maxKey then
+			maxKey = key
+		end
+	end
+
+	-- `count` distinct positive integers whose largest is `count` can only be 1 through `count`.
+	return count == maxKey
+end
+
+--[=[
 	Shallow copies a table from target into a new table
 
 	@function Table.copy

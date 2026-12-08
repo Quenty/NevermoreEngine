@@ -1,6 +1,6 @@
 --!nonstrict
 --[[
-	@class DataStoreTwoServerLock.spec.lua
+	@class DataStore.TwoServerLock.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
 

@@ -480,16 +480,60 @@ describe("AccessCommandUtils.describeNameList", function()
 	end)
 end)
 
-type CollectController = {
+type Controller = {
 	player: Player,
-	Destroy: (self: CollectController) -> (),
+	collectingDataService: () -> any,
+	collectingPolicyService: () -> any,
+	Destroy: (self: Controller) -> (),
 }
 
-local function setupCollect(): CollectController
+local function setup(): Controller
 	local maid = Maid.new()
 
-	local controller: CollectController = {
+	local controller: Controller = {
 		player = maid:Add(PlayerMock.new()),
+		collectingDataService = function()
+			return {
+				GetFeatureNames = function()
+					return { "chapters" }
+				end,
+				GetFeature = function(_self, featureName: string)
+					return {
+						featureName = featureName,
+						RequiresSubject = function()
+							return false
+						end,
+					}
+				end,
+				ObserveFeatureReport = function()
+					return Rx.of({
+						featureName = "chapters",
+						state = AccessStateUtils.allowed({ "isStaff" }),
+						facts = { isStaff = staffReport() },
+					})
+				end,
+				ObserveFactReports = function()
+					return Rx.of({ isStaff = staffReport() })
+				end,
+			}
+		end,
+		collectingPolicyService = function()
+			return {
+				GetPolicyNames = function()
+					return { "kick-on-non-admin" }
+				end,
+				GetPolicy = function()
+					return {
+						GetFactNames = function()
+							return { "isStaff" }
+						end,
+					}
+				end,
+				IsPolicyEnabled = function()
+					return true
+				end,
+			}
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
@@ -500,56 +544,15 @@ local function setupCollect(): CollectController
 	return controller
 end
 
-local function collectingDataService()
-	return {
-		GetFeatureNames = function()
-			return { "chapters" }
-		end,
-		GetFeature = function(_self, featureName: string)
-			return {
-				featureName = featureName,
-				RequiresSubject = function()
-					return false
-				end,
-			}
-		end,
-		ObserveFeatureReport = function()
-			return Rx.of({
-				featureName = "chapters",
-				state = AccessStateUtils.allowed({ "isStaff" }),
-				facts = { isStaff = staffReport() },
-			})
-		end,
-		ObserveFactReports = function()
-			return Rx.of({ isStaff = staffReport() })
-		end,
-	}
-end
-
-local function collectingPolicyService()
-	return {
-		GetPolicyNames = function()
-			return { "kick-on-non-admin" }
-		end,
-		GetPolicy = function()
-			return {
-				GetFactNames = function()
-					return { "isStaff" }
-				end,
-			}
-		end,
-		IsPolicyEnabled = function()
-			return true
-		end,
-	}
-end
-
 describe("AccessCommandUtils.collectPlayerState", function()
 	it("gathers what a readout needs from whichever realm it runs on", function()
-		local controller = setupCollect()
+		local controller = setup()
 
-		local collected =
-			AccessCommandUtils.collectPlayerState(collectingDataService(), collectingPolicyService(), controller.player)
+		local collected = AccessCommandUtils.collectPlayerState(
+			controller.collectingDataService(),
+			controller.collectingPolicyService(),
+			controller.player
+		)
 
 		expect(#collected.featureReports).toEqual(1)
 		expect(collected.featureReports[1].featureName).toEqual("chapters")
@@ -560,9 +563,10 @@ describe("AccessCommandUtils.collectPlayerState", function()
 	end)
 
 	it("survives a realm with no policies, which is how a bare client comes up", function()
-		local controller = setupCollect()
+		local controller = setup()
 
-		local collected = AccessCommandUtils.collectPlayerState(collectingDataService(), nil, controller.player)
+		local collected =
+			AccessCommandUtils.collectPlayerState(controller.collectingDataService(), nil, controller.player)
 
 		expect(collected.policies).toEqual({})
 
@@ -570,10 +574,13 @@ describe("AccessCommandUtils.collectPlayerState", function()
 	end)
 
 	it("renders every section it gathered, so nothing collected goes unprinted", function()
-		local controller = setupCollect()
+		local controller = setup()
 
-		local collected =
-			AccessCommandUtils.collectPlayerState(collectingDataService(), collectingPolicyService(), controller.player)
+		local collected = AccessCommandUtils.collectPlayerState(
+			controller.collectingDataService(),
+			controller.collectingPolicyService(),
+			controller.player
+		)
 		local text = AccessCommandUtils.formatCollectedPlayerState(collected)
 
 		expect(text).toContain("chapters")
@@ -585,8 +592,12 @@ describe("AccessCommandUtils.collectPlayerState", function()
 	end)
 
 	it("refuses to collect without a player rather than reading a blank state", function()
+		local controller = setup()
+
 		expect(function()
-			AccessCommandUtils.collectPlayerState(collectingDataService(), nil, nil :: any)
+			AccessCommandUtils.collectPlayerState(controller.collectingDataService(), nil, nil :: any)
 		end).toThrow("No player")
+
+		controller:Destroy()
 	end)
 end)

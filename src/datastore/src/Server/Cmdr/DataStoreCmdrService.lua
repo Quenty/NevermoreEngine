@@ -71,21 +71,6 @@ type Manager = PlayerDataStoreManager.PlayerDataStoreManager
 type UserIdHandler = (Manager, number) -> Promise.Promise<string>
 type CommandContext = CmdrTypes.CommandContext
 
---[[
-	Walks a sub-store path from a store, returning the store itself for an empty path.
-]]
-local function resolveSubStore(
-	dataStoreStage: DataStoreStage.DataStoreStage,
-	path: { string }
-): DataStoreStage.DataStoreStage
-	local current = dataStoreStage
-	for _, segment in path do
-		current = current:GetSubStore(segment)
-	end
-
-	return current
-end
-
 --[=[
 	Initializes the service. Should be done via [ServiceBag.Init].
 	@param serviceBag ServiceBag
@@ -202,7 +187,7 @@ function DataStoreCmdrService._registerCommands(self: DataStoreCmdrService): ()
 	}, function(context: CommandContext, userIds: { number }, path: { string }?)
 		return self:_executeForUserIds(context, userIds, function(manager, userId)
 			return self:_promiseWithDataStore(manager, userId, false, function(dataStore)
-				return resolveSubStore(dataStore, path or {}):LoadAll({}):Then(function(data)
+				return self:_resolveSubStore(dataStore, path):LoadAll({}):Then(function(data)
 					return `-- {userId} {self:_describePath(path)}\n{HttpService:JSONEncode(data)}`
 				end)
 			end)
@@ -231,7 +216,7 @@ function DataStoreCmdrService._registerCommands(self: DataStoreCmdrService): ()
 
 		return self:_executeForUserIds(context, userIds, function(manager, userId)
 			return self:_promiseWithDataStore(manager, userId, true, function(dataStore)
-				resolveSubStore(dataStore, path or {}):Overwrite(decoded)
+				self:_resolveSubStore(dataStore, path):Overwrite(decoded)
 				return Promise.resolved(`Wrote {userId} {self:_describePath(path)}.`)
 			end)
 		end)
@@ -245,7 +230,7 @@ function DataStoreCmdrService._registerCommands(self: DataStoreCmdrService): ()
 	}, function(context: CommandContext, userIds: { number }, path: { string }?)
 		return self:_executeForUserIds(context, userIds, function(manager, userId)
 			return self:_promiseWithDataStore(manager, userId, true, function(dataStore)
-				resolveSubStore(dataStore, path or {}):Wipe()
+				self:_resolveSubStore(dataStore, path):Wipe()
 				return Promise.resolved(`Deleted {userId} {self:_describePath(path)}.`)
 			end)
 		end)
@@ -271,7 +256,7 @@ function DataStoreCmdrService._registerCommands(self: DataStoreCmdrService): ()
 	}, function(context: CommandContext, fromUserId: number, toUserIds: { number }, path: { string }?)
 		local readPromise = self._playerDataStoreService:PromiseManager():Then(function(manager)
 			return self:_promiseWithDataStore(manager, fromUserId, false, function(dataStore)
-				return resolveSubStore(dataStore, path or {}):LoadAll({})
+				return self:_resolveSubStore(dataStore, path):LoadAll({})
 			end)
 		end)
 
@@ -288,14 +273,14 @@ function DataStoreCmdrService._registerCommands(self: DataStoreCmdrService): ()
 			end
 
 			return self:_promiseWithDataStore(manager, userId, true, function(dataStore)
-				resolveSubStore(dataStore, path or {}):Overwrite(source)
+				self:_resolveSubStore(dataStore, path):Overwrite(source)
 				return Promise.resolved(`Copied {fromUserId} {self:_describePath(path)} onto {userId}.`)
 			end)
 		end)
 	end)
 end
 
---[=[
+--[[
 	Opens the store for `userId`, runs `handler` against it, and puts it back.
 
 	[PlayerDataStoreManager.PromiseDataStore] opens a real session, which takes the lock from whoever
@@ -306,13 +291,8 @@ end
 	So a store opened for an absent player is closed again, and the promise waits for that flush to
 	land rather than reporting success while the lock is still held. A store belonging to a player in
 	this server is left alone instead: no session was stolen, and removing it would strand a live one.
-
-	@param manager PlayerDataStoreManager
-	@param userId number
-	@param doesWrite boolean -- whether to flush before handing a live store back
-	@param handler (DataStore) -> Promise<T>
-	@return Promise<T>
-]=]
+	`doesWrite` flushes before a live store is handed back.
+]]
 function DataStoreCmdrService._promiseWithDataStore(
 	self: DataStoreCmdrService,
 	manager: Manager,
@@ -379,7 +359,7 @@ function DataStoreCmdrService._promiseWithDataStore(
 	end)
 end
 
---[=[
+--[[
 	Runs `handler` once per target userId and renders the results back into the console.
 
 	Runs sequentially, to keep a batch from firing concurrent writes at the datastore. A target that
@@ -389,12 +369,7 @@ end
 	Nothing reaches the console until every target is done, and a single target can sit in a load
 	retry ladder for a long time, so a target still going after the reply config's
 	`slowReplySeconds` says so.
-
-	@param context CommandContext
-	@param userIds { number }
-	@param handler (PlayerDataStoreManager, number) -> Promise<string>
-	@return string
-]=]
+]]
 function DataStoreCmdrService._executeForUserIds(
 	self: DataStoreCmdrService,
 	context: CommandContext,
@@ -445,6 +420,19 @@ function DataStoreCmdrService._describePath(_self: DataStoreCmdrService, path: {
 	end
 
 	return table.concat(path, "/")
+end
+
+function DataStoreCmdrService._resolveSubStore(
+	_self: DataStoreCmdrService,
+	dataStoreStage: DataStoreStage.DataStoreStage,
+	path: { string }?
+): DataStoreStage.DataStoreStage
+	local current = dataStoreStage
+	for _, segment in path or ({} :: { string }) do
+		current = current:GetSubStore(segment)
+	end
+
+	return current
 end
 
 function DataStoreCmdrService.Destroy(self: DataStoreCmdrService): ()

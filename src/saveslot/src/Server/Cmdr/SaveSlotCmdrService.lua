@@ -51,6 +51,15 @@ local SaveSlotConstants = require("SaveSlotConstants")
 local SaveSlotDataService = require("SaveSlotDataService")
 local ServiceBag = require("ServiceBag")
 
+-- Shared across every command, so the "which player" argument reads the same everywhere.
+local PLAYERS_ARG_DESCRIPTION =
+	"Players to act on (e.g. . for yourself, * for everyone here, a username, or #userId). A player who is not in this server is acted on offline, which kicks them."
+
+-- Tail on every description, because Cmdr's help list is where an admin reads about a command before
+-- running it -- the class docstring above is not, and neither is the argument description, which only
+-- surfaces once they are already typing the command out.
+local REMOTE_NOTE = "Works remotely and on players in-game; a player reached remotely is kicked."
+
 local SaveSlotCmdrService = {}
 SaveSlotCmdrService.ServiceName = "SaveSlotCmdrService"
 
@@ -104,15 +113,6 @@ function SaveSlotCmdrService.Start(self: SaveSlotCmdrService)
 		self:_registerCommands()
 	end)
 end
-
--- Shared across every command, so the "which player" argument reads the same everywhere.
-local PLAYERS_ARG_DESCRIPTION =
-	"Players to act on (e.g. . for yourself, * for everyone here, a username, or #userId). A player who is not in this server is acted on offline, which kicks them."
-
--- Tail on every description, because Cmdr's help list is where an admin reads about a command before
--- running it -- the class docstring above is not, and neither is the argument description, which only
--- surfaces once they are already typing the command out.
-local REMOTE_NOTE = "Works remotely and on players in-game; a player reached remotely is kicked."
 
 function SaveSlotCmdrService._registerCommands(self: SaveSlotCmdrService): ()
 	self._cmdrService:RegisterCommand({
@@ -727,11 +727,11 @@ function SaveSlotCmdrService._resolveSlotEntries(
 		end
 		table.insert(entries, { slotIndex = metadata.SlotIndex, slotId = currentSlotId })
 	else
-		local seen = {}
+		local seenSlotIdSet = {}
 		for _, slotIndex in slotIndices do
 			local slotId = self:_getSlotIdFromIndex(slots, slotIndex)
-			if slotId and not seen[slotId] then
-				seen[slotId] = true
+			if slotId and not seenSlotIdSet[slotId] then
+				seenSlotIdSet[slotId] = true
 				table.insert(entries, { slotIndex = slotIndex, slotId = slotId })
 			end
 		end

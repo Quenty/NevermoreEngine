@@ -1,7 +1,5 @@
 --!nonstrict
 --[[
-	Characterization coverage for DataStoreWriter's merge/diff/write API -- what actually gets
-	persisted when new data, delete tokens, and nested sub-writers are layered onto an original.
 	@class DataStoreWriter.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)

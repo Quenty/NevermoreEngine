@@ -53,13 +53,7 @@ end
 	@return boolean
 ]=]
 function AccessReplicationStateUtils.isReplicationState(value: any): boolean
-	for _, state in AccessReplicationState:GetValues() do
-		if state == value then
-			return true
-		end
-	end
-
-	return false
+	return (AccessReplicationState:IsValue(value))
 end
 
 return AccessReplicationStateUtils

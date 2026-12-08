@@ -424,7 +424,10 @@ function PlayerDataStoreManager._promiseWaitForRemoving(
 	return Promise.resolved()
 end
 
-function PlayerDataStoreManager:_toPlayerUserIdOrError(playerOrUserId: Player | PlayerUserId): PlayerUserId
+function PlayerDataStoreManager._toPlayerUserIdOrError(
+	_self: PlayerDataStoreManager,
+	playerOrUserId: Player | PlayerUserId
+): PlayerUserId
 	if type(playerOrUserId) == "number" then
 		return playerOrUserId :: PlayerUserId
 	end

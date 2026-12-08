@@ -28,6 +28,7 @@
 	@class Spring
 ]=]
 local Spring = {}
+Spring.ClassName = "Spring"
 Spring.__index = Spring
 
 export type SpringClock = () -> number

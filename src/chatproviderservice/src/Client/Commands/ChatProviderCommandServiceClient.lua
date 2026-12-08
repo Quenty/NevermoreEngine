@@ -12,7 +12,6 @@ local ChatTagClient = require("ChatTagClient")
 local ChatTagCmdrUtils = require("ChatTagCmdrUtils")
 local Maid = require("Maid")
 local ServiceBag = require("ServiceBag")
-local Set = require("Set")
 local String = require("String")
 
 local ChatProviderCommandServiceClient = {}
@@ -62,13 +61,8 @@ function ChatProviderCommandServiceClient._registerChatCommand(self: ChatProvide
 	end))
 end
 
-function ChatProviderCommandServiceClient.GetChatTagKeyList(self: ChatProviderCommandServiceClient)
-	local tagSet: { [any]: boolean } = {}
-	for chatTag, _ in pairs(self._chatTagBinder:GetAllSet()) do
-		local tagKey = chatTag.ChatTagKey.Value
-		tagSet[tagKey] = true
-	end
-	return Set.toList(tagSet)
+function ChatProviderCommandServiceClient.GetChatTagKeyList(self: ChatProviderCommandServiceClient): { string }
+	return ChatTagCmdrUtils.getChatTagKeyList(self._chatTagBinder)
 end
 
 return ChatProviderCommandServiceClient

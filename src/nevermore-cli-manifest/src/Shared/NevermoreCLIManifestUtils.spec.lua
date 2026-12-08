@@ -13,35 +13,41 @@ local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
-local function makeInjectedInstance(): Instance
-	local instance = Instance.new("Folder")
-	instance:SetAttribute("Deployed", true)
-	instance:SetAttribute("Commit", "a1b2c3d")
-	instance:SetAttribute("Version", "a1b2c3d4e5f67890a1b2c3d4e5f67890a1b2c3d4")
-	instance:SetAttribute("Branch", "main")
-	instance:SetAttribute("PackageVersion", "1.0.0")
-	instance:SetAttribute("Target", "test")
-	instance:SetAttribute("Timestamp", "2026-07-15T00:00:00.000Z")
-	instance:SetAttribute("Published", false)
-	instance:SetAttribute("PlaceId", "136978232832565")
-	instance:SetAttribute("UniverseId", "9716264427")
-	instance:SetAttribute("BasePlaceId", "71403466083947")
-	instance:SetAttribute("BasePlaceVersion", "158")
-	instance:SetAttribute(
-		"Places",
-		'[{"name":"chapter0","placeId":97235312452456,"universeId":9716264427},'
-			.. '{"name":"chapter1","placeId":87639818897831,"universeId":9716264427}]'
-	)
-	return instance
+local function setup()
+	return {
+		newInjectedInstance = function(): Instance
+			local instance = Instance.new("Folder")
+			instance:SetAttribute("Deployed", true)
+			instance:SetAttribute("Commit", "a1b2c3d")
+			instance:SetAttribute("Version", "a1b2c3d4e5f67890a1b2c3d4e5f67890a1b2c3d4")
+			instance:SetAttribute("Branch", "main")
+			instance:SetAttribute("PackageVersion", "1.0.0")
+			instance:SetAttribute("Target", "test")
+			instance:SetAttribute("Timestamp", "2026-07-15T00:00:00.000Z")
+			instance:SetAttribute("Published", false)
+			instance:SetAttribute("PlaceId", "136978232832565")
+			instance:SetAttribute("UniverseId", "9716264427")
+			instance:SetAttribute("BasePlaceId", "71403466083947")
+			instance:SetAttribute("BasePlaceVersion", "158")
+			instance:SetAttribute(
+				"Places",
+				'[{"name":"chapter0","placeId":97235312452456,"universeId":9716264427},'
+					.. '{"name":"chapter1","placeId":87639818897831,"universeId":9716264427}]'
+			)
+			return instance
+		end,
+	}
 end
 
 describe("NevermoreCLIManifestUtils injection", function()
 	it("reports an injected place as deployed", function()
-		expect(NevermoreCLIManifestUtils.isDeployed(makeInjectedInstance())).toEqual(true)
+		local controller = setup()
+		expect(NevermoreCLIManifestUtils.isDeployed(controller.newInjectedInstance())).toEqual(true)
 	end)
 
 	it("reads reasonable metadata back from the injected attributes", function()
-		local metadata = NevermoreCLIManifestUtils.getGameMetadata(makeInjectedInstance())
+		local controller = setup()
+		local metadata = NevermoreCLIManifestUtils.getGameMetadata(controller.newInjectedInstance())
 
 		expect(metadata.deployed).toEqual(true)
 
@@ -66,14 +72,13 @@ describe("NevermoreCLIManifestUtils injection", function()
 		expect(type(metadata.universeId)).toEqual("number")
 		expect(metadata.universeId > 0).toEqual(true)
 
-		-- Written as strings for the same reason as the ids, and read back as
-		-- numbers so a caller can compare versions without converting.
 		expect(metadata.basePlaceId).toEqual(71403466083947)
 		expect(metadata.basePlaceVersion).toEqual(158)
 	end)
 
 	it("leaves the base place fields nil on a build that merged none", function()
-		local instance = makeInjectedInstance()
+		local controller = setup()
+		local instance = controller.newInjectedInstance()
 		instance:SetAttribute("BasePlaceId", nil)
 		instance:SetAttribute("BasePlaceVersion", nil)
 
@@ -85,7 +90,8 @@ describe("NevermoreCLIManifestUtils injection", function()
 	end)
 
 	it("observes the injected metadata", function()
-		local instance = makeInjectedInstance()
+		local controller = setup()
+		local instance = controller.newInjectedInstance()
 
 		local receivedValues = ObservableSpy.new(NevermoreCLIManifestUtils.observeGameMetadata(instance))
 
@@ -113,14 +119,16 @@ end)
 
 describe("NevermoreCLIManifestUtils place table", function()
 	it("reads the whole target's places from the injected table", function()
-		local places = NevermoreCLIManifestUtils.getPlaces(makeInjectedInstance())
+		local controller = setup()
+		local places = NevermoreCLIManifestUtils.getPlaces(controller.newInjectedInstance())
 		expect(#places).toEqual(2)
 		expect(places[1].name).toEqual("chapter0")
 		expect(places[2].name).toEqual("chapter1")
 	end)
 
 	it("preserves large place IDs exactly", function()
-		local places = NevermoreCLIManifestUtils.getPlaces(makeInjectedInstance())
+		local controller = setup()
+		local places = NevermoreCLIManifestUtils.getPlaces(controller.newInjectedInstance())
 		-- Above 2^24: proves the JSON-string path avoids the float32 corruption a
 		-- numeric attribute would suffer.
 		expect(places[1].placeId).toEqual(97235312452456)
@@ -139,7 +147,9 @@ describe("NevermoreCLIManifestUtils place table", function()
 	end)
 
 	it("observes the injected place table", function()
-		local receivedValues = ObservableSpy.new(NevermoreCLIManifestUtils.observePlaces(makeInjectedInstance()))
+		local controller = setup()
+		local receivedValues =
+			ObservableSpy.new(NevermoreCLIManifestUtils.observePlaces(controller.newInjectedInstance()))
 
 		expect(receivedValues:GetLastValue()).never.toBeNil()
 		expect(#receivedValues:GetLastValue()).toEqual(2)

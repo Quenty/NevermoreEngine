@@ -352,7 +352,7 @@ function reportCountsProvenance(options: {
     ? 'counts read from logs, which Open Cloud truncates on long runs'
     : 'no counts, the run returned none and the logs held none';
   const remedy = hadReturnChannel
-    ? 'For exact counts, end the test script with `return results` (docs/testing/testing.md).'
+    ? 'For exact counts, end the test script with `return results` (docs/testing/writing-tests/writing-tests-in-an-untested-package-or-game.md).'
     : 'Open Cloud returned nothing from the run.';
   OutputHelper.warn(`${packageName}: ${counts}. ${remedy}`);
   OutputHelper.verbose(`${packageName}: log volume ${logVolume}`);

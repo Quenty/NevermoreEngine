@@ -27,8 +27,6 @@ local require = require(script.Parent.loader).load(script)
 local ResolveLocaleUtils = require("ResolveLocaleUtils")
 local RoundingBehaviourTypes = require("RoundingBehaviourTypes")
 
-local NumberLocalizationUtils = {}
-
 local DEFAULT_LOCALE = "en-us"
 
 -- Each abbreviation entry is {baseValue, suffix}
@@ -41,9 +39,9 @@ type LocaleInfo = {
 	[number]: AbbreviationEntry,
 }
 
-local localeInfos: { [string]: LocaleInfo } = {}
+local LOCALE_INFO_BY_LOCALE: { [string]: LocaleInfo } = {}
 
-localeInfos["en-us"] = {
+LOCALE_INFO_BY_LOCALE["en-us"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -52,7 +50,7 @@ localeInfos["en-us"] = {
 	{ 1e9, "B" },
 }
 
-localeInfos["es-es"] = {
+LOCALE_INFO_BY_LOCALE["es-es"] = {
 	decimalSeparator = ",",
 	groupDelimiter = ".",
 	{ 1, "" },
@@ -60,7 +58,7 @@ localeInfos["es-es"] = {
 	{ 1e6, " M" },
 }
 
-localeInfos["fr-fr"] = {
+LOCALE_INFO_BY_LOCALE["fr-fr"] = {
 	decimalSeparator = ",",
 	groupDelimiter = " ",
 	{ 1, "" },
@@ -69,7 +67,7 @@ localeInfos["fr-fr"] = {
 	{ 1e9, " Md" },
 }
 
-localeInfos["de-de"] = {
+LOCALE_INFO_BY_LOCALE["de-de"] = {
 	decimalSeparator = ",",
 	groupDelimiter = " ",
 	{ 1, "" },
@@ -78,7 +76,7 @@ localeInfos["de-de"] = {
 	{ 1e9, " Mrd." },
 }
 
-localeInfos["pt-br"] = {
+LOCALE_INFO_BY_LOCALE["pt-br"] = {
 	decimalSeparator = ",",
 	groupDelimiter = ".",
 	{ 1, "" },
@@ -87,7 +85,7 @@ localeInfos["pt-br"] = {
 	{ 1e9, " bi" },
 }
 
-localeInfos["zh-cn"] = {
+LOCALE_INFO_BY_LOCALE["zh-cn"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",", -- Chinese commonly uses 3 digit groupings, despite 10000s rule
 	{ 1, "" },
@@ -96,7 +94,7 @@ localeInfos["zh-cn"] = {
 	{ 1e8, "亿" },
 }
 
-localeInfos["zh-cjv"] = {
+LOCALE_INFO_BY_LOCALE["zh-cjv"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -105,7 +103,7 @@ localeInfos["zh-cjv"] = {
 	{ 1e8, "亿" },
 }
 
-localeInfos["zh-tw"] = {
+LOCALE_INFO_BY_LOCALE["zh-tw"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -114,7 +112,7 @@ localeInfos["zh-tw"] = {
 	{ 1e8, "億" },
 }
 
-localeInfos["ko-kr"] = {
+LOCALE_INFO_BY_LOCALE["ko-kr"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -123,7 +121,7 @@ localeInfos["ko-kr"] = {
 	{ 1e8, "억" },
 }
 
-localeInfos["ja-jp"] = {
+LOCALE_INFO_BY_LOCALE["ja-jp"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -132,7 +130,7 @@ localeInfos["ja-jp"] = {
 	{ 1e8, "億" },
 }
 
-localeInfos["it-it"] = {
+LOCALE_INFO_BY_LOCALE["it-it"] = {
 	decimalSeparator = ",",
 	groupDelimiter = " ",
 	{ 1, "" },
@@ -141,7 +139,7 @@ localeInfos["it-it"] = {
 	{ 1e9, " Mld" },
 }
 
-localeInfos["ru-ru"] = {
+LOCALE_INFO_BY_LOCALE["ru-ru"] = {
 	decimalSeparator = ",",
 	groupDelimiter = ".",
 	{ 1, "" },
@@ -150,7 +148,7 @@ localeInfos["ru-ru"] = {
 	{ 1e9, " млрд" },
 }
 
-localeInfos["id-id"] = {
+LOCALE_INFO_BY_LOCALE["id-id"] = {
 	decimalSeparator = ",",
 	groupDelimiter = ".",
 	{ 1, "" },
@@ -159,7 +157,7 @@ localeInfos["id-id"] = {
 	{ 1e9, " M" },
 }
 
-localeInfos["vi-vn"] = {
+LOCALE_INFO_BY_LOCALE["vi-vn"] = {
 	decimalSeparator = ".",
 	groupDelimiter = " ",
 	{ 1, "" },
@@ -168,7 +166,7 @@ localeInfos["vi-vn"] = {
 	{ 1e9, " T" },
 }
 
-localeInfos["th-th"] = {
+LOCALE_INFO_BY_LOCALE["th-th"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -178,7 +176,7 @@ localeInfos["th-th"] = {
 	{ 1e6, " ล" },
 }
 
-localeInfos["tr-tr"] = {
+LOCALE_INFO_BY_LOCALE["tr-tr"] = {
 	decimalSeparator = ",",
 	groupDelimiter = ".",
 	{ 1, "" },
@@ -187,7 +185,7 @@ localeInfos["tr-tr"] = {
 	{ 1e9, " Mr" },
 }
 
-localeInfos["pl-pl"] = {
+LOCALE_INFO_BY_LOCALE["pl-pl"] = {
 	decimalSeparator = ",",
 	groupDelimiter = " ",
 	{ 1, "" },
@@ -199,7 +197,7 @@ localeInfos["pl-pl"] = {
 -- Arabic. tostring(number) emits Western (Latin) digits, so Western separators are paired with the
 -- Arabic compact-scale words. (CLDR `ar` defaults to Arabic-Indic digits + "٬"/"٫" grouping; that
 -- digit shaping isn't modeled here, so we keep the Latin-digit convention the rest of this file uses.)
-localeInfos["ar"] = {
+LOCALE_INFO_BY_LOCALE["ar"] = {
 	decimalSeparator = ".",
 	groupDelimiter = ",",
 	{ 1, "" },
@@ -208,113 +206,24 @@ localeInfos["ar"] = {
 	{ 1e9, " مليار" },
 }
 
--- Resolve a locale id to its formatting info. The runtime passes a full Roblox locale id (e.g.
--- "es-es", "pt-br", "zh-hant"); when there's no exact entry, fall back to the language subtag so a
--- regional variant lands on its closest same-language match ("es-mx" -> "es-es", "fr-ca" -> "fr-fr",
--- "en-gb" -> "en-us") instead of the wrong-language default. Chinese is script-sensitive (Simplified
--- and Traditional abbreviate differently), so its variant is chosen explicitly. Returns nil only when
--- no entry shares the language — callers then fall back to DEFAULT_LOCALE.
-local function resolveLocaleInfo(locale: string?): LocaleInfo?
-	local key = ResolveLocaleUtils.resolveClosestKey(locale, localeInfos)
-	return if key then localeInfos[key] else nil
-end
+local NumberLocalizationUtils = {}
 
--- Resolve to a usable LocaleInfo, warning and falling back to the default locale
--- when the requested one is unknown. Always returns a value, so callers do not
--- have to nil-check.
-local function resolveLocaleInfoOrDefault(locale: string?): LocaleInfo
-	local localeInfo = resolveLocaleInfo(locale)
-	if localeInfo then
-		return localeInfo
-	end
+--[=[
+	Formats the number with the locale's group delimiters.
 
-	warn(
-		string.format(
-			"[NumberLocalizationUtils] - Locale not found: '%s', reverting to '%s' instead.",
-			tostring(locale),
-			DEFAULT_LOCALE
-		)
-	)
-	return localeInfos[DEFAULT_LOCALE]
-end
-
-local function findDecimalPointIndex(numberStr: string): number
-	return string.find(numberStr, "%.") or #numberStr + 1
-end
-
--- Find the base 10 offset needed to make 0.1 <= abs(number) < 1
-local function findDecimalOffset(number: number): number
-	if number == 0 then
-		return 0
-	end
-
-	local offsetToOnesRange = math.floor(math.log10(math.abs(number)))
-	return -(offsetToOnesRange + 1) -- Offset one more (or less) digit
-end
-
-local function roundToSignificantDigits(
-	number: number,
-	significantDigits: number,
-	roundingBehaviourType: RoundingBehaviourTypes.RoundingBehaviourType
-): number
-	local offset = findDecimalOffset(number)
-	local multiplier = 10 ^ (significantDigits + offset)
-	local significand
-	if roundingBehaviourType == (RoundingBehaviourTypes.TRUNCATE :: RoundingBehaviourTypes.RoundingBehaviourType) then
-		significand = math.modf(number * multiplier)
-	else
-		significand = math.floor(number * multiplier + 0.5)
-	end
-	return significand / multiplier
-end
-
-local function addGroupDelimiters(numberStr: string, delimiter: string): string
-	local formatted = numberStr
-	local delimiterSubStr = string.format("%%1%s%%2", delimiter)
-	while true do
-		local lFormatted, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", delimiterSubStr)
-		formatted = lFormatted
-		if k == 0 then
-			break
-		end
-	end
-	return formatted
-end
-
--- localeInfo is typed `any` because the `[number]` indexer on LocaleInfo returns
--- AbbreviationEntry? (optional), requiring nil-checks the original code doesn't do.
-local function findDenominationEntry(
-	localeInfo: any,
-	number: number,
-	roundingBehaviourType: RoundingBehaviourTypes.RoundingBehaviourType
-): any
-	local denominationEntry = localeInfo[1] -- Default to base denominations
-	local absOfNumber = math.abs(number)
-	for i = #localeInfo, 2, -1 do
-		local entry = localeInfo[i]
-		local baseValue: number
-		if roundingBehaviourType == RoundingBehaviourTypes.TRUNCATE :: RoundingBehaviourTypes.RoundingBehaviourType then
-			baseValue = entry[1]
-		else
-			baseValue = entry[1] - localeInfo[i - 1][1] / 2
-		end
-		if baseValue <= absOfNumber then
-			denominationEntry = entry
-			break
-		end
-	end
-	return denominationEntry
-end
-
+	@param number number
+	@param locale string
+	@return string
+]=]
 function NumberLocalizationUtils.localize(number: number, locale: string): string
 	if number == 0 then
 		return "0"
 	end
 
-	local localeInfo = resolveLocaleInfoOrDefault(locale)
+	local localeInfo = NumberLocalizationUtils._resolveLocaleInfoOrDefault(locale)
 
 	if localeInfo.groupDelimiter then
-		return addGroupDelimiters(tostring(number), localeInfo.groupDelimiter)
+		return NumberLocalizationUtils._addGroupDelimiters(tostring(number), localeInfo.groupDelimiter)
 	end
 
 	return tostring(number)
@@ -354,15 +263,16 @@ function NumberLocalizationUtils.abbreviate(
 		return "0"
 	end
 
-	local localeInfo = resolveLocaleInfoOrDefault(locale)
+	local localeInfo = NumberLocalizationUtils._resolveLocaleInfoOrDefault(locale)
 
 	-- select which denomination we are going to use
-	local denominationEntry: any = findDenominationEntry(localeInfo, number, roundingBehavior)
+	local denominationEntry: any = NumberLocalizationUtils._findDenominationEntry(localeInfo, number, roundingBehavior)
 	local baseValue: number = denominationEntry[1]
 	local symbol: string = denominationEntry[2]
 
 	-- Round to required significant digits
-	local significantQuotient = roundToSignificantDigits(number / baseValue, significantDigits, roundingBehavior)
+	local significantQuotient =
+		NumberLocalizationUtils._roundToSignificantDigits(number / baseValue, significantDigits, roundingBehavior)
 
 	-- trim decimal points
 	local trimmedQuotientString
@@ -388,13 +298,13 @@ function NumberLocalizationUtils.abbreviate(
 	trimmedQuotientString = tostring(trimmedQuotient)
 
 	-- Split the string into integer and fraction parts
-	local decimalPointIndex = findDecimalPointIndex(trimmedQuotientString)
+	local decimalPointIndex = NumberLocalizationUtils._findDecimalPointIndex(trimmedQuotientString)
 	local integerPart = string.sub(trimmedQuotientString, 1, decimalPointIndex - 1)
 	local fractionPart = string.sub(trimmedQuotientString, decimalPointIndex + 1, #trimmedQuotientString)
 
 	-- Add group delimiters to integer part
 	if localeInfo.groupDelimiter then
-		integerPart = addGroupDelimiters(integerPart, localeInfo.groupDelimiter)
+		integerPart = NumberLocalizationUtils._addGroupDelimiters(integerPart, localeInfo.groupDelimiter)
 	end
 
 	if #fractionPart > 0 then
@@ -402,6 +312,104 @@ function NumberLocalizationUtils.abbreviate(
 	else
 		return integerPart .. symbol
 	end
+end
+
+-- Resolve a locale id to its formatting info. The runtime passes a full Roblox locale id (e.g.
+-- "es-es", "pt-br", "zh-hant"); when there's no exact entry, fall back to the language subtag so a
+-- regional variant lands on its closest same-language match ("es-mx" -> "es-es", "fr-ca" -> "fr-fr",
+-- "en-gb" -> "en-us") instead of the wrong-language default. Chinese is script-sensitive (Simplified
+-- and Traditional abbreviate differently), so its variant is chosen explicitly. Returns nil only when
+-- no entry shares the language — callers then fall back to DEFAULT_LOCALE.
+function NumberLocalizationUtils._resolveLocaleInfo(locale: string?): LocaleInfo?
+	local key = ResolveLocaleUtils.resolveClosestKey(locale, LOCALE_INFO_BY_LOCALE)
+	return if key then LOCALE_INFO_BY_LOCALE[key] else nil
+end
+
+-- Resolve to a usable LocaleInfo, warning and falling back to the default locale
+-- when the requested one is unknown. Always returns a value, so callers do not
+-- have to nil-check.
+function NumberLocalizationUtils._resolveLocaleInfoOrDefault(locale: string?): LocaleInfo
+	local localeInfo = NumberLocalizationUtils._resolveLocaleInfo(locale)
+	if localeInfo then
+		return localeInfo
+	end
+
+	warn(
+		string.format(
+			"[NumberLocalizationUtils] - Locale not found: '%s', reverting to '%s' instead.",
+			tostring(locale),
+			DEFAULT_LOCALE
+		)
+	)
+	return LOCALE_INFO_BY_LOCALE[DEFAULT_LOCALE]
+end
+
+function NumberLocalizationUtils._findDecimalPointIndex(numberStr: string): number
+	return string.find(numberStr, "%.") or #numberStr + 1
+end
+
+-- Find the base 10 offset needed to make 0.1 <= abs(number) < 1
+function NumberLocalizationUtils._findDecimalOffset(number: number): number
+	if number == 0 then
+		return 0
+	end
+
+	local offsetToOnesRange = math.floor(math.log10(math.abs(number)))
+	return -(offsetToOnesRange + 1) -- Offset one more (or less) digit
+end
+
+function NumberLocalizationUtils._roundToSignificantDigits(
+	number: number,
+	significantDigits: number,
+	roundingBehaviourType: RoundingBehaviourTypes.RoundingBehaviourType
+): number
+	local offset = NumberLocalizationUtils._findDecimalOffset(number)
+	local multiplier = 10 ^ (significantDigits + offset)
+	local significand
+	if roundingBehaviourType == (RoundingBehaviourTypes.TRUNCATE :: RoundingBehaviourTypes.RoundingBehaviourType) then
+		significand = math.modf(number * multiplier)
+	else
+		significand = math.floor(number * multiplier + 0.5)
+	end
+	return significand / multiplier
+end
+
+function NumberLocalizationUtils._addGroupDelimiters(numberStr: string, delimiter: string): string
+	local formatted = numberStr
+	local delimiterSubStr = string.format("%%1%s%%2", delimiter)
+	while true do
+		local nextFormatted, replacedCount = string.gsub(formatted, "^(-?%d+)(%d%d%d)", delimiterSubStr)
+		formatted = nextFormatted
+		if replacedCount == 0 then
+			break
+		end
+	end
+	return formatted
+end
+
+-- localeInfo is typed `any` because the `[number]` indexer on LocaleInfo returns
+-- AbbreviationEntry? (optional), requiring nil-checks the original code doesn't do.
+function NumberLocalizationUtils._findDenominationEntry(
+	localeInfo: any,
+	number: number,
+	roundingBehaviourType: RoundingBehaviourTypes.RoundingBehaviourType
+): any
+	local denominationEntry = localeInfo[1] -- Default to base denominations
+	local absOfNumber = math.abs(number)
+	for index = #localeInfo, 2, -1 do
+		local entry = localeInfo[index]
+		local baseValue: number
+		if roundingBehaviourType == RoundingBehaviourTypes.TRUNCATE :: RoundingBehaviourTypes.RoundingBehaviourType then
+			baseValue = entry[1]
+		else
+			baseValue = entry[1] - localeInfo[index - 1][1] / 2
+		end
+		if baseValue <= absOfNumber then
+			denominationEntry = entry
+			break
+		end
+	end
+	return denominationEntry
 end
 
 return NumberLocalizationUtils

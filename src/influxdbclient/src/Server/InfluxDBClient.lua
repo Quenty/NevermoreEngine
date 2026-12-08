@@ -25,8 +25,8 @@ export type InfluxDBClient =
 	typeof(setmetatable(
 		{} :: {
 			_clientConfig: ValueObject.ValueObject<InfluxDBClientConfigUtils.InfluxDBClientConfig>,
-			_writeApis: { [string]: { [string]: InfluxDBWriteAPI.InfluxDBWriteAPI } },
-			_flushAllPromises: Promise.Promise<()>,
+			_writeAPIsByOrg: { [string]: { [string]: InfluxDBWriteAPI.InfluxDBWriteAPI } },
+			_flushAllPromise: Promise.Promise<()>?,
 			_requestHandler: InfluxDBWriteAPI.InfluxDBRequestHandler?,
 		},
 		{} :: typeof({ __index = InfluxDBClient })
@@ -48,7 +48,6 @@ function InfluxDBClient.new(
 
 	assert(type(requestHandler) == "function" or requestHandler == nil, "Bad requestHandler")
 
-	-- Threaded down into each write API created by GetWriteAPI so all of them share the same seam.
 	self._requestHandler = requestHandler
 
 	self._clientConfig = self._maid:Add(ValueObject.new(nil))
@@ -57,7 +56,7 @@ function InfluxDBClient.new(
 		self:SetClientConfig(clientConfig)
 	end
 
-	self._writeApis = {}
+	self._writeAPIsByOrg = {}
 
 	return self
 end
@@ -103,6 +102,15 @@ function InfluxDBClient.SetClientConfig(
 	self._clientConfig.Value = InfluxDBClientConfigUtils.createClientConfig(clientConfig)
 end
 
+--[=[
+	Gets the write API for the given org and bucket, creating it on first use. Every write API
+	follows this client's config.
+
+	@param org string
+	@param bucket string
+	@param precision string? -- Defaults to "ms"
+	@return InfluxDBWriteAPI
+]=]
 function InfluxDBClient.GetWriteAPI(
 	self: InfluxDBClient,
 	org: string,
@@ -114,9 +122,9 @@ function InfluxDBClient.GetWriteAPI(
 	assert(type(bucket) == "string", "Bad bucket")
 	assert(type(precision) == "string" or precision == nil, "Bad precision")
 
-	self._writeApis[org] = self._writeApis[org] or {}
-	if self._writeApis[org][bucket] then
-		return self._writeApis[org][bucket]
+	self._writeAPIsByOrg[org] = self._writeAPIsByOrg[org] or {}
+	if self._writeAPIsByOrg[org][bucket] then
+		return self._writeAPIsByOrg[org][bucket]
 	end
 
 	local maid = Maid.new()
@@ -139,14 +147,14 @@ function InfluxDBClient.GetWriteAPI(
 
 	-- TODO: On destroy flush
 	maid:GiveTask(function()
-		if self._writeApis[org] then
-			if self._writeApis[org][bucket] == writeAPI then
-				self._writeApis[org][bucket] = nil
+		if self._writeAPIsByOrg[org] then
+			if self._writeAPIsByOrg[org][bucket] == writeAPI then
+				self._writeAPIsByOrg[org][bucket] = nil
 			end
 		end
 	end)
 
-	self._writeApis[org][bucket] = writeAPI
+	self._writeAPIsByOrg[org][bucket] = writeAPI
 
 	-- TODO: Proxy
 	return writeAPI
@@ -158,19 +166,19 @@ end
 	@return Promise<()>
 ]=]
 function InfluxDBClient.PromiseFlushAll(self: InfluxDBClient): Promise.Promise<()>
-	if self._flushAllPromises and self._flushAllPromises:IsPending() then
-		return self._flushAllPromises
+	if self._flushAllPromise and self._flushAllPromise:IsPending() then
+		return self._flushAllPromise
 	end
 
 	local promises = {}
-	for _, bucketList in self._writeApis do
-		for _, writeAPI: any in bucketList do
+	for _, writeAPIByBucket in self._writeAPIsByOrg do
+		for _, writeAPI: any in writeAPIByBucket do
 			table.insert(promises, writeAPI:PromiseFlush())
 		end
 	end
 
-	self._flushAllPromises = PromiseUtils.all(promises)
-	return self._flushAllPromises :: any
+	self._flushAllPromise = PromiseUtils.all(promises)
+	return self._flushAllPromise :: any
 end
 
 return InfluxDBClient

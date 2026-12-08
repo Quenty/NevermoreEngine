@@ -31,7 +31,6 @@ export type SoundEffectsList =
 			_isActive: ValueObject.ValueObject<boolean>,
 			_hasEffects: ValueObject.ValueObject<boolean>,
 			IsActiveChanged: Signal.Signal<boolean>,
-			HasEffects: () -> boolean,
 		},
 		{} :: typeof({ __index = SoundEffectsList })
 	))
@@ -43,7 +42,6 @@ function SoundEffectsList.new(): SoundEffectsList
 	self._effectList = self._maid:Add(ObservableList.new())
 	self._appliedCount = self._maid:Add(Counter.new())
 
-	-- Export active state
 	self._isActive = self._maid:Add(ValueObject.new(false, "boolean"))
 	self._hasEffects = self._maid:Add(ValueObject.new(false, "boolean"))
 
@@ -61,7 +59,7 @@ function SoundEffectsList.new(): SoundEffectsList
 end
 
 --[=[
-	Returns the number of effects that are currently applied.
+	Returns whether the list has any effects.
 
 	@return boolean
 ]=]
@@ -79,15 +77,17 @@ function SoundEffectsList.ObserveHasEffects(self: SoundEffectsList): Observable.
 end
 
 --[=[
-	Rounds whether the list is effective or not.
+	Returns whether the list has effects or is applied to any instance.
+
+	@return boolean
 ]=]
 function SoundEffectsList.IsActive(self: SoundEffectsList): boolean
 	return self._isActive.Value
 end
 
 --[=[
-	Pushes an affect that will be applied to the sound group or sound
-	as it exists.
+	Pushes an effect that will be applied to every sound group or sound
+	this list is applied to.
 
 	@param effect (instance) -> MaidTask
 	@return () -> () -- Cleanup call
@@ -99,8 +99,8 @@ function SoundEffectsList.PushEffect(self: SoundEffectsList, effect: SoundEffect
 end
 
 --[=[
-	Pushes an affect that will be applied to the sound group or sound
-	as it exists.
+	Applies every effect in this list to the sound group or sound, until the
+	returned cleanup is called or the instance is destroyed.
 
 	@param instance SoundGroup | Sound
 	@return () -> () -- Cleanup call

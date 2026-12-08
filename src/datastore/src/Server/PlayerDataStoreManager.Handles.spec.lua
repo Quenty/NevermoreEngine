@@ -1,9 +1,5 @@
 --!strict
 --[[
-	Counted datastore handles. Opening a store for an absent player takes their session lock, so the
-	thing worth pinning down is that the session is released once nothing is holding it -- and not
-	before, while another holder is still using it.
-
 	@class PlayerDataStoreManager.Handles.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
@@ -15,8 +11,6 @@ local PromiseTestUtils = require("PromiseTestUtils")
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
-
--- Returns the resolved value, or fails the spec and returns nil.
 
 -- Drains the removals a test left in flight, so none of them settle during teardown. Note that this
 -- also *removes* every remaining store, so it belongs at the end of a test and nowhere else.

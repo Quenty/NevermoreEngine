@@ -5,23 +5,6 @@
 
 local InfluxDBEscapeUtils = {}
 
-local function gsubEscpae(str: string): string
-	return (
-		str:gsub("%%", "%%%%")
-			:gsub("^%^", "%%^")
-			:gsub("%$$", "%%$")
-			:gsub("%(", "%%(")
-			:gsub("%)", "%%)")
-			:gsub("%.", "%%.")
-			:gsub("%[", "%%[")
-			:gsub("%]", "%%]")
-			:gsub("%*", "%%*")
-			:gsub("%+", "%%+")
-			:gsub("%-", "%%-")
-			:gsub("%?", "%%?")
-	)
-end
-
 export type EscapeTable = { [string]: string }
 
 --[=[
@@ -41,7 +24,7 @@ function InfluxDBEscapeUtils.createEscaper(subTable: EscapeTable): (string) -> s
 	for char, _ in subTable do
 		assert(#char == 1, "Bad char")
 
-		gsubStr = gsubStr .. gsubEscpae(char)
+		gsubStr = gsubStr .. InfluxDBEscapeUtils._escapePattern(char)
 	end
 	gsubStr = gsubStr .. "])"
 
@@ -64,6 +47,23 @@ function InfluxDBEscapeUtils.createQuotedEscaper(subTable: EscapeTable): (string
 	return function(str: string)
 		return string.format('"%s"', escaper(str))
 	end
+end
+
+function InfluxDBEscapeUtils._escapePattern(str: string): string
+	return (
+		str:gsub("%%", "%%%%")
+			:gsub("^%^", "%%^")
+			:gsub("%$$", "%%$")
+			:gsub("%(", "%%(")
+			:gsub("%)", "%%)")
+			:gsub("%.", "%%.")
+			:gsub("%[", "%%[")
+			:gsub("%]", "%%]")
+			:gsub("%*", "%%*")
+			:gsub("%+", "%%+")
+			:gsub("%-", "%%-")
+			:gsub("%?", "%%?")
+	)
 end
 
 InfluxDBEscapeUtils.measurement = InfluxDBEscapeUtils.createEscaper({

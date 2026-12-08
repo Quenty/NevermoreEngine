@@ -1,9 +1,5 @@
 --!strict
 --[[
-	The raw session-lock path: reading and writing the lock on a key without opening a session on it.
-	Usually the target is a player who is not in this server, but the write is deliberately permitted
-	against a live local session too -- see the last describe block.
-
 	@class PlayerDataStoreManager.SessionLockTools.spec.lua
 ]]
 local require = require(script.Parent.loader).load(script)
@@ -30,8 +26,6 @@ local function seedForeignLock(mock, key: string, profile: { [string]: any }?)
 	}
 	mock:SetRaw(key, data)
 end
-
--- Returns the resolved value, or fails the spec and returns nil.
 
 describe("PlayerDataStoreManager.PromiseReadSessionLock", function()
 	it("resolves nil for a key that was never written", function()

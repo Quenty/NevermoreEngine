@@ -8,20 +8,12 @@ local require = require(script.Parent.loader).load(script)
 local Jest = require("Jest")
 local MetricUnit = require("MetricUnit")
 local MetricUnitDefinitions = require("MetricUnitDefinitions")
+local MetricUnitTestUtils = require("MetricUnitTestUtils")
 local MetricUtils = require("MetricUtils")
 
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
-
--- Formatting puts a no-break space between a number and its unit; these compare it as a plain space
-local function plain(text: string): string
-	return (string.gsub(text, "\u{00A0}", " "))
-end
-
-local function format(value: any, options: MetricUnit.FormatOptions?): string
-	return plain(MetricUnit.format(value, options))
-end
 
 describe("MetricUnit:In", function()
 	it("reads by unit id, by @quenty/time's names for time, and by unit value", function()
@@ -117,12 +109,14 @@ describe("MetricUnit studs", function()
 	end)
 
 	it("shows studs as studs, until converted", function()
-		expect(format(MetricUnit.studs(250))).toBe("250 studs")
-		expect(format(MetricUnit.studs(250):ToMetric())).toBe("70 m")
-		expect(format(MetricUnit.studs(250), { unit = "stud" })).toBe("250 studs")
-		expect(format(MetricUnit.studs(1), { unit = "stud" })).toBe("1 stud")
-		expect(format(MetricUnit.new(16, "studPerSecond"), { unit = "studPerSecond" })).toBe("16 studs/s")
-		expect(format(MetricUnit.studs(250):ToUSCustomary())).toBe("229.659 ft")
+		expect(MetricUnitTestUtils.format(MetricUnit.studs(250))).toBe("250 studs")
+		expect(MetricUnitTestUtils.format(MetricUnit.studs(250):ToMetric())).toBe("70 m")
+		expect(MetricUnitTestUtils.format(MetricUnit.studs(250), { unit = "stud" })).toBe("250 studs")
+		expect(MetricUnitTestUtils.format(MetricUnit.studs(1), { unit = "stud" })).toBe("1 stud")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(16, "studPerSecond"), { unit = "studPerSecond" })).toBe(
+			"16 studs/s"
+		)
+		expect(MetricUnitTestUtils.format(MetricUnit.studs(250):ToUSCustomary())).toBe("229.659 ft")
 	end)
 end)
 
@@ -149,17 +143,21 @@ describe("MetricUnit US customary units", function()
 	end)
 
 	it("shows a value made in a customary unit in customary units, until converted", function()
-		expect(format(MetricUnit.new(1, "mile"))).toBe("1 mi")
-		expect(format(MetricUnit.new(1, "mile"):ToMetric())).toBe("1.609 km")
-		expect(format(MetricUnit.kilometers(1.609))).toBe("1.609 km")
-		expect(format(MetricUnit.new(1, "mile"), { unit = "mile" })).toBe("1 mi")
-		expect(format(MetricUnit.new(2, "foot"), { unit = "foot", unitDisplay = "long" })).toBe("2 feet")
-		expect(format(MetricUnit.new(1, "foot"), { unit = "foot", unitDisplay = "long" })).toBe("1 foot")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(1, "mile"))).toBe("1 mi")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(1, "mile"):ToMetric())).toBe("1.609 km")
+		expect(MetricUnitTestUtils.format(MetricUnit.kilometers(1.609))).toBe("1.609 km")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(1, "mile"), { unit = "mile" })).toBe("1 mi")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(2, "foot"), { unit = "foot", unitDisplay = "long" })).toBe(
+			"2 feet"
+		)
+		expect(MetricUnitTestUtils.format(MetricUnit.new(1, "foot"), { unit = "foot", unitDisplay = "long" })).toBe(
+			"1 foot"
+		)
 	end)
 
 	it("picks customary units for a value that prefers them", function()
 		local function usCustomary(value: MetricUnit.MetricUnit): string
-			return format(value:ToUSCustomary())
+			return MetricUnitTestUtils.format(value:ToUSCustomary())
 		end
 		expect(usCustomary(MetricUnit.kilometers(5))).toBe("3.107 mi")
 		expect(usCustomary(MetricUnit.meters(1))).toBe("3.281 ft")
@@ -172,7 +170,9 @@ describe("MetricUnit US customary units", function()
 		expect(usCustomary(MetricUnit.new(1500, "joule"))).toBe("1.422 Btu")
 		-- Dimensions without US customary display units stay metric
 		expect(usCustomary(MetricUnit.new(5, "volt"))).toBe("5 V")
-		expect(format(MetricUnit.kilometers(5):ToUSCustomary(), { autoUnit = false })).toBe("5,000 m")
+		expect(MetricUnitTestUtils.format(MetricUnit.kilometers(5):ToUSCustomary(), { autoUnit = false })).toBe(
+			"5,000 m"
+		)
 	end)
 end)
 
@@ -185,9 +185,11 @@ describe("MetricUnit bits", function()
 	end)
 
 	it("never switches between bits and bytes on its own", function()
-		expect(format(MetricUnit.new(8, "bit"))).toBe("1 B")
-		expect(format(MetricUnit.new(8, "kilobit"), { unit = "kilobit" })).toBe("8 kbit")
-		expect(format(MetricUnit.new(100, "megabitPerSecond"), { unit = "megabitPerSecond" })).toBe("100 Mbit/s")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(8, "bit"))).toBe("1 B")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(8, "kilobit"), { unit = "kilobit" })).toBe("8 kbit")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(100, "megabitPerSecond"), { unit = "megabitPerSecond" })).toBe(
+			"100 Mbit/s"
+		)
 	end)
 end)
 
@@ -201,10 +203,10 @@ describe("MetricUnit percentages", function()
 
 	it("formats a proportion as a percent only on request", function()
 		local used = MetricUnit.kilobytes(450) / MetricUnit.megabytes(1)
-		expect(format(used)).toBe("0.45")
-		expect(format(used, { unit = "percent" })).toBe("45%")
-		expect(format(used, { unit = "percent", unitDisplay = "long" })).toBe("45 percent")
-		expect(format(MetricUnit.new(5, "permille"), { unit = "permille" })).toBe("5‰")
-		expect(format(MetricUnit.percent(45):As("percent"))).toBe("45%")
+		expect(MetricUnitTestUtils.format(used)).toBe("0.45")
+		expect(MetricUnitTestUtils.format(used, { unit = "percent" })).toBe("45%")
+		expect(MetricUnitTestUtils.format(used, { unit = "percent", unitDisplay = "long" })).toBe("45 percent")
+		expect(MetricUnitTestUtils.format(MetricUnit.new(5, "permille"), { unit = "permille" })).toBe("5‰")
+		expect(MetricUnitTestUtils.format(MetricUnit.percent(45):As("percent"))).toBe("45%")
 	end)
 end)

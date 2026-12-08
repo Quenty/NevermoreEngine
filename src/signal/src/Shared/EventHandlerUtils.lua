@@ -8,7 +8,7 @@
 local EventHandlerUtils = {}
 
 -- The currently idle thread to run the next handler on
-local freeThreads = setmetatable({} :: { [string]: thread }, { __mode = "kv" })
+local freeThreadByMemoryCategory = setmetatable({} :: { [string]: thread }, { __mode = "kv" })
 
 -- Function which acquires the currently idle handler runner thread, runs the
 -- function fn on it, and then releases the thread, returning it to being the
@@ -16,11 +16,11 @@ local freeThreads = setmetatable({} :: { [string]: thread }, { __mode = "kv" })
 -- If there was a currently idle runner thread already, that's okay, that old
 -- one will just get thrown and eventually GCed.
 function EventHandlerUtils._fireEvent<T...>(memoryCategory: string, fn: (T...) -> (), ...: T...): ()
-	local acquiredRunnerThread = freeThreads[memoryCategory]
-	freeThreads[memoryCategory] = nil
+	local acquiredRunnerThread = freeThreadByMemoryCategory[memoryCategory]
+	freeThreadByMemoryCategory[memoryCategory] = nil
 	fn(...)
 	-- The handler finished running, this runner thread is free again.
-	freeThreads[memoryCategory] = acquiredRunnerThread
+	freeThreadByMemoryCategory[memoryCategory] = acquiredRunnerThread
 end
 
 -- Coroutine runner that we create coroutines of. The coroutine can be
@@ -50,12 +50,12 @@ function EventHandlerUtils.fire<T...>(memoryCategory: string, callback: (T...) -
 	assert(type(memoryCategory) == "string", "Bad memoryCategory")
 	assert(type(callback) == "function", "Bad callback")
 
-	if not freeThreads[memoryCategory] then
-		freeThreads[memoryCategory] = coroutine.create(EventHandlerUtils._initializeThread)
-		coroutine.resume(freeThreads[memoryCategory], memoryCategory)
+	if not freeThreadByMemoryCategory[memoryCategory] then
+		freeThreadByMemoryCategory[memoryCategory] = coroutine.create(EventHandlerUtils._initializeThread)
+		coroutine.resume(freeThreadByMemoryCategory[memoryCategory], memoryCategory)
 	end
 
-	task.spawn(freeThreads[memoryCategory], memoryCategory, callback, ...)
+	task.spawn(freeThreadByMemoryCategory[memoryCategory], memoryCategory, callback, ...)
 end
 
 return EventHandlerUtils

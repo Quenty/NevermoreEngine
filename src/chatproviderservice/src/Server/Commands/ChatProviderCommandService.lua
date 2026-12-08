@@ -15,7 +15,6 @@ local HasChatTags = require("HasChatTags")
 local Maid = require("Maid")
 local PlayerUtils = require("PlayerUtils")
 local ServiceBag = require("ServiceBag")
-local Set = require("Set")
 
 local ChatProviderCommandService = {}
 ChatProviderCommandService.ServiceName = "ChatProviderCommandService"
@@ -76,14 +75,8 @@ function ChatProviderCommandService._createActivateChatCommand(self: ChatProvide
 	self._chatProviderService:AddChatCommand(command)
 end
 
-function ChatProviderCommandService.GetChatTagKeyList(self: ChatProviderCommandService)
-	local tagSet: { [any]: boolean } = {}
-	for chatTag, _ in pairs(self._chatTagBinder:GetAllSet()) do
-		local tagKey = chatTag.ChatTagKey.Value
-		tagSet[tagKey] = true
-	end
-
-	return Set.toList(tagSet)
+function ChatProviderCommandService.GetChatTagKeyList(self: ChatProviderCommandService): { string }
+	return ChatTagCmdrUtils.getChatTagKeyList(self._chatTagBinder)
 end
 
 function ChatProviderCommandService._registerCommands(self: ChatProviderCommandService)

@@ -13,7 +13,7 @@
 	```
 
 	In Studio or an undeployed build the manifest place table is empty, so nothing
-	is registered and hand-authored config resolves exactly as before.
+	is registered and hand-authored config resolves on its own.
 
 	@server
 	@class NevermoreManifestConfigProvider
@@ -54,13 +54,7 @@ function NevermoreManifestConfigProvider.Start(self: NevermoreManifestConfigProv
 	self:_applyPlaces(NevermoreCLIManifestUtils.getPlaces())
 end
 
---[=[
-	Registers each named place as a high-priority PLACE asset. Nameless entries
-	(single-place targets) are skipped -- there is no config key to bind them to.
-
-	@param places { NevermoreCLIManifestUtils.ManifestPlace }
-	@private
-]=]
+-- Nameless entries (single-place targets) are skipped: there is no config key to bind them to.
 function NevermoreManifestConfigProvider._applyPlaces(
 	self: NevermoreManifestConfigProvider,
 	places: { NevermoreCLIManifestUtils.ManifestPlace }

@@ -172,6 +172,19 @@ describe("AccessPolicyService.RegisterPolicy", function()
 		controller:Destroy()
 	end)
 
+	it("stops listing a policy as enabled once it is unregistered", function()
+		local controller = setup()
+		local policy = controller.newCountingPolicy("noop", true)
+		local unregister = controller.accessPolicyService:RegisterPolicy(policy)
+		controller.maid:GiveTask(unregister)
+
+		unregister()
+
+		expect(controller.accessPolicyService:IsPolicyEnabled("noop")).toEqual(false)
+
+		controller:Destroy()
+	end)
+
 	it("refuses two policies under one name", function()
 		local controller = setup()
 		controller.registerCountingPolicy("noop")

@@ -3,7 +3,7 @@
 	@class ImmediateScheduler
 
 	A basic scheduler that supports:
-	
+
 	* pretick
 	* presystem
 	* postsystem
@@ -11,12 +11,14 @@
 
 	ordering.
 
+	One scheduler runs one contiguous, priority-sorted block per [ImmediateScheduler.Tick]. You
+	determine when ticks happen, usually by hooking Tick up to one of the
+	[task scheduler](https://create.roblox.com/docs/performance-optimization/microprofiler/task-scheduler)
+	events such as PreRender, or by calling it directly (for example several times in a unit test).
+	A PreRender scheduler and a PreAnimation scheduler are completely separate blocks.
+
 	This doesn't handle hot reloading. [ImmediateHotReloadInstall] watches
 	system ModuleScripts and calls RegisterSystem / UnregisterSystem.
-
-	You determine when entire "ticks" happen (usually by hooking it up to
-	PreRender, or you can just manually call tick() a bunch in one go for unit
-	tests).
 ]=]
 local rawrequire = require
 local require = require(script.Parent.loader).load(script)
@@ -24,33 +26,17 @@ local require = require(script.Parent.loader).load(script)
 local BaseObject = require("BaseObject")
 local ImmediateCoreUtils = require("ImmediateCoreUtils")
 
+local SYSTEM_ERROR_SUPPRESS_SECONDS = 10
+local OVERALL_ERROR_SUPPRESS_SECONDS = 5
+
 local ImmediateScheduler = setmetatable({}, BaseObject)
 ImmediateScheduler.ClassName = "ImmediateScheduler"
 ImmediateScheduler.__index = ImmediateScheduler
 
 type ImmediateRuntime = ImmediateCoreUtils.ImmediateRuntime
 
---[[
-	https://create.roblox.com/docs/performance-optimization/microprofiler/task-scheduler
-
-	For reference:
-	RunService.PreAnimation
-	RunService.PreSimulation
-	RunService.PostSimulation
-	RunService.Heartbeat
-	RunService.PreRender
-
-	One scheduler = one contiguous block, run from ONE event. Hook Tick() onto
-	any of those or any event/signal. Or just manually call it. Multiple times
-	maybe. Up to you.
-]]
-
 --[=[
 	A system registered with a scheduler.
-
-	One scheduler runs one contiguous, priority-sorted block per Tick(). Hooking
-	that Tick to an event is the caller's job, so a PreRender scheduler and a
-	PreAnimation scheduler are completely separate blocks.
 
 	@class ImmediateSchedulableSystem
 ]=]
@@ -58,8 +44,7 @@ export type ImmediateSchedulableSystem<CallShape = (...any) -> ()> = {
 	-- The actual code it'll run. The runtime always comes first.
 	system: CallShape,
 
-	-- Sort order inside the tick. Lower numbers run first; ties break on `name`.
-	-- defaults to 0. so if you really want to make sure yours runs first, go negative
+	-- Sort order inside the tick. Lower numbers run first; ties break on `name`. Defaults to 0.
 	priority: number?,
 
 	-- Required for replacement/non-duplicate reasons.
@@ -86,14 +71,14 @@ type SchedulableSystem = ImmediateSchedulableSystem<(ImmediateRuntime, ...any) -
 export type ImmediateScheduler =
 	typeof(setmetatable(
 		{} :: {
-			_systemDictionary: { [string]: SchedulableSystem },
-			_profileLabels: { [string]: string },
-			_sortFlag: boolean,
-			_sorted_systems: { SchedulableSystem },
-			_sorted_preSystem: { SchedulableSystem },
-			_sorted_postSystem: { SchedulableSystem },
-			_sorted_preTick: { SchedulableSystem },
-			_sorted_postTick: { SchedulableSystem },
+			_systemsByName: { [string]: SchedulableSystem },
+			_profileLabelsByName: { [string]: string },
+			_isDirty: boolean,
+			_sortedSystems: { SchedulableSystem },
+			_sortedPreSystems: { SchedulableSystem },
+			_sortedPostSystems: { SchedulableSystem },
+			_sortedPreTicks: { SchedulableSystem },
+			_sortedPostTicks: { SchedulableSystem },
 		},
 		{} :: typeof({ __index = ImmediateScheduler })
 	))
@@ -105,37 +90,197 @@ export type ImmediateScheduler =
 	@return ImmediateScheduler
 ]=]
 function ImmediateScheduler.new(): ImmediateScheduler
-	local self = setmetatable(BaseObject.new() :: any, ImmediateScheduler)
+	local self: ImmediateScheduler = setmetatable(BaseObject.new() :: any, ImmediateScheduler)
 
-	self._systemDictionary = {}
-	self._profileLabels = {}
+	self._systemsByName = {}
+	self._profileLabelsByName = {}
+	self._isDirty = false
 
-	-- If set to true, will re-order systems for next tick
-	self._sortFlag = false
-
-	-- Each of these are guaranteed sorted in priority.
-	self._sorted_systems = {}
-	self._sorted_preSystem = {}
-	self._sorted_postSystem = {}
-	self._sorted_preTick = {}
-	self._sorted_postTick = {}
+	self._sortedSystems = {}
+	self._sortedPreSystems = {}
+	self._sortedPostSystems = {}
+	self._sortedPreTicks = {}
+	self._sortedPostTicks = {}
 
 	return self
 end
 
-local function _isMiddleware(system: SchedulableSystem): boolean
+--[=[
+	Runs every registered system once, in slot and priority order. Extra arguments are passed to
+	each system after the runtime.
+
+	@param rt ImmediateRuntime
+	@param ... any
+]=]
+function ImmediateScheduler.Tick(self: ImmediateScheduler, rt: ImmediateRuntime, ...: any)
+	if self._isDirty then
+		self:_sortSystemArrays()
+	end
+
+	debug.profilebegin("ImmediateScheduler.Tick")
+
+	debug.profilebegin("sorted_preTick")
+	for _, systemTable in self._sortedPreTicks do
+		self:_runSystem(rt, systemTable, ...)
+		rt.previousRawSystem = systemTable
+	end
+	debug.profileend()
+
+	debug.profilebegin("sorted_systems")
+	for _, systemTable in self._sortedSystems do
+		for _, preSystemTable in self._sortedPreSystems do
+			self:_runSystem(rt, preSystemTable, ...)
+			rt.previousRawSystem = preSystemTable
+		end
+
+		self:_runSystem(rt, systemTable, ...)
+		rt.previousRawSystem = systemTable
+		rt.previousSystem = systemTable
+
+		for _, postSystemTable in self._sortedPostSystems do
+			self:_runSystem(rt, postSystemTable, ...)
+			rt.previousRawSystem = postSystemTable
+		end
+	end
+	debug.profileend()
+
+	debug.profilebegin("sorted_postTick")
+	for _, systemTable in self._sortedPostTicks do
+		self:_runSystem(rt, systemTable, ...)
+		rt.previousRawSystem = systemTable
+	end
+	debug.profileend()
+
+	debug.profileend()
+end
+
+--[=[
+	Registers a system, replacing (and destroying) any system already registered under the same
+	name.
+
+	@param systemTable ImmediateSchedulableSystem
+	@return () -> () -- Unregisters the system, if it is still the one registered under its name
+]=]
+function ImmediateScheduler.RegisterSystem(self: ImmediateScheduler, systemTable: SchedulableSystem): () -> ()
+	local systemName = assert(systemTable.name, "ImmediateSchedulableSystem requires name")
+	if self._systemsByName[systemName] then
+		self:UnregisterSystem(systemName)
+	end
+	self._systemsByName[systemName] = systemTable
+	self._profileLabelsByName[systemName] = `sys.{systemName}`
+	self._isDirty = true
+	return function()
+		if getmetatable(self) == nil then
+			return
+		end
+		if self._systemsByName and self._systemsByName[systemName] == systemTable then
+			self:UnregisterSystem(systemName)
+		end
+	end
+end
+
+--[=[
+	Requires every ModuleScript under the instance and registers each one that returns a system
+	table. A system without a name is named after its ModuleScript.
+
+	@param instance Instance
+]=]
+function ImmediateScheduler.RegisterDescendantModuleScripts(self: ImmediateScheduler, instance: Instance)
+	for _, descendant in instance:GetDescendants() do
+		if descendant:IsA("ModuleScript") and descendant.Name ~= "loader" then
+			local loaded = rawrequire(descendant)
+			if type(loaded) == "table" and type(loaded.system) == "function" then
+				if loaded.name == nil then
+					loaded.name = descendant.Name
+				end
+				self:RegisterSystem(loaded)
+			end
+		end
+	end
+end
+
+--[=[
+	Unregisters the system with the given name and calls its `Destroy`, if it has one.
+
+	@param systemName string
+]=]
+function ImmediateScheduler.UnregisterSystem(self: ImmediateScheduler, systemName: string)
+	local targetSystem = self._systemsByName[systemName]
+	if targetSystem then
+		if targetSystem.Destroy and typeof(targetSystem.Destroy) == "function" then
+			targetSystem.Destroy()
+		end
+		self._systemsByName[systemName] = nil
+		self._profileLabelsByName[systemName] = nil
+	end
+	self._isDirty = true
+end
+
+--[=[
+	Unregisters and destroys every system, then destroys the scheduler.
+]=]
+function ImmediateScheduler.Destroy(self: ImmediateScheduler)
+	local pendingNames = {}
+	for systemName in self._systemsByName do
+		table.insert(pendingNames, systemName)
+	end
+	for _, systemName in pendingNames do
+		self:UnregisterSystem(systemName)
+	end
+	table.clear(self._sortedSystems)
+	table.clear(self._sortedPreSystems)
+	table.clear(self._sortedPostSystems)
+	table.clear(self._sortedPreTicks)
+	table.clear(self._sortedPostTicks)
+	BaseObject.Destroy(self)
+end
+
+function ImmediateScheduler._sortSystemArrays(self: ImmediateScheduler)
+	table.clear(self._sortedSystems)
+	table.clear(self._sortedPreSystems)
+	table.clear(self._sortedPostSystems)
+	table.clear(self._sortedPreTicks)
+	table.clear(self._sortedPostTicks)
+
+	for _, systemTable in self._systemsByName do
+		if systemTable.preTick then
+			table.insert(self._sortedPreTicks, systemTable)
+		end
+		if systemTable.preSystem then
+			table.insert(self._sortedPreSystems, systemTable)
+		end
+		if systemTable.postTick then
+			table.insert(self._sortedPostTicks, systemTable)
+		end
+		if systemTable.postSystem then
+			table.insert(self._sortedPostSystems, systemTable)
+		end
+		if not self:_isMiddleware(systemTable) then
+			table.insert(self._sortedSystems, systemTable)
+		end
+	end
+
+	self:_sortSystemsInPlace(self._sortedSystems)
+	self:_sortSystemsInPlace(self._sortedPreSystems)
+	self:_sortSystemsInPlace(self._sortedPostSystems)
+	self:_sortSystemsInPlace(self._sortedPreTicks)
+	self:_sortSystemsInPlace(self._sortedPostTicks)
+
+	self._isDirty = false
+end
+
+function ImmediateScheduler._isMiddleware(_self: ImmediateScheduler, system: SchedulableSystem): boolean
 	return system.preSystem == true or system.postSystem == true or system.preTick == true or system.postTick == true
 end
 
-local function _systemSortKey(system: SchedulableSystem): number
-	local priority = if typeof(system.priority) == "number" then system.priority else 0
-	return priority
+function ImmediateScheduler._getSortPriority(_self: ImmediateScheduler, system: SchedulableSystem): number
+	return if typeof(system.priority) == "number" then system.priority else 0
 end
 
-local function _sortSystemsInPlace(array: { SchedulableSystem })
-	table.sort(array, function(a, b)
-		local aPriority = _systemSortKey(a)
-		local bPriority = _systemSortKey(b)
+function ImmediateScheduler._sortSystemsInPlace(self: ImmediateScheduler, systems: { SchedulableSystem })
+	table.sort(systems, function(a, b)
+		local aPriority = self:_getSortPriority(a)
+		local bPriority = self:_getSortPriority(b)
 		if aPriority ~= bPriority then
 			return aPriority < bPriority
 		end
@@ -143,61 +288,16 @@ local function _sortSystemsInPlace(array: { SchedulableSystem })
 	end)
 end
 
--- definitely not optimized or anything but whatever
--- shouldn't be done that frequently
-function ImmediateScheduler._sortSystemArrays(self: ImmediateScheduler)
-	table.clear(self._sorted_systems)
-	table.clear(self._sorted_preSystem)
-	table.clear(self._sorted_postSystem)
-	table.clear(self._sorted_preTick)
-	table.clear(self._sorted_postTick)
-
-	for _systemName, systemTable in pairs(self._systemDictionary) do
-		if systemTable.preTick then
-			table.insert(self._sorted_preTick, systemTable)
-		end
-		if systemTable.preSystem then
-			table.insert(self._sorted_preSystem, systemTable)
-		end
-		if systemTable.postTick then
-			table.insert(self._sorted_postTick, systemTable)
-		end
-		if systemTable.postSystem then
-			table.insert(self._sorted_postSystem, systemTable)
-		end
-		if not _isMiddleware(systemTable) then
-			table.insert(self._sorted_systems, systemTable)
-		end
-	end
-
-	_sortSystemsInPlace(self._sorted_systems)
-	_sortSystemsInPlace(self._sorted_preSystem)
-	_sortSystemsInPlace(self._sorted_postSystem)
-	_sortSystemsInPlace(self._sorted_preTick)
-	_sortSystemsInPlace(self._sorted_postTick)
-
-	self._sortFlag = false
-end
-
-local SYSTEM_ERROR_SUPPRESS_SECONDS = 10
-local SYSTEM_OVERALL_SUPPRESS_ERRORS = 5
-
-local function _invokeSystem(rt: ImmediateRuntime, system: SchedulableSystem, label: string, ...: any)
-	debug.profilebegin(label)
-	system.system(rt, ...)
-	debug.profileend()
-end
-
 function ImmediateScheduler._runSystem(self: ImmediateScheduler, rt: ImmediateRuntime, system: SchedulableSystem, ...)
-	local label = self._profileLabels[system.name :: string] or (system.name :: string)
+	local label = self._profileLabelsByName[system.name :: string] or (system.name :: string)
 
 	if system.notProtected == true then
-		_invokeSystem(rt, system, label, ...)
+		self:_invokeSystem(rt, system, label, ...)
 		return
 	end
 
 	local errorLog = rt.errorlog
-	local ok, errmsg = xpcall(function(...)
+	local ok, errorMessage = xpcall(function(...)
 		if rt.DEBUG then
 			debug.profilebegin(label)
 			local args = table.pack(...)
@@ -217,20 +317,20 @@ function ImmediateScheduler._runSystem(self: ImmediateScheduler, rt: ImmediateRu
 			end
 			debug.profileend()
 		else
-			_invokeSystem(rt, system, label, ...)
+			self:_invokeSystem(rt, system, label, ...)
 		end
 	end, function(err)
 		return debug.traceback(err, 2)
 	end, ...)
 	if not ok then
-		local key = `{system.name}: {errmsg}`
+		local key = `{system.name}: {errorMessage}`
 		local foundEntry = errorLog[key]
 		if not foundEntry then
 			local newEntry = {
 				count = 0,
 				lastShoutedAt = 0,
 				systemName = system.name,
-				traceback = errmsg,
+				traceback = errorMessage,
 			}
 			errorLog[key] = newEntry
 			foundEntry = newEntry
@@ -238,14 +338,12 @@ function ImmediateScheduler._runSystem(self: ImmediateScheduler, rt: ImmediateRu
 
 		foundEntry.count += 1
 
-		-- We usually only care about the very first error.
-		-- Other errors are cascading.
-		-- So we have an *overall* cooldown, for any error at all.
-		local weErroredAfterCooldown = os.clock() - foundEntry.lastShoutedAt >= SYSTEM_ERROR_SUPPRESS_SECONDS
-		local weErroredAfterOverallCooldown = os.clock() - (errorLog.lastErrorShout or 0)
-			>= SYSTEM_OVERALL_SUPPRESS_ERRORS
+		-- Usually only the first error matters and the rest cascade from it, so on top of the
+		-- per-error cooldown there is an overall cooldown shared by every error.
+		local isSystemCooldownOver = os.clock() - foundEntry.lastShoutedAt >= SYSTEM_ERROR_SUPPRESS_SECONDS
+		local isOverallCooldownOver = os.clock() - (errorLog.lastErrorShout or 0) >= OVERALL_ERROR_SUPPRESS_SECONDS
 
-		if weErroredAfterCooldown and weErroredAfterOverallCooldown then
+		if isSystemCooldownOver and isOverallCooldownOver then
 			task.spawn(error, `[ImmediateScheduler] {key}, traceback: {foundEntry.traceback}`)
 			foundEntry.lastShoutedAt = os.clock()
 			errorLog.lastErrorShout = os.clock()
@@ -253,111 +351,16 @@ function ImmediateScheduler._runSystem(self: ImmediateScheduler, rt: ImmediateRu
 	end
 end
 
-function ImmediateScheduler.Tick(self: ImmediateScheduler, rt: ImmediateRuntime, ...: any)
-	if self._sortFlag == true then
-		self:_sortSystemArrays()
-	end
-
-	debug.profilebegin("ImmediateScheduler.Tick")
-
-	debug.profilebegin("sorted_preTick")
-	for _, systemTable in self._sorted_preTick do
-		self:_runSystem(rt, systemTable, ...)
-		rt.previousRawSystem = systemTable
-	end
+function ImmediateScheduler._invokeSystem(
+	_self: ImmediateScheduler,
+	rt: ImmediateRuntime,
+	system: SchedulableSystem,
+	label: string,
+	...: any
+)
+	debug.profilebegin(label)
+	system.system(rt, ...)
 	debug.profileend()
-
-	debug.profilebegin("sorted_systems")
-	for _, systemTable in self._sorted_systems do
-		-- Run all pre-system middleware before this one system.
-		for _, preSystemTable in self._sorted_preSystem do
-			self:_runSystem(rt, preSystemTable, ...)
-			rt.previousRawSystem = preSystemTable
-		end
-
-		-- The main system.
-		self:_runSystem(rt, systemTable, ...)
-		rt.previousRawSystem = systemTable
-		rt.previousSystem = systemTable
-
-		-- Run all post-system middleware after this one system.
-		for _, postSystemTable in self._sorted_postSystem do
-			self:_runSystem(rt, postSystemTable, ...)
-			rt.previousRawSystem = postSystemTable
-		end
-	end
-	debug.profileend()
-
-	debug.profilebegin("sorted_postTick")
-	for _, systemTable in self._sorted_postTick do
-		self:_runSystem(rt, systemTable, ...)
-		rt.previousRawSystem = systemTable
-	end
-	debug.profileend()
-
-	debug.profileend()
-end
-
-function ImmediateScheduler.RegisterSystem(self: ImmediateScheduler, systemTable: SchedulableSystem)
-	local systemName = assert(systemTable.name, "ImmediateSchedulableSystem requires name")
-	if self._systemDictionary[systemName] then
-		self:UnregisterSystem(systemName)
-	end
-	self._systemDictionary[systemName] = systemTable
-	self._profileLabels[systemName] = `sys.{systemName}`
-	self._sortFlag = true
-	return function()
-		if getmetatable(self) == nil then
-			return
-		end
-		if self._systemDictionary and self._systemDictionary[systemName] == systemTable then
-			self:UnregisterSystem(systemName)
-		end
-	end
-end
-
--- helper method to quickly grab all systems modules under one folder or something
-function ImmediateScheduler.RegisterDescendantModuleScripts(self: ImmediateScheduler, instance: Instance)
-	for _, v in instance:GetDescendants() do
-		if v:IsA("ModuleScript") and v.Name ~= "loader" then
-			local loaded = rawrequire(v)
-			if type(loaded) == "table" and type(loaded.system) == "function" then
-				if loaded.name == nil then
-					loaded.name = v.Name
-				end
-				self:RegisterSystem(loaded)
-			end
-		end
-	end
-end
-
-function ImmediateScheduler.UnregisterSystem(self: ImmediateScheduler, systemName: string)
-	-- it's just behavior anyway just BIE BYE EBYBEYBEYE
-	local targetSystem = self._systemDictionary[systemName]
-	if targetSystem then
-		if targetSystem.Destroy and typeof(targetSystem.Destroy) == "function" then
-			targetSystem.Destroy()
-		end
-		self._systemDictionary[systemName] = nil
-		self._profileLabels[systemName] = nil
-	end
-	self._sortFlag = true
-end
-
-function ImmediateScheduler.Destroy(self: ImmediateScheduler)
-	local pendingNames = {}
-	for systemName in self._systemDictionary do
-		table.insert(pendingNames, systemName)
-	end
-	for _, systemName in pendingNames do
-		self:UnregisterSystem(systemName)
-	end
-	table.clear(self._sorted_systems)
-	table.clear(self._sorted_preSystem)
-	table.clear(self._sorted_postSystem)
-	table.clear(self._sorted_preTick)
-	table.clear(self._sorted_postTick)
-	BaseObject.Destroy(self)
 end
 
 return ImmediateScheduler

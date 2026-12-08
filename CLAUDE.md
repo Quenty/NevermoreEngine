@@ -90,7 +90,7 @@ Full guide: `docs/architecture/`.
 
 ## Luau Coding Conventions
 
-Key rules (full guide with examples in `docs/conventions/luau.md`):
+Key rules (full guide with examples in `docs/conventions/luau/`):
 
 - Every class sets `ClassName = "ClassName"` as a static field.
 - Class setup: `local MyClass = setmetatable({}, ParentClass)` then `MyClass.__index = MyClass`.
@@ -105,7 +105,7 @@ Key rules (full guide with examples in `docs/conventions/luau.md`):
 - `nevermore deploy run` builds and uploads; pass `--publish` for Published.
 - `nevermore ci post-test-results` posts or updates a PR comment with test results.
 
-Full guide: `docs/testing/testing.md`.
+Full guide: `docs/testing/`.
 
 ## Pull Request & Commit Guidelines
 

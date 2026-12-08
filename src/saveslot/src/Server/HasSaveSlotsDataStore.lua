@@ -44,6 +44,9 @@ local SaveSlotExportUtils = require("SaveSlotExportUtils")
 local SaveSlotUtils = require("SaveSlotUtils")
 local ValueObject = require("ValueObject")
 
+local MUTABLE_METADATA_KEYS =
+	{ "SlotName", "CreatedTime", "LastPlayedTime", "Summary", "TimePlayed", "PlayCount", "LastSessionLength" }
+
 -- The caller-supplied fields for a new slot. SlotId and SlotIndex are assigned by PromiseCreateSlot
 -- itself (from a fresh GUID and the slotIndex argument), so they are never taken from here.
 -- TimePlayed seeds the new slot's accrued playtime, which is what lets a copy of a slot (duplicate or
@@ -103,14 +106,14 @@ export type HasSaveSlotsDataStore =
 	typeof(setmetatable(
 		{} :: {
 			_slotContainer: Folder,
-			_slotMap: { [SaveSlotData.SlotId]: Folder },
+			_slotFolderBySlotId: { [SaveSlotData.SlotId]: Folder },
 			-- The in-memory stores backing ephemeral (session-only) slots, keyed by slot id. A slot's
 			-- IsEphemeral property is the discriminator (see _isEphemeral); this holds the store objects a
 			-- property can't. See PromiseSelectEphemeralSlot.
-			_ephemeralStores: { [SaveSlotData.SlotId]: InMemoryDataStore.InMemoryDataStore },
+			_ephemeralStoreBySlotId: { [SaveSlotData.SlotId]: InMemoryDataStore.InMemoryDataStore },
 			-- The shared-store key each transferable ephemeral slot was loaded from, so a teleport can
 			-- re-save its live state under that key and carry it forward. See PromiseSelectTransferableEphemeralSlot.
-			_transferableEphemeralKeys: { [SaveSlotData.SlotId]: string },
+			_transferableEphemeralKeyBySlotId: { [SaveSlotData.SlotId]: string },
 			_codeGenerator: SaveSlotCodeUtils.CodeGenerator,
 			_loadPromise: Promise.Promise<{}>,
 			_dataStore: any,
@@ -174,9 +177,9 @@ function HasSaveSlotsDataStore.new(
 		self._slotContainer.Parent = parent
 	end))
 
-	self._slotMap = {}
-	self._ephemeralStores = {}
-	self._transferableEphemeralKeys = {}
+	self._slotFolderBySlotId = {}
+	self._ephemeralStoreBySlotId = {}
+	self._transferableEphemeralKeyBySlotId = {}
 	self._codeGenerator = SaveSlotCodeUtils.generateDefaultCode
 
 	self._loadPromise = self._maid:GivePromise(self:_promiseLoadSlots(promiseDataStore))
@@ -199,7 +202,7 @@ function HasSaveSlotsDataStore.GetSlotFolder(self: HasSaveSlotsDataStore, slotId
 	if slotId == nil then
 		return nil
 	end
-	return self._slotMap[slotId]
+	return self._slotFolderBySlotId[slotId]
 end
 
 --[=[
@@ -276,7 +279,7 @@ end
 function HasSaveSlotsDataStore.GetSlotList(self: HasSaveSlotsDataStore): { SaveSlotData.SaveSlotMetadata }
 	local slotList = {}
 
-	for slotId, slot in self._slotMap do
+	for slotId, slot in self._slotFolderBySlotId do
 		if not self:_isEphemeral(slotId) then
 			table.insert(slotList, SaveSlotData:Get(slot))
 		end
@@ -297,7 +300,7 @@ end
 	@return SlotId?
 ]=]
 function HasSaveSlotsDataStore.GetSlotIdFromIndex(self: HasSaveSlotsDataStore, slotIndex: number): SaveSlotData.SlotId?
-	for slotId, slot in self._slotMap do
+	for slotId, slot in self._slotFolderBySlotId do
 		if not self:_isEphemeral(slotId) and slotIndex == SaveSlotData.SlotIndex:Get(slot) then
 			return slotId
 		end
@@ -369,22 +372,8 @@ function HasSaveSlotsDataStore.PromiseHasSlot(
 	slotId: SaveSlotData.SlotId?
 ): Promise.Promise<boolean>
 	return (self._loadPromise :: any):Then(function()
-		return slotId and ((self._slotMap[slotId] :: Folder?) ~= nil)
+		return slotId and ((self._slotFolderBySlotId[slotId] :: Folder?) ~= nil)
 	end)
-end
-
--- Runs the injected pre-select veto, if there is one. A caller that registered none allows every
--- selection, which is what offline tooling and a binder without SaveSlotService both want.
-function HasSaveSlotsDataStore._promiseRunPreSelect(
-	self: HasSaveSlotsDataStore,
-	slotId: SaveSlotData.SlotId
-): Promise.Promise<boolean>
-	local promisePreSelect = self._promisePreSelect
-	if not promisePreSelect then
-		return (Promise :: any).resolved(true)
-	end
-
-	return promisePreSelect(slotId)
 end
 
 --[=[
@@ -399,7 +388,7 @@ function HasSaveSlotsDataStore.PromiseSelectSlot(
 			return -- Already set
 		end
 
-		local slot = self._slotMap[slotId]
+		local slot = self._slotFolderBySlotId[slotId]
 		if not slot then
 			return (Promise :: any).rejected(`Slot \{{slotId}\} not found`)
 		end
@@ -473,7 +462,7 @@ function HasSaveSlotsDataStore.PromiseCreateSlot(
 			return (Promise :: any).rejected(`Index must be in range [1, {self.MaxSlotCount.Value}]`)
 		end
 
-		for existingSlotId, slot in self._slotMap do
+		for existingSlotId, slot in self._slotFolderBySlotId do
 			if self:_isEphemeral(existingSlotId) then
 				continue -- ephemeral slots carry no meaningful index; never let one block a real index
 			end
@@ -519,7 +508,7 @@ function HasSaveSlotsDataStore.PromiseExportSlot(
 	allowMainSlot: boolean?
 ): Promise.Promise<SaveSlotExportUtils.SaveSlotExport>
 	return (self._loadPromise :: any):Then(function()
-		local slot = self._slotMap[slotId]
+		local slot = self._slotFolderBySlotId[slotId]
 		if not slot then
 			return (Promise :: any).rejected(`Slot \{{slotId}\} not found`)
 		end
@@ -572,30 +561,20 @@ function HasSaveSlotsDataStore.PromiseImportSlot(
 			return (Promise :: any).rejected("Bad save slot export")
 		end
 
-		-- Lowest free index strictly above the main slot: an imported slot must never occupy the
-		-- default index, whose store is the shared root datastore.
-		local usedIndices = {}
-		for existingSlotId, slot in self._slotMap do
-			if not self:_isEphemeral(existingSlotId) then
-				usedIndices[SaveSlotData.SlotIndex:Get(slot)] = true
-			end
-		end
-
 		local freeIndex: number
 		if targetSlotIndex then
 			if targetSlotIndex <= SaveSlotConstants.DEFAULT_SLOT_INDEX then
 				return (Promise :: any).rejected("Cannot import onto the main slot")
 			end
-			if usedIndices[targetSlotIndex] then
+			if self:_getUsedSlotIndexSet()[targetSlotIndex] then
 				return (Promise :: any).rejected(`Slot {targetSlotIndex} already exists`)
 			end
 
 			freeIndex = targetSlotIndex
 		else
-			freeIndex = SaveSlotConstants.DEFAULT_SLOT_INDEX + 1
-			while usedIndices[freeIndex] do
-				freeIndex += 1
-			end
+			-- Strictly above the main slot: an imported slot must never occupy the default index, whose
+			-- store is the shared root datastore.
+			freeIndex = self:_findLowestFreeSlotIndex(SaveSlotConstants.DEFAULT_SLOT_INDEX + 1)
 			if freeIndex > self.MaxSlotCount.Value then
 				return (Promise :: any).rejected("No free non-main slot index available")
 			end
@@ -642,13 +621,6 @@ function HasSaveSlotsDataStore.PromiseSaveSlotToSharedDataStore(
 			self:_ownerUserIds()
 		)
 	end)
-end
-
--- The owning user ids to tag a shared-store write with, so the entry is discoverable by the
--- data-erasure tooling that answers for the player whose save it holds. Empty offline, where the
--- identity is not injected.
-function HasSaveSlotsDataStore._ownerUserIds(self: HasSaveSlotsDataStore): { number }?
-	return if self._userId then { self._userId } else nil
 end
 
 --[=[
@@ -733,55 +705,6 @@ function HasSaveSlotsDataStore.PromiseImportEphemeralSaveSlotFromCode(
 	)
 end
 
--- Shared body of the two ways into a transferable ephemeral slot: read `key`, accept it only as
--- `kind`, and select the resulting slot as one that transfers onward under `transferKey`.
-function HasSaveSlotsDataStore._promiseSelectEphemeralFromSharedStore(
-	self: HasSaveSlotsDataStore,
-	key: string,
-	kind: SaveSlotExportUtils.SaveSlotExportKind,
-	transferKey: string
-): Promise.Promise<SaveSlotData.SlotId>
-	return (self._loadPromise :: any):Then(function()
-		-- Maid-owned for the same reason as _promiseLoadSlots: this read runs on the join path (a teleport
-		-- arriving with an ephemeral key) and outlives a leave, and its continuation builds a slot.
-		return self._maid:GivePromise(self._sharedSaveSlotDataStoreService:PromiseRead(key)):Then(function(export)
-			if not self.Destroy then
-				-- Destroyed. Rejecting keeps the Promise<SlotId> contract honest -- a nil fulfilment reads as
-				-- "imported, no slot" to a caller like SaveSlotCmdrService. Empty, so it stays out of the logs.
-				return (Promise :: any).rejected()
-			end
-
-			if export == nil then
-				return (Promise :: any).rejected(`No save slot stored under \{{key}\}`)
-			end
-			if not SaveSlotExportUtils.isSaveSlotExport(export) then
-				return (Promise :: any).rejected("Bad save slot export in shared store")
-			end
-			if not SaveSlotExportUtils.canLoadAs(export, kind) then
-				return (Promise :: any).rejected(`\{{key}\} is not a save slot {kind}`)
-			end
-
-			local slotId = HttpService:GenerateGUID(false)
-			self:_buildSlot(slotId, {
-				SlotId = slotId,
-				SlotIndex = SaveSlotConstants.EPHEMERAL_SLOT_INDEX,
-				SlotName = export.slotName or "Transfer",
-				CreatedTime = os.time(),
-				Summary = export.summary,
-			}, true, true)
-
-			-- Seed the in-memory store before selecting so a consumer of ObserveActiveSlotStoreBrio never
-			-- observes an empty active slot; then remember the key this slot transfers under.
-			self:_getSlotStore(slotId):Overwrite(export.data)
-			self._transferableEphemeralKeys[slotId] = transferKey
-
-			return self:PromiseSelectSlot(slotId):Then(function()
-				return slotId
-			end)
-		end)
-	end)
-end
-
 --[=[
 	Builds this player's teleport slice for a transferable ephemeral slot: re-saves the active slot's
 	*current live* data to the shared store under its key and returns a slice carrying that key. Resolves
@@ -799,7 +722,7 @@ function HasSaveSlotsDataStore.PromiseBuildEphemeralTransferSlice(
 		if not slotId then
 			return nil
 		end
-		local storeKey = self._transferableEphemeralKeys[slotId]
+		local storeKey = self._transferableEphemeralKeyBySlotId[slotId]
 		if not storeKey then
 			return nil
 		end
@@ -836,21 +759,6 @@ function HasSaveSlotsDataStore.SetCodeGenerator(
 ): ()
 	assert(type(generator) == "function", "Bad generator")
 	self._codeGenerator = generator
-end
-
--- Builds a code for a slot from the configured generator, taking the owner's identity from the
--- injected options (absent offline, where there may be no name to resolve) and the slot's
--- name/index from its metadata.
-function HasSaveSlotsDataStore._generateCode(self: HasSaveSlotsDataStore, slotId: SaveSlotData.SlotId): string
-	local slot = self._slotMap[slotId]
-	local metadata = if slot then SaveSlotData:Get(slot) else nil
-
-	return self._codeGenerator({
-		userId = self._userId,
-		userName = self._userName,
-		slotName = metadata and metadata.SlotName,
-		slotIndex = metadata and metadata.SlotIndex,
-	})
 end
 
 --[=[
@@ -925,7 +833,7 @@ function HasSaveSlotsDataStore.PromiseDuplicateSlot(
 	slotId: SaveSlotData.SlotId
 ): Promise.Promise<SaveSlotData.SlotId>
 	return (self._loadPromise :: any):Then(function()
-		local sourceSlot = self._slotMap[slotId]
+		local sourceSlot = self._slotFolderBySlotId[slotId]
 		if not sourceSlot then
 			return (Promise :: any).rejected(`Slot \{{slotId}\} not found`)
 		end
@@ -936,18 +844,7 @@ function HasSaveSlotsDataStore.PromiseDuplicateSlot(
 		-- yet; fold it in first so the copy carries the playtime the player is actually looking at.
 		self:_flushPlaytime()
 
-		-- Lowest free positive index, filling gaps left by deletions (mirrors PromiseSelectNewSaveSlot).
-		local usedIndices = {}
-		for existingSlotId, slot in self._slotMap do
-			if not self:_isEphemeral(existingSlotId) then
-				usedIndices[SaveSlotData.SlotIndex:Get(slot)] = true
-			end
-		end
-
-		local freeIndex = 1
-		while usedIndices[freeIndex] do
-			freeIndex += 1
-		end
+		local freeIndex = self:_findLowestFreeSlotIndex(1)
 		if freeIndex > self.MaxSlotCount.Value then
 			return (Promise :: any).rejected("All slots are already in use")
 		end
@@ -1015,7 +912,7 @@ function HasSaveSlotsDataStore.PromisePersistEphemeralSlot(
 			return (Promise :: any).rejected("No slot to persist")
 		end
 
-		if not self._slotMap[targetSlotId] then
+		if not self._slotFolderBySlotId[targetSlotId] then
 			return (Promise :: any).rejected(`Slot \{{targetSlotId}\} not found`)
 		end
 
@@ -1054,7 +951,7 @@ function HasSaveSlotsDataStore.PromiseDeleteSlot(
 			return (Promise :: any).rejected("Cannot delete active slot")
 		end
 
-		local slot = self._slotMap[slotId]
+		local slot = self._slotFolderBySlotId[slotId]
 		if not slot then
 			return (Promise :: any).rejected(`Slot \{{slotId}\} not found`)
 		end
@@ -1109,7 +1006,7 @@ function HasSaveSlotsDataStore.PromiseDeleteAllSlots(self: HasSaveSlotsDataStore
 		self.LastActiveSlotId.Value = nil
 
 		local slotIds = {}
-		for slotId in self._slotMap do
+		for slotId in self._slotFolderBySlotId do
 			table.insert(slotIds, slotId)
 		end
 
@@ -1141,7 +1038,7 @@ function HasSaveSlotsDataStore.PromiseResetSlot(
 	slotId: SaveSlotData.SlotId
 ): Promise.Promise<SaveSlotData.SlotId>
 	return (self._loadPromise :: any):Then(function(): any
-		local slot = self._slotMap[slotId]
+		local slot = self._slotFolderBySlotId[slotId]
 		if not slot then
 			return (Promise :: any).rejected(`Slot \{{slotId}\} not found`)
 		end
@@ -1217,7 +1114,7 @@ function HasSaveSlotsDataStore.PromiseSetSlotMetadata(
 	end
 
 	return (self._loadPromise :: any):Then(function()
-		local slot = self._slotMap[slotId]
+		local slot = self._slotFolderBySlotId[slotId]
 
 		-- Routing depends on immutable indices to distinguish the default slot
 		if data.SlotIndex and (data.SlotIndex ~= SaveSlotData.SlotIndex:Get(slot)) then
@@ -1236,7 +1133,7 @@ function HasSaveSlotsDataStore.PromiseGetSlotMetadata(
 	slotId: SaveSlotData.SlotId
 ): Promise.Promise<SaveSlotData.SaveSlotMetadata?>
 	return (self._loadPromise :: any):Then(function()
-		local slot = self._slotMap[slotId]
+		local slot = self._slotFolderBySlotId[slotId]
 		return (Promise :: any).resolved(slot and SaveSlotData:Get(slot))
 	end)
 end
@@ -1249,7 +1146,7 @@ function HasSaveSlotsDataStore.PromiseSlotIdFromIndex(
 	slotIndex: number
 ): Promise.Promise<SaveSlotData.SlotId?>
 	return (self._loadPromise :: any):Then(function()
-		for slotId, slot in self._slotMap do
+		for slotId, slot in self._slotFolderBySlotId do
 			if self:_isEphemeral(slotId) then
 				continue -- ephemeral slots are never addressable by index
 			end
@@ -1306,22 +1203,9 @@ function HasSaveSlotsDataStore.PromiseSelectNewSaveSlot(
 	self: HasSaveSlotsDataStore
 ): Promise.Promise<SaveSlotData.SlotId?>
 	return (self._loadPromise :: any):Then(function(): any
-		local usedIndices = {}
-		for existingSlotId, slot in self._slotMap do
-			if not self:_isEphemeral(existingSlotId) then
-				usedIndices[SaveSlotData.SlotIndex:Get(slot)] = true
-			end
-		end
-
-		-- Lowest free positive index. Fills gaps left by deletions (delete slot 2 of
-		-- [1,2,3] and the next new slot reuses index 2). With a finite MaxSlotCount this
-		-- returns nil once [1, MaxSlotCount] is full; with an unbounded count (math.huge)
-		-- there is always a next integer, so it never returns nil.
-		local freeIndex = 1
-		while usedIndices[freeIndex] do
-			freeIndex += 1
-		end
-
+		-- With a finite MaxSlotCount this returns nil once [1, MaxSlotCount] is full; with an unbounded
+		-- count (math.huge) there is always a next integer, so it never returns nil.
+		local freeIndex = self:_findLowestFreeSlotIndex(1)
 		if freeIndex > self.MaxSlotCount.Value then
 			return nil
 		end
@@ -1369,6 +1253,112 @@ function HasSaveSlotsDataStore.PromiseSelectEphemeralSlot(
 			return slotId
 		end)
 	end)
+end
+
+-- Runs the injected pre-select veto, if there is one. A caller that registered none allows every
+-- selection, which is what offline tooling and a binder without SaveSlotService both want.
+function HasSaveSlotsDataStore._promiseRunPreSelect(
+	self: HasSaveSlotsDataStore,
+	slotId: SaveSlotData.SlotId
+): Promise.Promise<boolean>
+	local promisePreSelect = self._promisePreSelect
+	if not promisePreSelect then
+		return (Promise :: any).resolved(true)
+	end
+
+	return promisePreSelect(slotId)
+end
+
+-- The owning user ids to tag a shared-store write with, so the entry is discoverable by the
+-- data-erasure tooling that answers for the player whose save it holds. Empty offline, where the
+-- identity is not injected.
+function HasSaveSlotsDataStore._ownerUserIds(self: HasSaveSlotsDataStore): { number }?
+	return if self._userId then { self._userId } else nil
+end
+
+-- Builds a code for a slot from the configured generator, taking the owner's identity from the
+-- injected options (absent offline, where there may be no name to resolve) and the slot's
+-- name/index from its metadata.
+function HasSaveSlotsDataStore._generateCode(self: HasSaveSlotsDataStore, slotId: SaveSlotData.SlotId): string
+	local slot = self._slotFolderBySlotId[slotId]
+	local metadata = if slot then SaveSlotData:Get(slot) else nil
+
+	return self._codeGenerator({
+		userId = self._userId,
+		userName = self._userName,
+		slotName = metadata and metadata.SlotName,
+		slotIndex = metadata and metadata.SlotIndex,
+	})
+end
+
+-- Shared body of the two ways into a transferable ephemeral slot: read `key`, accept it only as
+-- `kind`, and select the resulting slot as one that transfers onward under `transferKey`.
+function HasSaveSlotsDataStore._promiseSelectEphemeralFromSharedStore(
+	self: HasSaveSlotsDataStore,
+	key: string,
+	kind: SaveSlotExportUtils.SaveSlotExportKind,
+	transferKey: string
+): Promise.Promise<SaveSlotData.SlotId>
+	return (self._loadPromise :: any):Then(function()
+		-- Maid-owned for the same reason as _promiseLoadSlots: this read runs on the join path (a teleport
+		-- arriving with an ephemeral key) and outlives a leave, and its continuation builds a slot.
+		return self._maid:GivePromise(self._sharedSaveSlotDataStoreService:PromiseRead(key)):Then(function(export)
+			if not self.Destroy then
+				-- Destroyed. Rejecting keeps the Promise<SlotId> contract honest -- a nil fulfilment reads as
+				-- "imported, no slot" to a caller like SaveSlotCmdrService. Empty, so it stays out of the logs.
+				return (Promise :: any).rejected()
+			end
+
+			if export == nil then
+				return (Promise :: any).rejected(`No save slot stored under \{{key}\}`)
+			end
+			if not SaveSlotExportUtils.isSaveSlotExport(export) then
+				return (Promise :: any).rejected("Bad save slot export in shared store")
+			end
+			if not SaveSlotExportUtils.canLoadAs(export, kind) then
+				return (Promise :: any).rejected(`\{{key}\} is not a save slot {kind}`)
+			end
+
+			local slotId = HttpService:GenerateGUID(false)
+			self:_buildSlot(slotId, {
+				SlotId = slotId,
+				SlotIndex = SaveSlotConstants.EPHEMERAL_SLOT_INDEX,
+				SlotName = export.slotName or "Transfer",
+				CreatedTime = os.time(),
+				Summary = export.summary,
+			}, true, true)
+
+			-- Seed the in-memory store before selecting so a consumer of ObserveActiveSlotStoreBrio never
+			-- observes an empty active slot; then remember the key this slot transfers under.
+			self:_getSlotStore(slotId):Overwrite(export.data)
+			self._transferableEphemeralKeyBySlotId[slotId] = transferKey
+
+			return self:PromiseSelectSlot(slotId):Then(function()
+				return slotId
+			end)
+		end)
+	end)
+end
+
+function HasSaveSlotsDataStore._getUsedSlotIndexSet(self: HasSaveSlotsDataStore): { [number]: boolean }
+	local usedSlotIndexSet: { [number]: boolean } = {}
+	for slotId, slot in self._slotFolderBySlotId do
+		if not self:_isEphemeral(slotId) then
+			usedSlotIndexSet[SaveSlotData.SlotIndex:Get(slot)] = true
+		end
+	end
+	return usedSlotIndexSet
+end
+
+-- Fills gaps left by deletions: delete slot 2 of [1, 2, 3] and the next slot reuses index 2.
+function HasSaveSlotsDataStore._findLowestFreeSlotIndex(self: HasSaveSlotsDataStore, firstSlotIndex: number): number
+	local usedSlotIndexSet = self:_getUsedSlotIndexSet()
+
+	local slotIndex = firstSlotIndex
+	while usedSlotIndexSet[slotIndex] do
+		slotIndex += 1
+	end
+	return slotIndex
 end
 
 -- Maid-owning every hop is what makes this safe, for the same reason as the selection chain in
@@ -1422,7 +1412,7 @@ function HasSaveSlotsDataStore._promiseLoadSlots(
 						-- Replicate the active transferable-ephemeral slot's shared-store key (nil otherwise) so a
 						-- client-initiated teleport can carry it forward (SaveSlotServiceClient's provider reads this).
 						self.ActiveTransferableEphemeralKey.Value = if active
-							then self._transferableEphemeralKeys[active]
+							then self._transferableEphemeralKeyBySlotId[active]
 							else nil
 
 						local leftSlotId = previousActiveSlotId
@@ -1462,20 +1452,17 @@ function HasSaveSlotsDataStore._getSlotStore(
 	self: HasSaveSlotsDataStore,
 	slotId: SaveSlotData.SlotId
 ): DataStoreStage.DataStoreStage
-	local ephemeralStore = self._ephemeralStores[slotId]
+	local ephemeralStore = self._ephemeralStoreBySlotId[slotId]
 	if ephemeralStore then
 		return ephemeralStore
 	end
 
-	local slot = self._slotMap[slotId]
+	local slot = self._slotFolderBySlotId[slotId]
 	if slot and (SaveSlotData.SlotIndex:Get(slot) == SaveSlotConstants.DEFAULT_SLOT_INDEX) then
 		return self._dataStore
 	end
 	return self._systemStore:GetSubStore(SaveSlotConstants.SLOT_STORE_KEY):GetSubStore(slotId)
 end
-
-local MUTABLE_METADATA_KEYS =
-	{ "SlotName", "CreatedTime", "LastPlayedTime", "Summary", "TimePlayed", "PlayCount", "LastSessionLength" }
 
 function HasSaveSlotsDataStore._buildSlot(
 	self: HasSaveSlotsDataStore,
@@ -1507,7 +1494,7 @@ function HasSaveSlotsDataStore._buildSlot(
 		-- or the player unbinds. Nothing outside this object holds a lasting reference: while the slot is active
 		-- ObserveActiveSlotStoreBrio hands it out inside a Brio that dies when the slot deselects, releasing it.
 		attributes.IsEphemeral.Value = true
-		self._ephemeralStores[slotId] = maid:Add(InMemoryDataStore.new(slotId))
+		self._ephemeralStoreBySlotId[slotId] = maid:Add(InMemoryDataStore.new(slotId))
 
 		for _, key in MUTABLE_METADATA_KEYS do
 			attributes[key].Value = data[key]
@@ -1517,11 +1504,11 @@ function HasSaveSlotsDataStore._buildSlot(
 		-- flag would briefly list a throwaway slot as a save.
 		slot.Parent = self._slotContainer
 
-		self._slotMap[slotId] = slot
+		self._slotFolderBySlotId[slotId] = slot
 		maid:GiveTask(function()
-			self._slotMap[slotId] = nil
-			self._ephemeralStores[slotId] = nil
-			self._transferableEphemeralKeys[slotId] = nil
+			self._slotFolderBySlotId[slotId] = nil
+			self._ephemeralStoreBySlotId[slotId] = nil
+			self._transferableEphemeralKeyBySlotId[slotId] = nil
 		end)
 		return
 	end
@@ -1545,10 +1532,10 @@ function HasSaveSlotsDataStore._buildSlot(
 
 	slot.Parent = self._slotContainer
 
-	self._slotMap[slotId] = slot
+	self._slotFolderBySlotId[slotId] = slot
 
 	maid:GiveTask(function()
-		self._slotMap[slotId] = nil
+		self._slotFolderBySlotId[slotId] = nil
 	end)
 end
 
@@ -1559,7 +1546,7 @@ function HasSaveSlotsDataStore._isEphemeral(self: HasSaveSlotsDataStore, slotId:
 	if slotId == nil then
 		return false
 	end
-	local slot = self._slotMap[slotId] :: Folder?
+	local slot = self._slotFolderBySlotId[slotId] :: Folder?
 	return slot ~= nil and SaveSlotData.IsEphemeral:Get(slot) == true
 end
 
@@ -1569,7 +1556,7 @@ function HasSaveSlotsDataStore._destroyEphemeralSlot(self: HasSaveSlotsDataStore
 	self._maid[slotId] = nil
 end
 
---[=[
+--[[
 	Accrues per-slot playtime automatically. A "session" spans the time a slot is the active slot:
 	selecting a slot begins one (bumping PlayCount), and deselecting, switching, or unbinding ends
 	it. Elapsed wall time is folded into the slot's TimePlayed from a datastore saving callback, so
@@ -1580,7 +1567,7 @@ end
 	Skipped entirely when the owner opts out (`TrackPlaytime = false`), which is what offline admin
 	tooling wants: editing a slot from a console is not someone playing it, and no session is ever
 	begun, so `_flushPlaytime` stays a no-op for the object's whole life.
-]=]
+]]
 function HasSaveSlotsDataStore._setupPlaytimeTracking(self: HasSaveSlotsDataStore): ()
 	self._playSessionSlotId = nil
 	self._playSessionStart = nil
@@ -1618,7 +1605,7 @@ function HasSaveSlotsDataStore._beginPlaySession(self: HasSaveSlotsDataStore, sl
 	self._playSessionStart = now
 	self._playSessionLastFlush = now
 
-	local slot = self._slotMap[slotId]
+	local slot = self._slotFolderBySlotId[slotId]
 	if slot then
 		SaveSlotData.PlayCount:Set(slot, (SaveSlotData.PlayCount:Get(slot) or 0) + 1)
 		-- Zeroed at the boundary so TimePlayed - LastSessionLength is the pre-session total for the
@@ -1633,7 +1620,7 @@ function HasSaveSlotsDataStore._flushPlaytime(self: HasSaveSlotsDataStore): ()
 		return
 	end
 
-	local slot = self._slotMap[slotId]
+	local slot = self._slotFolderBySlotId[slotId]
 	if not slot then
 		return
 	end

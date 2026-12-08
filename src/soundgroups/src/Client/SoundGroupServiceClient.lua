@@ -11,8 +11,16 @@ local ServiceBag = require("ServiceBag")
 local SoundGroupServiceClient = {}
 SoundGroupServiceClient.ServiceName = "SoundGroupServiceClient"
 
-function SoundGroupServiceClient:Init(serviceBag: ServiceBag.ServiceBag)
-	assert(not self._serviceBag, "Already initialized")
+export type SoundGroupServiceClient = typeof(setmetatable(
+	{} :: {
+		_serviceBag: ServiceBag.ServiceBag,
+		_maid: Maid.Maid,
+	},
+	{} :: typeof({ __index = SoundGroupServiceClient })
+))
+
+function SoundGroupServiceClient.Init(self: SoundGroupServiceClient, serviceBag: ServiceBag.ServiceBag)
+	assert(not (self :: any)._serviceBag, "Already initialized")
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 	self._maid = Maid.new()
 
@@ -24,7 +32,7 @@ function SoundGroupServiceClient:Init(serviceBag: ServiceBag.ServiceBag)
 	self._serviceBag:GetService(require("SoundEffectService"))
 end
 
-function SoundGroupServiceClient:Destroy()
+function SoundGroupServiceClient.Destroy(self: SoundGroupServiceClient)
 	self._maid:DoCleaning()
 end
 

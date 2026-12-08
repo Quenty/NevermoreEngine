@@ -68,7 +68,7 @@ local function setup()
 		maid:DoCleaning()
 	end
 
-	local context = {
+	local controller = {
 		serviceBag = serviceBag,
 		fakePlayer = fakePlayer,
 		hasSaveSlots = hasSaveSlots,
@@ -79,115 +79,116 @@ local function setup()
 		Destroy = Destroy,
 	}
 
-	maid:GiveTask(JestUtils.afterThis(context))
+	maid:GiveTask(JestUtils.afterThis(controller))
 
-	return context
+	return controller
 end
 
 describe("HasSaveSlots pre-select", function()
 	it("asks before the slot becomes active", function()
-		local context = setup()
+		local controller = setup()
 
-		local slotId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(1))
-		PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectSlot(slotId))
+		local slotId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(1))
+		PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectSlot(slotId))
 
-		expect(#context.asks).toEqual(1)
-		expect(context.asks[1].slotId).toEqual(slotId)
-		expect(context.asks[1].previousSlotId).toBeNil()
-		expect(context.hasSaveSlots.ActiveSlotId.Value).toEqual(slotId)
+		expect(#controller.asks).toEqual(1)
+		expect(controller.asks[1].slotId).toEqual(slotId)
+		expect(controller.asks[1].previousSlotId).toBeNil()
+		expect(controller.hasSaveSlots.ActiveSlotId.Value).toEqual(slotId)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("reports the selection being replaced when switching slots", function()
-		local context = setup()
+		local controller = setup()
 
-		local firstId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(1))
-		local secondId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(2))
-		PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectSlot(firstId))
-		PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectSlot(secondId))
+		local firstId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(1))
+		local secondId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(2))
+		PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectSlot(firstId))
+		PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectSlot(secondId))
 
-		expect(#context.asks).toEqual(2)
-		expect(context.asks[2].slotId).toEqual(secondId)
-		expect(context.asks[2].previousSlotId).toEqual(firstId)
+		expect(#controller.asks).toEqual(2)
+		expect(controller.asks[2].slotId).toEqual(secondId)
+		expect(controller.asks[2].previousSlotId).toEqual(firstId)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("asks for a new slot and for an ephemeral slot alike", function()
-		local context = setup()
+		local controller = setup()
 
-		local newId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectNewSaveSlot())
-		local ephemeralId =
-			PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectEphemeralSlot({ SlotName = "Throwaway" }))
+		local newId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectNewSaveSlot())
+		local ephemeralId = PromiseTestUtils.awaitFulfilled(
+			controller.hasSaveSlots:PromiseSelectEphemeralSlot({ SlotName = "Throwaway" })
+		)
 
-		expect(#context.asks).toEqual(2)
-		expect(context.asks[1].slotId).toEqual(newId)
-		expect(context.asks[2].slotId).toEqual(ephemeralId)
+		expect(#controller.asks).toEqual(2)
+		expect(controller.asks[1].slotId).toEqual(newId)
+		expect(controller.asks[2].slotId).toEqual(ephemeralId)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("does not ask when the slot is already active", function()
-		local context = setup()
+		local controller = setup()
 
-		local slotId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(1))
-		PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectSlot(slotId))
-		PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectSlot(slotId))
+		local slotId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(1))
+		PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectSlot(slotId))
+		PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectSlot(slotId))
 
-		expect(#context.asks).toEqual(1)
+		expect(#controller.asks).toEqual(1)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("holds the selection until the answer settles", function()
-		local context = setup()
+		local controller = setup()
 
 		local gate = Promise.new()
-		context.answerWith(gate)
+		controller.answerWith(gate)
 
-		local slotId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(1))
-		local selection = context.hasSaveSlots:PromiseSelectSlot(slotId)
+		local slotId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(1))
+		local selection = controller.hasSaveSlots:PromiseSelectSlot(slotId)
 
-		expect(#context.asks).toEqual(1)
+		expect(#controller.asks).toEqual(1)
 		expect(selection:IsPending()).toEqual(true)
-		expect(context.hasSaveSlots.ActiveSlotId.Value).toBeNil()
+		expect(controller.hasSaveSlots.ActiveSlotId.Value).toBeNil()
 
 		gate:Resolve(true)
 
 		PromiseTestUtils.awaitFulfilled(selection)
-		expect(context.hasSaveSlots.ActiveSlotId.Value).toEqual(slotId)
+		expect(controller.hasSaveSlots.ActiveSlotId.Value).toEqual(slotId)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("rejects the selection and leaves the active slot alone when refused", function()
-		local context = setup()
+		local controller = setup()
 
-		context.answerWith(Promise.resolved(false))
+		controller.answerWith(Promise.resolved(false))
 
-		local slotId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(1))
-		local selection = context.hasSaveSlots:PromiseSelectSlot(slotId)
+		local slotId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(1))
+		local selection = controller.hasSaveSlots:PromiseSelectSlot(slotId)
 
 		PromiseTestUtils.awaitRejected(selection, 10)
-		expect(context.hasSaveSlots.ActiveSlotId.Value).toBeNil()
+		expect(controller.hasSaveSlots.ActiveSlotId.Value).toBeNil()
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 
 	it("leaves the previous selection standing when a switch is refused", function()
-		local context = setup()
+		local controller = setup()
 
-		local firstId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(1))
-		local secondId = PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseCreateSlot(2))
-		PromiseTestUtils.awaitFulfilled(context.hasSaveSlots:PromiseSelectSlot(firstId))
+		local firstId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(1))
+		local secondId = PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseCreateSlot(2))
+		PromiseTestUtils.awaitFulfilled(controller.hasSaveSlots:PromiseSelectSlot(firstId))
 
-		context.answerWith(Promise.resolved(false))
-		local selection = context.hasSaveSlots:PromiseSelectSlot(secondId)
+		controller.answerWith(Promise.resolved(false))
+		local selection = controller.hasSaveSlots:PromiseSelectSlot(secondId)
 
 		PromiseTestUtils.awaitRejected(selection, 10)
-		expect(context.hasSaveSlots.ActiveSlotId.Value).toEqual(firstId)
+		expect(controller.hasSaveSlots.ActiveSlotId.Value).toEqual(firstId)
 
-		context:Destroy()
+		controller:Destroy()
 	end)
 end)

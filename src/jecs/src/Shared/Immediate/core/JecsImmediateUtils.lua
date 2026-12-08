@@ -1,6 +1,11 @@
 --!nonstrict
+--[=[
+	@class JecsImmediateUtils
 
--- For specifically integrating with an ImmediateUtils Scheduler.
+	Helpers for a Jecs world installed on an immediate runtime by
+	JecsImmediateInstall.
+]=]
+
 local require = require(script.Parent.loader).load(script)
 
 local Jecs = require("Jecs")
@@ -17,11 +22,9 @@ export type JecsAddon = {
 	jecs: typeof(Jecs),
 }
 
--- export type ImmediateRuntime_Jecs<Rt = {}> = Rt & ImmediateCoreUtils.ImmediateRuntime & JecsAddon
 export type ImmediateRuntime_Jecs<Rt> = Rt & JecsAddon
 
 -- A component dictionary is a dictionary of component ids that also registers them to a JECS world (side effects).
--- export type JecsComponentDictionary = { [string]: Jecst.Id<any> } & typeof(JecsImmediateCoreComponents({} :: Jecst.World))
 export type JecsComponentDictionary = typeof(JecsImmediateCoreComponents({} :: Jecst.World)) & { [string]: Jecst.Id<any> }
 
 -- A component info table is a table (commonly returned by modules) containing a common function to apply and return a component dictionary.
@@ -30,56 +33,6 @@ export type JecsComponentDictionary = typeof(JecsImmediateCoreComponents({} :: J
 -- The components would be registered as valid Jecs components during runtime,
 -- but here we can also expose the returned components statically.
 export type JecsComponentDictionaryInjector = (world: Jecst.World) -> JecsComponentDictionary
-
-local function attachCallbackTables(
-	world: Jecst.World,
-	fullComponentDictionary: JecsComponentDictionary,
-	component: Jecst.Id<any>
-)
-	world:set(component, fullComponentDictionary._ChangeCallbacks, {
-		_counter = 0,
-		callbacks = {},
-	})
-	world:set(component, fullComponentDictionary._AddCallbacks, {
-		_counter = 0,
-		callbacks = {},
-	})
-	world:set(component, fullComponentDictionary._RemoveCallbacks, {
-		_counter = 0,
-		callbacks = {},
-	})
-end
-
-local function bindComponentLifecycle(
-	world: Jecst.World,
-	fullComponentDictionary: JecsComponentDictionary,
-	component: Jecst.Id<any>
-)
-	world:set(component, Jecs.OnChange, function(entity, id, data)
-		local changeCallbacks = world:get(id, fullComponentDictionary._ChangeCallbacks)
-		if changeCallbacks then
-			for _key, callback in pairs(changeCallbacks.callbacks) do
-				callback(entity, id, data)
-			end
-		end
-	end)
-	world:set(component, Jecs.OnAdd, function(entity, id, data)
-		local addCallbacks = world:get(id, fullComponentDictionary._AddCallbacks)
-		if addCallbacks then
-			for _key, callback in pairs(addCallbacks.callbacks) do
-				callback(entity, id, data)
-			end
-		end
-	end)
-	world:set(component, Jecs.OnRemove, function(entity, id, delete)
-		local removeCallbacks = world:get(id, fullComponentDictionary._RemoveCallbacks)
-		if removeCallbacks then
-			for _key, callback in pairs(removeCallbacks.callbacks) do
-				callback(entity, id, delete)
-			end
-		end
-	end)
-end
 
 -- Register extra components into an already-setup dictionary. Uses the core
 -- Name / callback ids from `fullComponentDictionary`. Do not pass a fragment
@@ -94,8 +47,8 @@ function JecsImmediateUtils._registerComponentsWithWorld(
 
 	for componentName, component in pairs(newComponents) do
 		(fullComponentDictionary :: {})[componentName] = component
-		attachCallbackTables(world, fullComponentDictionary, component)
-		bindComponentLifecycle(world, fullComponentDictionary, component)
+		JecsImmediateUtils._attachCallbackTables(world, fullComponentDictionary, component)
+		JecsImmediateUtils._bindComponentLifecycle(world, fullComponentDictionary, component)
 		world:set(component, fullComponentDictionary.Name, componentName)
 	end
 end
@@ -112,42 +65,20 @@ function JecsImmediateUtils._setupComponentDictionaryWithWorld(
 		then
 			continue
 		end
-		attachCallbackTables(world, fullComponentDictionary, component)
+		JecsImmediateUtils._attachCallbackTables(world, fullComponentDictionary, component)
 	end
 
-	-- Every component will run callbacks assigned to them.
 	for _componentName, component in pairs(fullComponentDictionary) do
-		bindComponentLifecycle(world, fullComponentDictionary, component)
+		JecsImmediateUtils._bindComponentLifecycle(world, fullComponentDictionary, component)
 	end
 
 	-- Cleanup behavior if for some reason we remove the _Callbacks themselves
-	world:set(fullComponentDictionary._ChangeCallbacks, Jecs.OnRemove, function(entity)
-		local changeCallbacks = world:get(entity, fullComponentDictionary._ChangeCallbacks)
-		if changeCallbacks then
-			table.clear(changeCallbacks.callbacks)
-			table.clear(changeCallbacks)
-		end
-	end)
+	JecsImmediateUtils._clearCallbacksOnRemove(world, fullComponentDictionary._ChangeCallbacks)
+	JecsImmediateUtils._clearCallbacksOnRemove(world, fullComponentDictionary._AddCallbacks)
+	JecsImmediateUtils._clearCallbacksOnRemove(world, fullComponentDictionary._RemoveCallbacks)
 
-	world:set(fullComponentDictionary._AddCallbacks, Jecs.OnRemove, function(entity)
-		local addCallbacks = world:get(entity, fullComponentDictionary._AddCallbacks)
-		if addCallbacks then
-			table.clear(addCallbacks.callbacks)
-			table.clear(addCallbacks)
-		end
-	end)
-
-	world:set(fullComponentDictionary._RemoveCallbacks, Jecs.OnRemove, function(entity)
-		local removeCallbacks = world:get(entity, fullComponentDictionary._RemoveCallbacks)
-		if removeCallbacks then
-			table.clear(removeCallbacks.callbacks)
-			table.clear(removeCallbacks)
-		end
-	end)
-
-	-- Every component should have their Name component set.
-	for _componentName, component in pairs(fullComponentDictionary) do
-		world:set(component, fullComponentDictionary.Name, _componentName)
+	for componentName, component in pairs(fullComponentDictionary) do
+		world:set(component, fullComponentDictionary.Name, componentName)
 	end
 end
 
@@ -155,9 +86,9 @@ function JecsImmediateUtils._setupRuntimeMaidComponentCallbacks(rt: ImmediateRun
 	local world = rt.world
 	local maidComponent = assert(rt.comps.Maid, "no Maid component in runtime")
 
-	local trackEntityMaid = function(entity, _, m)
-		assert(Maid.isMaid(m), "Maid component must be a Maid")
-		rt.maid[`{entity}_maid`] = m
+	local trackEntityMaid = function(entity, _, entityMaid)
+		assert(Maid.isMaid(entityMaid), "Maid component must be a Maid")
+		rt.maid[`{entity}_maid`] = entityMaid
 	end
 	JecsImmediateUtils.addAddCallback(rt, maidComponent, trackEntityMaid, "trackEntityMaid")
 	JecsImmediateUtils.addChangeCallback(rt, maidComponent, trackEntityMaid, "trackEntityMaid")
@@ -170,8 +101,8 @@ function JecsImmediateUtils._setupRuntimeMaidComponentCallbacks(rt: ImmediateRun
 	end, "maid")
 end
 
-function JecsImmediateUtils.childOf(r, et)
-	return r.jecs.pair(r.jecs.ChildOf, et)
+function JecsImmediateUtils.childOf(r, entity)
+	return r.jecs.pair(r.jecs.ChildOf, entity)
 end
 
 function JecsImmediateUtils.countQuery(query: Jecst.Query<any>): number
@@ -281,14 +212,14 @@ function JecsImmediateUtils.observeComponentOnChanged(
 	assert(component, `Component not found`)
 	return Observable.new(function(sub)
 		local maid = Maid.new()
-		maid:GiveTask(JecsImmediateUtils.addAddCallback(r, component, function(_entity, _id, data)
-			sub:Fire(_entity, { curr = data, removed = false })
+		maid:GiveTask(JecsImmediateUtils.addAddCallback(r, component, function(entity, _id, data)
+			sub:Fire(entity, { curr = data, removed = false })
 		end))
-		maid:GiveTask(JecsImmediateUtils.addChangeCallback(r, component, function(_entity, _id, data)
-			sub:Fire(_entity, { curr = data, removed = false })
+		maid:GiveTask(JecsImmediateUtils.addChangeCallback(r, component, function(entity, _id, data)
+			sub:Fire(entity, { curr = data, removed = false })
 		end))
-		maid:GiveTask(JecsImmediateUtils.addRemoveCallback(r, component, function(_entity, _id, _data)
-			sub:Fire(_entity, { curr = nil, removed = true })
+		maid:GiveTask(JecsImmediateUtils.addRemoveCallback(r, component, function(entity, _id, _data)
+			sub:Fire(entity, { curr = nil, removed = true })
 		end))
 		for entity, data in r.world:query(component) do
 			sub:Fire(entity, { curr = data, removed = false })
@@ -306,14 +237,14 @@ function JecsImmediateUtils.observeComponentData(
 	assert(component, `Component not found for entity: {entity}`)
 	return Observable.new(function(sub)
 		local maid = Maid.new()
-		maid:GiveTask(JecsImmediateUtils.addAddCallback(r, component, function(_entity, _id, data)
-			if _entity ~= entity then
+		maid:GiveTask(JecsImmediateUtils.addAddCallback(r, component, function(changedEntity, _id, data)
+			if changedEntity ~= entity then
 				return
 			end
 			sub:Fire(data)
 		end))
-		maid:GiveTask(JecsImmediateUtils.addChangeCallback(r, component, function(_entity, _id, data)
-			if _entity ~= entity then
+		maid:GiveTask(JecsImmediateUtils.addChangeCallback(r, component, function(changedEntity, _id, data)
+			if changedEntity ~= entity then
 				return
 			end
 			sub:Fire(data)
@@ -333,19 +264,7 @@ function JecsImmediateUtils.addChangeCallback(
 	key: any?
 )
 	local changeCallbacks = r.world:get(component, r.comps._ChangeCallbacks)
-	assert(changeCallbacks, `Change callbacks not found for component: {component}`)
-	assert(changeCallbacks.callbacks, `Change callbacks not found for component: {component}`)
-	assert(changeCallbacks._counter, `Change callbacks counter not found for component: {component}`)
-
-	if not key then
-		key = changeCallbacks._counter
-		changeCallbacks._counter += 1
-	end
-	changeCallbacks.callbacks[key] = callback
-
-	return function()
-		changeCallbacks.callbacks[key] = nil
-	end
+	return JecsImmediateUtils._addCallback(changeCallbacks, "Change", component, callback, key)
 end
 
 function JecsImmediateUtils.addAddCallback(
@@ -355,19 +274,7 @@ function JecsImmediateUtils.addAddCallback(
 	key: any?
 )
 	local addCallbacks = r.world:get(component, r.comps._AddCallbacks)
-	assert(addCallbacks, `Add callbacks not found for component: {component}`)
-	assert(addCallbacks.callbacks, `Add callbacks not found for component: {component}`)
-	assert(addCallbacks._counter ~= nil, `Add callbacks counter not found for component: {component}`)
-
-	if not key then
-		key = addCallbacks._counter
-		addCallbacks._counter += 1
-	end
-	addCallbacks.callbacks[key] = callback
-
-	return function()
-		addCallbacks.callbacks[key] = nil
-	end
+	return JecsImmediateUtils._addCallback(addCallbacks, "Add", component, callback, key)
 end
 
 function JecsImmediateUtils.addRemoveCallback(
@@ -377,35 +284,100 @@ function JecsImmediateUtils.addRemoveCallback(
 	key: any?
 )
 	local removeCallbacks = r.world:get(component, r.comps._RemoveCallbacks)
-	assert(removeCallbacks, `Remove callbacks not found for component: {component}`)
-	assert(removeCallbacks.callbacks, `Remove callbacks not found for component: {component}`)
-	assert(removeCallbacks._counter ~= nil, `Remove callbacks counter not found for component: {component}`)
-
-	if not key then
-		key = removeCallbacks._counter
-		removeCallbacks._counter += 1
-	end
-	removeCallbacks.callbacks[key] = callback
-
-	return function()
-		removeCallbacks.callbacks[key] = nil
-	end
+	return JecsImmediateUtils._addCallback(removeCallbacks, "Remove", component, callback, key)
 end
 
 function JecsImmediateUtils.patch(
 	rt: ImmediateRuntime_Jecs<any>,
-	et: Jecst.Entity,
-	comp: Jecst.Id<any>,
+	entity: Jecst.Entity,
+	component: Jecst.Id<any>,
 	partialData: { any }
 )
-	local data = rt.world:get(et, comp)
+	local data = rt.world:get(entity, component)
 	if not data then
 		return
 	end
 	for key, value in partialData do
 		data[key] = value
 	end
-	rt.world:set(et, comp, data)
+	rt.world:set(entity, component, data)
+end
+
+function JecsImmediateUtils._attachCallbackTables(
+	world: Jecst.World,
+	fullComponentDictionary: JecsComponentDictionary,
+	component: Jecst.Id<any>
+)
+	world:set(component, fullComponentDictionary._ChangeCallbacks, {
+		_counter = 0,
+		callbacks = {},
+	})
+	world:set(component, fullComponentDictionary._AddCallbacks, {
+		_counter = 0,
+		callbacks = {},
+	})
+	world:set(component, fullComponentDictionary._RemoveCallbacks, {
+		_counter = 0,
+		callbacks = {},
+	})
+end
+
+function JecsImmediateUtils._bindComponentLifecycle(
+	world: Jecst.World,
+	fullComponentDictionary: JecsComponentDictionary,
+	component: Jecst.Id<any>
+)
+	JecsImmediateUtils._forwardLifecycleHook(world, component, Jecs.OnChange, fullComponentDictionary._ChangeCallbacks)
+	JecsImmediateUtils._forwardLifecycleHook(world, component, Jecs.OnAdd, fullComponentDictionary._AddCallbacks)
+	JecsImmediateUtils._forwardLifecycleHook(world, component, Jecs.OnRemove, fullComponentDictionary._RemoveCallbacks)
+end
+
+function JecsImmediateUtils._forwardLifecycleHook(
+	world: Jecst.World,
+	component: Jecst.Id<any>,
+	lifecycleHook: Jecst.Id<any>,
+	callbacksComponent: Jecst.Id<any>
+)
+	world:set(component, lifecycleHook, function(entity, id, data)
+		local callbackTable = world:get(id, callbacksComponent)
+		if callbackTable then
+			for _key, callback in pairs(callbackTable.callbacks) do
+				callback(entity, id, data)
+			end
+		end
+	end)
+end
+
+function JecsImmediateUtils._clearCallbacksOnRemove(world: Jecst.World, callbacksComponent: Jecst.Id<any>)
+	world:set(callbacksComponent, Jecs.OnRemove, function(entity)
+		local callbackTable = world:get(entity, callbacksComponent)
+		if callbackTable then
+			table.clear(callbackTable.callbacks)
+			table.clear(callbackTable)
+		end
+	end)
+end
+
+function JecsImmediateUtils._addCallback(
+	callbackTable,
+	kind: string,
+	component: Jecst.Id<any>,
+	callback: (...any) -> (),
+	key: any?
+)
+	assert(callbackTable, `{kind} callbacks not found for component: {component}`)
+	assert(callbackTable.callbacks, `{kind} callbacks not found for component: {component}`)
+	assert(callbackTable._counter ~= nil, `{kind} callbacks counter not found for component: {component}`)
+
+	if not key then
+		key = callbackTable._counter
+		callbackTable._counter += 1
+	end
+	callbackTable.callbacks[key] = callback
+
+	return function()
+		callbackTable.callbacks[key] = nil
+	end
 end
 
 return JecsImmediateUtils

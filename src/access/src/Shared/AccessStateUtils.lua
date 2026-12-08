@@ -14,6 +14,7 @@ local require = require(script.Parent.loader).load(script)
 
 local AccessFactContributionState = require("AccessFactContributionState")
 local AccessFactContributionStateUtils = require("AccessFactContributionStateUtils")
+local Table = require("Table")
 
 local AccessStateUtils = {}
 
@@ -48,7 +49,7 @@ export type AccessState = AccessAllowedState | AccessDisallowedState
 --[=[
 	Every declared fact and what it said, as an [AccessFactContributionState].
 
-	Always present, never nil: a Lua table cannot hold a nil, so the old `boolean?` map silently lost
+	Always present, never nil: a Lua table cannot hold a nil, so a `boolean?` map would silently lose
 	exactly the facts that had not answered -- the ones a gate most needs to know about.
 
 	@type AccessFactState { [string]: string }
@@ -243,16 +244,13 @@ end
 
 --[=[
 	The same fold over every fact present, for a feature whose fact list is not fixed when it is written.
-	Safe now that states are always present -- it was not, when an unanswered fact vanished from the map.
+	Safe because [AccessStateUtils.AccessFactState] always holds a state for an unanswered fact.
 
 	@param factState AccessFactState
 	@return AccessState
 ]=]
 function AccessStateUtils.fromAnyFact(factState: AccessFactState): AccessState
-	local factNames = {}
-	for factName in factState do
-		table.insert(factNames, factName)
-	end
+	local factNames = Table.keys(factState)
 	table.sort(factNames)
 
 	return AccessStateUtils.fromFacts(factState, factNames)

@@ -149,7 +149,7 @@ end
 ]=]
 Connection.Destroy = Connection.Disconnect
 
--- Make signal strict
+-- Make connection strict
 setmetatable(Connection, {
 	__index = function(_, key)
 		error(string.format("Attempt to get Connection::%s (not a valid member)", tostring(key)), 2)
@@ -159,7 +159,6 @@ setmetatable(Connection, {
 	end,
 })
 
--- Signal class
 local Signal = {}
 Signal.ClassName = "Signal"
 Signal.__index = Signal
@@ -195,7 +194,7 @@ end
 	Connect a new handler to the event. Returns a connection object that can be disconnected.
 
 	@param fn (... T) -> () -- Function handler called when `:Fire(...)` is called
-	@return RBXScriptConnection
+	@return Connection
 ]=]
 function Signal.Connect<T...>(self: Signal<T...>, fn: SignalHandler<T...>): Connection<T...>
 	local head = rawget(self :: any, "_next")
@@ -213,13 +212,13 @@ end
 	@return number
 ]=]
 function Signal.GetConnectionCount<T...>(self: Signal<T...>): number
-	local n = 0
+	local count = 0
 	local connection: any = rawget(self :: any, "_next")
 	while connection do
-		n += 1
+		count += 1
 		connection = rawget(connection, "_next")
 	end
-	return n
+	return count
 end
 
 --[=[
@@ -293,12 +292,12 @@ end
 	Connect a new, one-time handler to the event. Returns a connection object that can be disconnected.
 
 	:::info
-	-- Implement Signal:Once() in terms of a connection which disconnects
-	-- itself before running the handler.
+	Signal:Once() is implemented in terms of a connection which disconnects
+	itself before running the handler.
 	:::
 
 	@param fn (... T) -> () -- One-time function handler called when `:Fire(...)` is called
-	@return RBXScriptConnection
+	@return Connection
 ]=]
 function Signal.Once<T...>(self: Signal<T...>, fn: SignalHandler<T...>): Connection<T...>
 	local connection: Connection<T...>

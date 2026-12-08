@@ -11,16 +11,20 @@ local RunService = game:GetService("RunService")
 local Promise = require("Promise")
 local PromiseMaidUtils = require("PromiseMaidUtils")
 
-local TIMEOUT = 20
-if RunService:IsStudio() then
-	TIMEOUT = 0.5
-end
+local TIMEOUT_SECONDS = if RunService:IsStudio() then 0.5 else 20
 
 local ERROR_PUBLISH_REQUIRED = "Publishing the game is required to use GetTranslatorForPlayerAsync API."
-local ERROR_TIMEOUT = string.format("GetTranslatorForPlayerAsync is still pending after %f, using local table", TIMEOUT)
+local ERROR_TIMEOUT =
+	string.format("GetTranslatorForPlayerAsync is still pending after %f, using local table", TIMEOUT_SECONDS)
 
 local LocalizationServiceUtils = {}
 
+--[=[
+	Promises the engine's translator for the locale.
+
+	@param localeId string
+	@return Promise<Translator>
+]=]
 function LocalizationServiceUtils.promiseTranslatorForLocale(localeId: string): Promise.Promise<Translator>
 	return Promise.spawn(function(resolve, reject)
 		local translator: Translator? = nil
@@ -40,6 +44,13 @@ function LocalizationServiceUtils.promiseTranslatorForLocale(localeId: string): 
 	end)
 end
 
+--[=[
+	Promises the engine's translator for the player. Falls back to the local translation table when the
+	cloud translator fails or takes too long, which it always does in an unpublished place.
+
+	@param player Player
+	@return Promise<Translator>
+]=]
 function LocalizationServiceUtils.promisePlayerTranslator(player: Player): Promise.Promise<Translator>
 	local promiseTranslator = Promise.spawn(function(resolve, reject)
 		local translator: Translator? = nil
@@ -59,7 +70,7 @@ function LocalizationServiceUtils.promisePlayerTranslator(player: Player): Promi
 	end)
 
 	PromiseMaidUtils.whilePromise(promiseTranslator, function(maid)
-		maid:GiveTask(task.delay(TIMEOUT, function()
+		maid:GiveTask(task.delay(TIMEOUT_SECONDS, function()
 			promiseTranslator:Reject(ERROR_TIMEOUT)
 		end))
 	end)

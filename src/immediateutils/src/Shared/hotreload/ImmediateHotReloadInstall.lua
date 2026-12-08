@@ -1,4 +1,4 @@
---!nonstrict
+--!strict
 --[=[
 	@class ImmediateHotReloadInstall
 
@@ -35,7 +35,7 @@ local RxBrioUtils = require("RxBrioUtils")
 local RxInstanceUtils = require("RxInstanceUtils")
 local Signal = require("Signal")
 
-local HR_PREFIX = "_HR_"
+local EXECUTION_CLONE_PREFIX = "_HR_"
 local LOG_PREFIX = "[ImmediateHotReloadInstall]"
 
 export type PlayContext = {
@@ -93,7 +93,7 @@ local function resolvePlayContext(playContext: PlayContext?): (boolean, boolean)
 end
 
 local function isExecutionCloneName(name: string): boolean
-	return string.sub(name, 1, #HR_PREFIX) == HR_PREFIX
+	return string.sub(name, 1, #EXECUTION_CLONE_PREFIX) == EXECUTION_CLONE_PREFIX
 end
 
 local function findUniqueChild(parent: Instance, name: string): (Instance?, boolean)
@@ -184,9 +184,9 @@ local function findCanonicalAtPath(root: Instance, relativePath: string): Module
 		end
 		parent = child
 	end
-	local inst = findUniqueNonCloneChild(parent, name)
-	if inst and inst:IsA("ModuleScript") then
-		return inst
+	local instance = findUniqueNonCloneChild(parent, name)
+	if instance and instance:IsA("ModuleScript") then
+		return instance
 	end
 	return nil
 end
@@ -260,7 +260,7 @@ local function bindDeferredFlush(maid: Maid.Maid, flush: () -> ()): () -> ()
 	maid:GiveTask(requested)
 	maid:GiveTask(Rx.fromSignal(requested)
 		:Pipe({
-			Rx.throttleDefer(),
+			Rx.throttleDefer() :: any,
 		})
 		:Subscribe(flush))
 
@@ -294,7 +294,7 @@ local function watchFolderTree(
 		end)
 		inner:GiveTask(RxInstanceUtils.observeProperty(descendant, "Name")
 			:Pipe({
-				Rx.skip(1),
+				Rx.skip(1) :: any,
 			})
 			:Subscribe(scheduleFlush))
 
@@ -368,7 +368,7 @@ local function observePathBrio(
 		return observeUniqueNamedChildBrio(parent, name):Pipe({
 			RxBrioUtils.switchMapBrio(function(child: Instance)
 				return step(child, index + 1)
-			end),
+			end) :: any,
 		}) :: any
 	end
 
@@ -408,10 +408,10 @@ local function publisherFlush(state: PublisherState)
 
 	local shadowMap = collectCanonicalModules(shadowFolder)
 
-	for path, liveInst in state.published do
-		if shadowMap[path] == nil then
-			if liveInst.Parent then
-				liveInst:Destroy()
+	for path, liveModule in state.published do
+		if not shadowMap[path] then
+			if liveModule.Parent then
+				liveModule:Destroy()
 			end
 			state.published[path] = nil
 			state.fromShadow[path] = nil
@@ -493,9 +493,9 @@ local function startMirrorShadow(liveFolder: Instance, playContext: PlayContext?
 
 	maid:GiveTask(function()
 		state.disposed = true
-		for _, inst in state.published do
-			if inst.Parent then
-				inst:Destroy()
+		for _, publishedModule in state.published do
+			if publishedModule.Parent then
+				publishedModule:Destroy()
 			end
 		end
 		table.clear(state.published)
@@ -557,7 +557,7 @@ local function beginRequire(controller: LiveController, record: PathRecord, sour
 	end
 
 	local guid = HttpService:GenerateGUID(false)
-	local executionName = `{HR_PREFIX}{source.Name}_{guid}`
+	local executionName = `{EXECUTION_CLONE_PREFIX}{source.Name}_{guid}`
 	clone.Name = executionName
 	clone:SetAttribute("HotReloaded", true)
 	clone.Parent = parent
@@ -645,7 +645,7 @@ local function liveFlush(controller: LiveController)
 	local found = collectCanonicalModules(controller.liveFolder)
 
 	for path, record in controller.records do
-		if found[path] == nil then
+		if not found[path] then
 			unregisterRecord(controller, record)
 			controller.records[path] = nil
 		end

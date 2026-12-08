@@ -4,14 +4,9 @@
 
 	Turns what Jest resolved with into the results table a test run returns.
 
-	Deliberately dependency-free: no loader, no Jest, no `print` or `warn`. This
-	logic has produced three bugs — counts read off the wrong table, jest-lua's
-	inverted `success` field, and double-counted failed suites — every one of them
-	shipped green because a module-scope Jest require made it impossible to unit
-	test. It takes plain tables and returns plain tables so a test can drive it
-	anywhere, including under Lune (see `test/results.test.luau`).
-
-	The caller does the logging.
+	Deliberately dependency-free: no loader, no Jest, no `print` or `warn`. It
+	takes plain tables and returns plain tables, so a spec can drive it with
+	hand-built results instead of a real Jest run. The caller does the logging.
 ]=]
 
 --[=[
@@ -34,9 +29,8 @@ local MAX_MESSAGE_LENGTH = 500
 -- Every count the verdict reads or reports. All are initialised to 0 by
 -- jest-lua's makeEmptyAggregatedTestResult and only ever incremented, so a real
 -- AggregatedResult carries all of them as numbers. Requiring the whole set is
--- what makes a rename detectable: the first version of this required only
--- numTotalTests, so a rename of any other field would have zeroed the counts and
--- reported a pass, which is the bug it was written to prevent.
+-- what makes a rename detectable: a renamed field would otherwise read as zero
+-- and report a pass.
 local REQUIRED_COUNTS = {
 	"numTotalTests",
 	"numPassedTests",
@@ -103,102 +97,6 @@ export type TestRunResults = {
 	error: string?,
 }
 
-local function truncate(text: string, limit: number): string
-	if #text <= limit then
-		return text
-	end
-
-	return string.sub(text, 1, limit) .. "..."
-end
-
---[[
-	Finds the AggregatedResult in whatever Jest.runCLI resolved with.
-
-	jest-lua resolves `{ globalConfig, results }`, so the counts live one level in.
-	Reading the wrapper finds none of them, and a missing count that defaults to
-	zero is indistinguishable from a clean run — which is how a wrong read of this
-	shipped and reported every failing suite as a pass. Both shapes are accepted,
-	and every count the verdict touches must be a number, so nothing can be read
-	off a table that only half matches.
-]]
-local function findAggregatedResult(resolved: any): any?
-	local function isAggregatedResult(candidate: any): boolean
-		if typeof(candidate) ~= "table" then
-			return false
-		end
-		for _, field in REQUIRED_COUNTS do
-			if type(candidate[field]) ~= "number" then
-				return false
-			end
-		end
-		return true
-	end
-
-	if isAggregatedResult(resolved) then
-		return resolved
-	end
-
-	if typeof(resolved) == "table" and isAggregatedResult(resolved.results) then
-		return resolved.results
-	end
-
-	return nil
-end
-
-local function collectFailures(result: any): ({ TestFailure }, number)
-	local failures: { TestFailure } = {}
-	local omitted = 0
-
-	local function add(name: string, message: string?)
-		if #failures >= MAX_FAILURES then
-			omitted += 1
-			return
-		end
-
-		table.insert(failures, {
-			name = truncate(name, MAX_NAME_LENGTH),
-			message = if message then truncate(message, MAX_MESSAGE_LENGTH) else nil,
-		})
-	end
-
-	local testResults = result.testResults
-	if type(testResults) ~= "table" then
-		return failures, omitted
-	end
-
-	for _, suite in testResults do
-		if type(suite) ~= "table" then
-			continue
-		end
-
-		local execError = suite.testExecError
-		if type(execError) == "table" then
-			add(tostring(suite.testFilePath or "<unknown suite>"), tostring(execError.message or "suite failed to run"))
-		end
-
-		local assertions = suite.testResults
-		if type(assertions) ~= "table" then
-			continue
-		end
-
-		for _, assertion in assertions do
-			if type(assertion) ~= "table" or assertion.status ~= "failed" then
-				continue
-			end
-
-			local message: string? = nil
-			local messages = assertion.failureMessages
-			if type(messages) == "table" and type(messages[1]) == "string" then
-				message = messages[1]
-			end
-
-			add(tostring(assertion.fullName or assertion.title or "<unnamed test>"), message)
-		end
-	end
-
-	return failures, omitted
-end
-
 --[=[
 	Builds an all-zero passing result. Every other result is this with counts
 	filled in, so a caller never has to handle a missing field.
@@ -233,7 +131,7 @@ end
 function NevermoreTestResults.failed(ranJest: boolean, message: string): TestRunResults
 	local results = NevermoreTestResults.new(ranJest)
 	results.success = false
-	results.error = "[NevermoreTestRunner] " .. truncate(message, MAX_MESSAGE_LENGTH)
+	results.error = "[NevermoreTestRunner] " .. NevermoreTestResults._truncate(message, MAX_MESSAGE_LENGTH)
 
 	return results
 end
@@ -241,15 +139,14 @@ end
 --[=[
 	Reads the verdict and the counts out of whatever `Jest.runCLI` resolved with.
 
-	Fails closed on anything it cannot read. Defaulting an unreadable count to
-	zero instead is what let two wrong reads of this ship: no failures over no
-	tests reads exactly like a clean run.
+	Fails closed on anything it cannot read. An unreadable count defaulted to
+	zero would read exactly like a clean run: no failures over no tests.
 
 	@param resolved any -- The value Jest.runCLI's promise resolved with
 	@return TestRunResults
 ]=]
 function NevermoreTestResults.fromJest(resolved: any): TestRunResults
-	local result = findAggregatedResult(resolved)
+	local result = NevermoreTestResults._findAggregatedResult(resolved)
 	if not result then
 		return NevermoreTestResults.failed(
 			true,
@@ -275,8 +172,7 @@ function NevermoreTestResults.fromJest(resolved: any): TestRunResults
 	-- suite (helpers.lua addResult), so this holds by construction for every real
 	-- result. It is asserted rather than assumed because it is the one check that
 	-- catches a field this code reads being renamed or moved: validating names
-	-- one by one only ever covers the names known when it was written, and both
-	-- bugs that shipped here were a count silently arriving as zero.
+	-- one by one only ever covers the names known when it was written.
 	local counted = results.passed + results.failed + results.skipped
 	if counted ~= results.total then
 		return NevermoreTestResults.failed(
@@ -293,7 +189,7 @@ function NevermoreTestResults.fromJest(resolved: any): TestRunResults
 		)
 	end
 
-	results.failures, results.omittedFailures = collectFailures(result)
+	results.failures, results.omittedFailures = NevermoreTestResults._collectFailures(result)
 
 	-- A snapshot check can fail a run without failing a test, so the counts alone
 	-- do not cover it.
@@ -322,10 +218,8 @@ function NevermoreTestResults.fromJest(resolved: any): TestRunResults
 
 	if not results.success then
 		-- Built from the causes that actually hold, never formatted from counts
-		-- that may be zero. "0 test(s) and 0 test suite(s) failed" was a real
-		-- failure reason this used to emit, and a reason saying nothing failed is
-		-- unreadable as either a pass or a failure — which is what made the bug
-		-- behind it hard to see.
+		-- that may be zero: a reason saying nothing failed is unreadable as
+		-- either a pass or a failure.
 		local causes = {}
 		if results.failed > 0 then
 			table.insert(causes, string.format("%d test(s) failed", results.failed))
@@ -353,6 +247,99 @@ function NevermoreTestResults.fromJest(resolved: any): TestRunResults
 	end
 
 	return results
+end
+
+function NevermoreTestResults._truncate(text: string, limit: number): string
+	if #text <= limit then
+		return text
+	end
+
+	return string.sub(text, 1, limit) .. "..."
+end
+
+--[[
+	jest-lua resolves `{ globalConfig, results }`, so the counts live one level in.
+	Reading the wrapper finds none of them, and a missing count that defaults to
+	zero is indistinguishable from a clean run. Both shapes are accepted, and
+	every count the verdict touches must be a number, so nothing can be read off
+	a table that only half matches.
+]]
+function NevermoreTestResults._findAggregatedResult(resolved: any): any?
+	if NevermoreTestResults._isAggregatedResult(resolved) then
+		return resolved
+	end
+
+	if typeof(resolved) == "table" and NevermoreTestResults._isAggregatedResult(resolved.results) then
+		return resolved.results
+	end
+
+	return nil
+end
+
+function NevermoreTestResults._isAggregatedResult(candidate: any): boolean
+	if typeof(candidate) ~= "table" then
+		return false
+	end
+	for _, field in REQUIRED_COUNTS do
+		if type(candidate[field]) ~= "number" then
+			return false
+		end
+	end
+	return true
+end
+
+function NevermoreTestResults._collectFailures(result: any): ({ TestFailure }, number)
+	local failures: { TestFailure } = {}
+	local omittedCount = 0
+
+	local function add(name: string, message: string?)
+		if #failures >= MAX_FAILURES then
+			omittedCount += 1
+			return
+		end
+
+		table.insert(failures, {
+			name = NevermoreTestResults._truncate(name, MAX_NAME_LENGTH),
+			message = if message then NevermoreTestResults._truncate(message, MAX_MESSAGE_LENGTH) else nil,
+		})
+	end
+
+	local testResults = result.testResults
+	if type(testResults) ~= "table" then
+		return failures, omittedCount
+	end
+
+	for _, suite in testResults do
+		if type(suite) ~= "table" then
+			continue
+		end
+
+		local execError = suite.testExecError
+		if type(execError) == "table" then
+			add(tostring(suite.testFilePath or "<unknown suite>"), tostring(execError.message or "suite failed to run"))
+		end
+
+		local assertions = suite.testResults
+		if type(assertions) ~= "table" then
+			continue
+		end
+
+		for _, assertion in assertions do
+			if type(assertion) ~= "table" or assertion.status ~= "failed" then
+				continue
+			end
+
+			local message: string? = nil
+			local messages = assertion.failureMessages
+			if type(messages) == "table" and type(messages[1]) == "string" then
+				message = messages[1]
+			end
+
+			add(tostring(assertion.fullName or assertion.title or "<unnamed test>"), message)
+		end
+	end
+
+	return failures, omittedCount
 end
 
 return NevermoreTestResults

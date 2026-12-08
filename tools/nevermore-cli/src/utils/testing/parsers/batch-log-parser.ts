@@ -719,7 +719,7 @@ function reportCountsProvenance(
         `long runs. A package that runs its tests through ` +
         `NevermoreTestRunnerUtils reports them as a value without its script ` +
         `changing, so these are packages doing something else (see ` +
-        `docs/testing/testing.md).`
+        `docs/testing/writing-tests/writing-tests-in-an-untested-package-or-game.md).`
     );
     // Each with its own state: this list is read to find the packages worth
     // looking at, and a column of bare names says nothing about which those are.

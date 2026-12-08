@@ -35,11 +35,6 @@ local MetricUnitSystem = {}
 MetricUnitSystem.ClassName = "MetricUnitSystem"
 MetricUnitSystem.__index = MetricUnitSystem
 
--- MetricUnit and its formatter require the well-known systems, so this requires them back only when called
-local function requireWhenCalled(moduleName: string): any
-	return (require :: any)(moduleName)
-end
-
 local SYSTEM_BY_OWN_UNIT: { [UnitDefinition]: MetricUnitSystem } = setmetatable({} :: any, { __mode = "kv" })
 
 --[=[
@@ -218,7 +213,7 @@ end
 	@return MetricUnit
 ]=]
 function MetricUnitSystem.New(self: MetricUnitSystem, amount: number, unit: string | UnitDefinition): any
-	local MetricUnit = requireWhenCalled("MetricUnit")
+	local MetricUnit = self:_requireWhenCalled("MetricUnit")
 	return MetricUnit.new(amount, self:_requireUnit(unit, "New"))
 end
 
@@ -245,7 +240,7 @@ end
 	@return string
 ]=]
 function MetricUnitSystem.Format(self: MetricUnitSystem, value: any, options: any?): string
-	local MetricUnitFormatUtils = requireWhenCalled("MetricUnitFormatUtils")
+	local MetricUnitFormatUtils = self:_requireWhenCalled("MetricUnitFormatUtils")
 	return MetricUnitFormatUtils._formatInSystem(value, self, options)
 end
 
@@ -260,7 +255,7 @@ end
 	@return string? -- why it could not be read
 ]=]
 function MetricUnitSystem.Parse(self: MetricUnitSystem, text: string, kind: any?, options: any?): (any?, string?)
-	local MetricUnit = requireWhenCalled("MetricUnit")
+	local MetricUnit = self:_requireWhenCalled("MetricUnit")
 	return MetricUnit._parseInSystem(text, kind, options, self)
 end
 
@@ -317,6 +312,11 @@ function MetricUnitSystem._resolveDisplayUnits(self: MetricUnitSystem, lists: { 
 		table.insert(resolved, table.freeze(units))
 	end
 	return table.freeze(resolved)
+end
+
+-- MetricUnit and its formatter require the well-known systems, so this requires them back only when called
+function MetricUnitSystem._requireWhenCalled(_self: MetricUnitSystem, moduleName: string): any
+	return (require :: any)(moduleName)
 end
 
 return MetricUnitSystem

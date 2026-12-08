@@ -1,10 +1,5 @@
 --!strict
 --[[
-	Covers the version string format itself. [GameVersionUtils.formatVersionString]
-	takes its metadata and build as arguments, so every case below -- including
-	ones that cannot happen in a test place, like a production deploy -- is
-	exercised without depending on how this place was built.
-
 	@class GameVersionUtils.spec.lua
 ]]
 

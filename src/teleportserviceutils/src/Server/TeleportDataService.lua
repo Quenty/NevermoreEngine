@@ -48,7 +48,7 @@ export type PerPlayerTeleportDataProvider = TeleportDataBuilder.PerPlayerTelepor
 -- Bounded wait for the client's replication before a read falls back to the trusted band alone. Long
 -- enough to cover a normal join round-trip, short enough that a client that never replicates (crashed,
 -- outdated) cannot stall a slot-load indefinitely.
-local DEFAULT_REPLICATION_TIMEOUT = 8
+local DEFAULT_REPLICATION_TIMEOUT_SECONDS = 8
 
 -- Per-player arrival state. The first of {replication arrives, timeout fires, player leaves} *seals* the
 -- entry: it snapshots both raw bands and resolves `promise`, so every reader -- now or later -- computes
@@ -77,8 +77,8 @@ export type TeleportDataService = typeof(setmetatable(
 		_maid: Maid.Maid,
 		_builder: TeleportDataBuilder.TeleportDataBuilder,
 		_remoting: any,
-		_entries: { [Player]: ArrivalEntry },
-		_replicationTimeout: number,
+		_arrivalEntryByPlayer: { [Player]: ArrivalEntry },
+		_replicationTimeoutSeconds: number,
 	},
 	{} :: typeof({ __index = TeleportDataService })
 ))
@@ -88,8 +88,8 @@ function TeleportDataService.Init(self: TeleportDataService, serviceBag: Service
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 	self._maid = Maid.new()
 
-	self._entries = {}
-	self._replicationTimeout = DEFAULT_REPLICATION_TIMEOUT
+	self._arrivalEntryByPlayer = {}
+	self._replicationTimeoutSeconds = DEFAULT_REPLICATION_TIMEOUT_SECONDS
 	-- The builder shares the service's UserId resolver so a test override of `_getUserId` keys both the
 	-- built envelope and the arrived-data reads the same way.
 	self._builder = TeleportDataBuilder.new(function(player: Player): number
@@ -157,17 +157,6 @@ function TeleportDataService.PromiseBuildTeleportData(
 	baseData: { [string]: any }?
 ): Promise.Promise<{ [string]: any }>
 	return self._builder:PromiseBuildTeleportData(players, baseData)
-end
-
---[=[
-	Resolves the UserId used to key a player's envelope slice. A method so tests can stand in a fake
-	player (which has no UserId) by overriding it.
-
-	@param player Player
-	@return number
-]=]
-function TeleportDataService._getUserId(_self: TeleportDataService, player: Player): number
-	return if PlayerMock.isMock(player) then PlayerMock.read(player, "UserId") else player.UserId
 end
 
 --[=[
@@ -353,11 +342,16 @@ end
 ]=]
 function TeleportDataService.SetReplicationTimeoutForTesting(self: TeleportDataService, seconds: number)
 	assert(type(seconds) == "number", "Bad seconds")
-	self._replicationTimeout = seconds
+	self._replicationTimeoutSeconds = seconds
+end
+
+-- A method so tests can stand in a fake player (which has no UserId) by overriding it.
+function TeleportDataService._getUserId(_self: TeleportDataService, player: Player): number
+	return if PlayerMock.isMock(player) then PlayerMock.read(player, "UserId") else player.UserId
 end
 
 function TeleportDataService._getTrustedRaw(self: TeleportDataService, player: Player): any
-	local entry = self._entries[player]
+	local entry = self._arrivalEntryByPlayer[player]
 	if entry and entry.trustedOverride ~= nil then
 		return entry.trustedOverride[1]
 	end
@@ -383,7 +377,7 @@ function TeleportDataService._onReplicated(self: TeleportDataService, player: Pl
 end
 
 function TeleportDataService._getEntry(self: TeleportDataService, player: Player): ArrivalEntry
-	local existing = self._entries[player]
+	local existing = self._arrivalEntryByPlayer[player]
 	if existing then
 		return existing
 	end
@@ -419,12 +413,12 @@ function TeleportDataService._getEntry(self: TeleportDataService, player: Player
 	-- resumption step (inject before yielding) instead of stalling every read on the production
 	-- window. An explicit SetReplicationTimeoutForTesting keeps the timed fallback, so the timeout
 	-- path itself stays drivable from a spec.
-	if PlayerMock.isMock(player) and self._replicationTimeout == DEFAULT_REPLICATION_TIMEOUT then
+	if PlayerMock.isMock(player) and self._replicationTimeoutSeconds == DEFAULT_REPLICATION_TIMEOUT_SECONDS then
 		maid:GiveTask(task.defer(function()
 			entry.resolve(nil)
 		end))
 	else
-		maid:GiveTask(task.delay(self._replicationTimeout, function()
+		maid:GiveTask(task.delay(self._replicationTimeoutSeconds, function()
 			entry.resolve(nil)
 		end))
 	end
@@ -434,17 +428,17 @@ function TeleportDataService._getEntry(self: TeleportDataService, player: Player
 		entry.resolve(nil)
 	end)
 
-	self._entries[player] = entry
+	self._arrivalEntryByPlayer[player] = entry
 	return entry
 end
 
 function TeleportDataService._cleanupPlayer(self: TeleportDataService, player: Player)
-	local entry = self._entries[player]
+	local entry = self._arrivalEntryByPlayer[player]
 	if not entry then
 		return
 	end
 
-	self._entries[player] = nil
+	self._arrivalEntryByPlayer[player] = nil
 	entry.maid:DoCleaning()
 end
 

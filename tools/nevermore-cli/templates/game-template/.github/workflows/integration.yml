@@ -9,7 +9,7 @@
 #      (Create one at https://create.roblox.com/dashboard/credentials)
 #   3. Deploys will run automatically on every pull request
 #
-# Docs: https://quenty.github.io/NevermoreEngine/docs/testing/integration-testing
+# Docs: https://quenty.github.io/NevermoreEngine/docs/testing/writing-tests/writing-integration-tests
 
 name: integration
 on: [pull_request]
