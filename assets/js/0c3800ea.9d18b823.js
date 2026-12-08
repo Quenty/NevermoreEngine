@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkdocs=self.webpackChunkdocs||[]).push([[20327],{33040:e=>{e.exports=JSON.parse('{"functions":[],"properties":[],"types":[],"name":"JecsImmediateHooksComponents","desc":"Factory for the components that hold hook state and drive hook cleanup.","source":{"line":7,"path":"src/jecs/src/Shared/Immediate/hooks/JecsImmediateHooksComponents.lua"}}')}}]);

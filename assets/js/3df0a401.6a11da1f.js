@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkdocs=self.webpackChunkdocs||[]).push([[79778],{76569:e=>{e.exports=JSON.parse('{"functions":[],"properties":[],"types":[],"name":"JecsImmediateUtils","desc":"Helpers for a Jecs world installed on an immediate runtime by\\nJecsImmediateInstall.","source":{"line":8,"path":"src/jecs/src/Shared/Immediate/core/JecsImmediateUtils.lua"}}')}}]);

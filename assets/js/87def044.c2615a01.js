@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkdocs=self.webpackChunkdocs||[]).push([[17711],{87726:e=>{e.exports=JSON.parse('[{"value":"Functions","id":"functions","level":2},{"value":".createWriteOptions","id":"createWriteOptions","level":3},{"value":".getDefaultOptions","id":"getDefaultOptions","level":3},{"value":".isWriteOptions","id":"isWriteOptions","level":3}]')}}]);
