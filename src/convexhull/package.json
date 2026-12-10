@@ -31,8 +31,10 @@
   "dependencies": {
     "@quenty/draw": "workspace:*",
     "@quenty/loader": "workspace:*",
-    "@quenty/queue": "workspace:*",
-    "@quenty/vector3utils": "workspace:*"
+    "@quenty/maid": "workspace:*",
+    "@quenty/nevermore-test-runner": "workspace:*",
+    "@quenty/vector3utils": "workspace:*",
+    "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },
   "publishConfig": {
     "access": "public"

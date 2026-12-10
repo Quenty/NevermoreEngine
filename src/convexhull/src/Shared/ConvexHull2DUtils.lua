@@ -6,33 +6,64 @@
 local ConvexHull2DUtils = {}
 
 --[=[
-	Computes a convex hull using the gift wrapping algorithm.
+	Computes a convex hull using Andrew's monotone chain algorithm in O(n log n).
 
-	https://en.wikipedia.org/wiki/Gift_wrapping_algorithm
+	Returns the hull counter-clockwise, starting from the point with the smallest X
+	(then smallest Y). Points inside the hull or along its edges are excluded, and the
+	input is not modified. The returned points are the same Vector2 values passed in.
+
+	https://en.wikibooks.org/wiki/Algorithm_Implementation/Geometry/Convex_hull/Monotone_chain
+
+	@param points { Vector2 }
+	@return { Vector2 }
 ]=]
 function ConvexHull2DUtils.convexHull(points: { Vector2 }): { Vector2 }
-	table.sort(points, function(a, b)
+	local pointCount = #points
+	if pointCount <= 1 then
+		return table.clone(points)
+	end
+
+	local sortedPointList = table.clone(points)
+	table.sort(sortedPointList, function(a, b)
+		if a.X == b.X then
+			return a.Y < b.Y
+		end
 		return a.X < b.X
 	end)
 
-	local pointOnHull = points[1]
+	local hull: { Vector2 } = {}
+	local hullCount = 0
 
-	local hull = {}
-	repeat
-		table.insert(hull, pointOnHull)
-
-		local endpoint = points[1]
-
-		for i = 1, #points do
-			local point = points[i]
-
-			-- endpoint == pointOnHull is a rare case and can happen only when j == 1 and a better endpoint has not yet been set for the loop
-			if endpoint == pointOnHull or ConvexHull2DUtils.isClockWiseTurn(pointOnHull, endpoint, point) then
-				endpoint = point
+	for i = 1, pointCount do
+		local point = sortedPointList[i]
+		while hullCount >= 2 do
+			local a, b = hull[hullCount - 1], hull[hullCount]
+			if (b.X - a.X) * (point.Y - a.Y) - (b.Y - a.Y) * (point.X - a.X) > 0 then
+				break
 			end
+			hull[hullCount] = nil
+			hullCount -= 1
 		end
-		pointOnHull = endpoint
-	until endpoint == hull[1]
+		hullCount += 1
+		hull[hullCount] = point
+	end
+
+	local lowerHullCount = hullCount + 1
+	for i = pointCount - 1, 1, -1 do
+		local point = sortedPointList[i]
+		while hullCount >= lowerHullCount do
+			local a, b = hull[hullCount - 1], hull[hullCount]
+			if (b.X - a.X) * (point.Y - a.Y) - (b.Y - a.Y) * (point.X - a.X) > 0 then
+				break
+			end
+			hull[hullCount] = nil
+			hullCount -= 1
+		end
+		hullCount += 1
+		hull[hullCount] = point
+	end
+
+	hull[hullCount] = nil
 
 	return hull
 end
