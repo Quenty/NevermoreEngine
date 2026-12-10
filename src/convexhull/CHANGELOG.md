@@ -1,19 +1,13 @@
-# v4.22.1 (Thu Dec 10 2026)
-
-#### 🐛 Bug Fix
-
-- fix(convexhull): Rewrite 2D and 3D convex hull algorithms and add tests [#879](https://github.com/Quenty/NevermoreEngine/pull/879) ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+## [4.22.1](https://github.com/Quenty/NevermoreEngine/compare/@quenty/convexhull@4.22.0...@quenty/convexhull@4.22.1) (2026-12-10)
+
+### Bug Fixes
+
+- **convexhull:** Rewrite 2D and 3D convex hull algorithms and add tests ([#879](https://github.com/Quenty/NevermoreEngine/issues/879)) ([099536c](https://github.com/Quenty/NevermoreEngine/commit/099536c069e3379aa7387902b484d9b2991eded4))
 
 # [4.22.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/convexhull@4.21.0...@quenty/convexhull@4.22.0) (2026-12-08)
 
