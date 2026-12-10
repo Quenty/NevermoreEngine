@@ -1,3 +1,16 @@
+# (Thu Dec 10 2026)
+
+#### 🐛 Bug Fix
+
+- `@quenty/convexhull@4.22.1`
+  - fix(convexhull): Rewrite 2D and 3D convex hull algorithms and add tests [#879](https://github.com/Quenty/NevermoreEngine/pull/879) ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # (Tue Dec 08 2026)
 
 #### 🚀 Enhancement
