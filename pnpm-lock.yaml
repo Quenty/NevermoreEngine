@@ -2620,6 +2620,9 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
+      '@quenty/raycaster':
+        specifier: workspace:*
+        version: link:../raycaster
       '@quenty/vector3utils':
         specifier: workspace:*
         version: link:../vector3utils

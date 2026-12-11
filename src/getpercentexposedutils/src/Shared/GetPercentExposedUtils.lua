@@ -9,12 +9,9 @@ local require = require(script.Parent.loader).load(script)
 local Workspace = game:GetService("Workspace")
 
 local RandomVector3Utils = require("RandomVector3Utils")
+local Raycaster = require("Raycaster")
 
 local GetPercentExposedUtils = {}
-
-type RaycasterLike = {
-	FindPartOnRay: (self: RaycasterLike, ray: Ray) -> { Part: BasePart }?,
-}
 
 --[=[
 	Number of rays to use when searching
@@ -35,7 +32,7 @@ GetPercentExposedUtils.RAY_COUNT = 314
 function GetPercentExposedUtils.search(
 	point: Vector3,
 	radius: number,
-	raycaster: RaycasterLike?
+	raycaster: Raycaster.Raycaster?
 ): { [BasePart]: number }
 	local hits = {}
 	local totalHits = 0
