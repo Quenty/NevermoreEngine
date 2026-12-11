@@ -28,10 +28,10 @@ export type AnimationGroup =
 	& BaseObject.BaseObject
 
 --[=[
-	@param weightedTracks { WeightedTrack }
+	@param weightedTracks { WeightedTrack }?
 	@return AnimationGroup
 ]=]
-function AnimationGroup.new(weightedTracks: { AnimationGroupUtils.WeightedTrack }): AnimationGroup
+function AnimationGroup.new(weightedTracks: { AnimationGroupUtils.WeightedTrack }?): AnimationGroup
 	local self: AnimationGroup = setmetatable(BaseObject.new() :: any, AnimationGroup)
 
 	self._weightedTracks = {}
