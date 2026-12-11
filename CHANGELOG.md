@@ -1,3 +1,16 @@
+# (Fri Dec 11 2026)
+
+#### 🚀 Enhancement
+
+- `@quenty/blend@12.55.0`, `@quenty/counter@7.43.0`, `@quenty/randomutils@6.24.0`, `@quenty/rx@13.39.0`, `@quenty/textserviceutils@13.55.0`, `nevermore-claude@0.4.0`
+  - fix: Loosen strict signatures that reject valid inputs [#880](https://github.com/Quenty/NevermoreEngine/pull/880) ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # (Thu Dec 10 2026)
 
 #### 🐛 Bug Fix
