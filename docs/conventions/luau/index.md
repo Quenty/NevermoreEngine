@@ -271,8 +271,6 @@ _contentStack: any, -- ContentStack.ContentStack
 _unpurchasedAssetIdList: any, -- ObservableList.ObservableList<MarketplaceLineItem>
 ```
 
-Don't explain the `any`, a cast or a structural subset in a comment.
-
 **Prefer fixing upstream types** over casting. If a type is wrong, fix it in the source package.
 
 ## "Code is too complex to typecheck"
