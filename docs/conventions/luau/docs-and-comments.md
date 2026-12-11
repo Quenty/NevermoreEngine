@@ -93,15 +93,8 @@ Some comments aren't explanations at all. Tool directives like `--!strict` and
 When a label like that is already a convention in the surrounding code, following it keeps the code
 consistent. It stays a label, a word or two, rather than a sentence.
 
-Types are another case. When the type checker can't cope with the real type and a value has to be
-`any`, a trailing comment records what it actually holds, so the next reader knows and the `any`
-can be tightened later:
-
-```lua
-_contentStack: any, -- ContentStack.ContentStack
-```
-
-See [when to use `:: any` casts](index.md#when-to-use--any-casts) for when that's acceptable.
+Types are another case: when forced to write `any`, the trailing comment is the real type. See
+[when to use `:: any` casts](index.md#when-to-use--any-casts).
 
 A `-- TODO:` marks work genuinely left for later. It's worth a moment's thought first: often the
 work can simply be done now, or it belongs in the PR description, where someone will actually see
