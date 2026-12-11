@@ -264,7 +264,7 @@ the same words in camelCase (`observeChildrenBrio`).
 - `Signal.new() :: any` — when the signal type would be too complex to annotate inline
 - `local t: any = require("t")` — `t`'s combinators are inferred from its own untyped source, so `t.optional(t.callback)` inside a `t.interface({...})` fails strict inference no matter how the call sites are annotated. One cast at the require keeps the rest of the file honest; casting the individual combinators takes more casts for the same result.
 
-When forced to write `any`, give it a trailing comment with the real type and nothing else:
+When forced to write `any`, give it a trailing comment with the real type, written as you would if the checker accepted it, and nothing else:
 
 ```lua
 _contentStack: any, -- ContentStack.ContentStack
