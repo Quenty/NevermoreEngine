@@ -135,14 +135,14 @@ end
 	Wraps :SetAsync() in a promise
 	@param robloxDataStore DataStore
 	@param key string
-	@param value string
+	@param value T
 	@param userIds { number } -- Associated userIds
 	@return Promise<boolean>
 ]=]
-function DataStorePromises.setAsync(
+function DataStorePromises.setAsync<T>(
 	robloxDataStore: DataStore,
-	key,
-	value: string,
+	key: string,
+	value: T,
 	userIds: { number }?
 ): Promise.Promise<boolean>
 	assert(DataStorePromises.isDataStore(robloxDataStore), "Bad robloxDataStore")
@@ -269,7 +269,7 @@ export type OrderedDataStoreEntry = {
 	@param entries int -- Number of entries to pull
 	@param minValue number?
 	@param maxValue number?
-	@return Promise<OrderedDataStoreEntry>
+	@return Promise<{ OrderedDataStoreEntry }>
 ]=]
 function DataStorePromises.promiseOrderedEntries(
 	orderedDataStore: OrderedDataStore,
@@ -278,7 +278,7 @@ function DataStorePromises.promiseOrderedEntries(
 	entries: number,
 	minValue: number?,
 	maxValue: number?
-): Promise.Promise<OrderedDataStoreEntry>
+): Promise.Promise<{ OrderedDataStoreEntry }>
 	assert(typeof(orderedDataStore) == "Instance" and orderedDataStore:IsA("OrderedDataStore"), "Bad orderedDataStore")
 	assert(type(ascending) == "boolean", "Bad ascending")
 	assert(type(entries) == "number", "Bad entries")
