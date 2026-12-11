@@ -7,6 +7,7 @@
 
 local require = require(script.Parent.loader).load(script)
 
+local AggregatorConfigUtils = require("AggregatorConfigUtils")
 local BaseObject = require("BaseObject")
 local LRUCache = require("LRUCache")
 local Observable = require("Observable")
@@ -28,6 +29,9 @@ export type Aggregator<T> =
 			_maxBatchSize: number,
 			_unsentCount: number,
 			_unsentPromises: { [number]: Promise.Promise<T> },
+			_batchDelaySeconds: number,
+			_minSendIntervalSeconds: number,
+			_lastSendTime: number,
 		},
 		{} :: typeof({ __index = Aggregator })
 	))
@@ -36,22 +40,38 @@ export type Aggregator<T> =
 --[=[
 	Creates a new aggregator that aggregates promised results together
 
-	@param debugName string
+	```lua
+	local aggregator = Aggregator.new({
+		debugName = "UserInfos",
+		maxBatchSize = 100,
+		minSendIntervalSeconds = 1,
+	}, promiseUserInfosByUserIds)
+	```
+
+	@param config string | PartialAggregatorConfig -- A config, or just its debug name
 	@param promiseBulkQuery ({ number }) -> Promise<T>
 
 	@return Aggregator<T>
 ]=]
-function Aggregator.new<T>(debugName: string, promiseBulkQuery: PromiseBulkQuery<T>): Aggregator<T>
-	assert(type(debugName) == "string", "Bad debugName")
+function Aggregator.new<T>(
+	config: string | AggregatorConfigUtils.PartialAggregatorConfig,
+	promiseBulkQuery: PromiseBulkQuery<T>
+): Aggregator<T>
+	local aggregatorConfig = if type(config) == "string"
+		then AggregatorConfigUtils.createAggregatorConfig({ debugName = config })
+		else AggregatorConfigUtils.createAggregatorConfig(config)
 
 	local self: Aggregator<T> = setmetatable(BaseObject.new() :: any, Aggregator)
 
-	self._debugName = debugName
+	self._debugName = aggregatorConfig.debugName
 	self._promiseBatchQuery = assert(promiseBulkQuery, "No promiseBulkQuery")
 
 	self._promisesLruCache = LRUCache.new(2000)
 
-	self._maxBatchSize = 200
+	self._maxBatchSize = aggregatorConfig.maxBatchSize
+	self._batchDelaySeconds = aggregatorConfig.batchDelaySeconds
+	self._minSendIntervalSeconds = aggregatorConfig.minSendIntervalSeconds
+	self._lastSendTime = -math.huge
 	self._unsentCount = 0
 	self._unsentPromises = {}
 
@@ -120,6 +140,7 @@ function Aggregator._sendBatchedPromises<T>(self: Aggregator<T>, promiseMap)
 
 	assert(#idList <= self._maxBatchSize, "Too many idList sent")
 
+	self._lastSendTime = os.clock()
 	self._maid:GivePromise(self._promiseBatchQuery(idList)):Then(function(result)
 		assert(type(result) == "table", "Bad result")
 
@@ -132,32 +153,58 @@ function Aggregator._sendBatchedPromises<T>(self: Aggregator<T>, promiseMap)
 			end
 		end
 
-		-- Reject other ones
 		for id, promise in unresolvedMap do
+			self:_forgetPromise(id, promise)
 			promise:Reject(string.format("[Aggregator] %s failed to get result for id %d", self._debugName, id))
 		end
 	end, function(err, ...)
 		local text = string.format("[Aggregator] %s failed to get bulk result - %q", self._debugName, tostring(err))
 
-		for _, item in unresolvedMap do
-			item:Reject(text, ...)
+		for id, promise in unresolvedMap do
+			self:_forgetPromise(id, promise)
+			promise:Reject(text, ...)
 		end
 	end)
 end
 
-function Aggregator._resetQueue<T>(self: Aggregator<T>)
-	local promiseMap = self._unsentPromises
+function Aggregator._forgetPromise<T>(self: Aggregator<T>, id: number, promise: Promise.Promise<T>): ()
+	if self._promisesLruCache:get(id) == promise then
+		self._promisesLruCache:delete(id)
+	end
+end
 
+function Aggregator._resetQueue<T>(self: Aggregator<T>)
+	local promiseMap = {}
+	local takenCount = 0
+	for id, promise in self._unsentPromises do
+		if takenCount >= self._maxBatchSize then
+			break
+		end
+		promiseMap[id] = promise
+		takenCount += 1
+	end
+
+	for id in promiseMap do
+		self._unsentPromises[id] = nil
+	end
+	self._unsentCount -= takenCount
 	self._maid._queue = nil
-	self._unsentCount = 0
-	self._unsentPromises = {}
 
 	return promiseMap
 end
 
+function Aggregator._sendNextBatch<T>(self: Aggregator<T>): ()
+	self:_sendBatchedPromises(self:_resetQueue())
+
+	if self._unsentCount > 0 then
+		self:_queueBatchRequests()
+	end
+end
+
 function Aggregator._queueBatchRequests<T>(self: Aggregator<T>): ()
-	if self._unsentCount >= self._maxBatchSize then
-		self:_sendBatchedPromises(self:_resetQueue())
+	local timeSinceLastSend = os.clock() - self._lastSendTime
+	if self._unsentCount >= self._maxBatchSize and timeSinceLastSend >= self._minSendIntervalSeconds then
+		self:_sendNextBatch()
 		return
 	end
 
@@ -165,9 +212,10 @@ function Aggregator._queueBatchRequests<T>(self: Aggregator<T>): ()
 		return
 	end
 
-	self._maid._queue = task.delay(0.1, function()
+	local delaySeconds = math.max(self._batchDelaySeconds, self._minSendIntervalSeconds - timeSinceLastSend)
+	self._maid._queue = task.delay(delaySeconds, function()
 		task.spawn(function()
-			self:_sendBatchedPromises(self:_resetQueue())
+			self:_sendNextBatch()
 		end)
 	end)
 end
