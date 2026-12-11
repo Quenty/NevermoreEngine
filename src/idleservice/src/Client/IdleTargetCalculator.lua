@@ -49,7 +49,7 @@ function IdleTargetCalculator.ObserveShouldDisableContextUI(self: IdleTargetCalc
 	return self._disableContextUI:Observe()
 end
 
-function IdleTargetCalculator.SetTarget(self: IdleTargetCalculator, targetPosition: Vector3): ()
+function IdleTargetCalculator.SetTarget(self: IdleTargetCalculator, targetPosition: Vector3?): ()
 	if not targetPosition then
 		self._disableContextUI.Value = false
 		return
