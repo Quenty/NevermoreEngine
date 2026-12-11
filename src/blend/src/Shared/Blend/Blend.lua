@@ -29,6 +29,20 @@ local Blend = {}
 export type BlendProps = { [any]: any }
 
 --[=[
+	A value Blend can turn into a property observable: a plain value, or something
+	that emits one. See [Blend.toPropertyObservable].
+
+	@type PropertyInput<T> T | Observable<T> | Promise<T> | ValueBase | { Observe: (self) -> Observable<T> }
+	@within Blend
+]=]
+export type PropertyInput<T> =
+	T
+	| Observable.Observable<T>
+	| Promise.Promise<T>
+	| ValueBase
+	| { Observe: (any) -> Observable.Observable<T> }
+
+--[=[
 	Creates a new function which will return an observable that, given the props
 	in question, will construct a new instance and assign all props. This is the
 	equivalent of a pipe-able Rx command.
@@ -431,8 +445,8 @@ end
 --[=[
 	Converts this arbitrary value into an observable suitable for use in properties.
 
-	@param value any
-	@return Observable?
+	@param value PropertyInput<T>
+	@return Observable<T>? -- nil if the value is a plain value rather than something observable
 ]=]
 function Blend.toPropertyObservable(value)
 	if type(value) == "table" then
