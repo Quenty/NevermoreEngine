@@ -150,7 +150,7 @@ end
 --[=[
 	Plays the current animation specified
 ]=]
-function AnimationTrackPlayer.Play(self: AnimationTrackPlayer, fadeTime: number?, weight: number?, speed: number): ()
+function AnimationTrackPlayer.Play(self: AnimationTrackPlayer, fadeTime: number?, weight: number?, speed: number?): ()
 	if weight then
 		self._maid._adjustWeight = nil
 	end
