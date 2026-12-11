@@ -12,6 +12,10 @@ local RandomVector3Utils = require("RandomVector3Utils")
 
 local GetPercentExposedUtils = {}
 
+type RaycasterLike = {
+	FindPartOnRay: (self: RaycasterLike, ray: Ray) -> { Part: BasePart }?,
+}
+
 --[=[
 	Number of rays to use when searching
 	@readonly
@@ -28,7 +32,11 @@ GetPercentExposedUtils.RAY_COUNT = 314
 	@param raycaster Raycaster?
 	@return { [BasePart]: number } -- A table mapping parts to to percent exposure
 ]=]
-function GetPercentExposedUtils.search(point: Vector3, radius: number, raycaster): { [BasePart]: number }
+function GetPercentExposedUtils.search(
+	point: Vector3,
+	radius: number,
+	raycaster: RaycasterLike?
+): { [BasePart]: number }
 	local hits = {}
 	local totalHits = 0
 
