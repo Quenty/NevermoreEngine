@@ -75,7 +75,7 @@ end
 	@param north Vector3?
 	@return number
 ]=]
-function SunPositionUtils.getDirection(azimuthRad: number, altitudeRad: number, north: Vector3): Vector3
+function SunPositionUtils.getDirection(azimuthRad: number, altitudeRad: number, north: Vector3?): Vector3
 	local cframe: CFrame = (CFrame.Angles(0, azimuthRad, 0) * CFrame.Angles(altitudeRad, 0, 0))
 	return cframe:VectorToWorldSpace(north or NORTH)
 end
