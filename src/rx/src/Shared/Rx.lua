@@ -1900,10 +1900,10 @@ end
 	:::
 
 	@param duration number
-	@param throttleConfig { leading = true; trailing = true; }
+	@param throttleConfig { leading = true; trailing = true; }? -- Defaults to leading and trailing
 	@return (source: Observable) -> Observable
 ]=]
-function Rx.throttleTime(duration: number, throttleConfig: ThrottledFunction.ThrottleConfig)
+function Rx.throttleTime(duration: number, throttleConfig: ThrottledFunction.ThrottleConfig?)
 	assert(type(duration) == "number", "Bad duration")
 	assert(type(throttleConfig) == "table" or throttleConfig == nil, "Bad throttleConfig")
 

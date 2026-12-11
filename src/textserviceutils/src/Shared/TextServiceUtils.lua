@@ -60,12 +60,12 @@ function TextServiceUtils.promiseTextBounds(params: GetTextBoundsParams): Promis
 end
 
 export type Props = {
-	Text: string | Instance,
-	TextSize: number,
-	Font: Enum.Font?,
-	FontFace: Font?,
-	MaxSize: Vector2?,
-	LineHeight: number?,
+	Text: Blend.PropertyInput<string>,
+	TextSize: Blend.PropertyInput<number>,
+	Font: Blend.PropertyInput<Enum.Font>?,
+	FontFace: Blend.PropertyInput<Font>?,
+	MaxSize: Blend.PropertyInput<Vector2>?,
+	LineHeight: Blend.PropertyInput<number>?,
 }
 
 --[=[
@@ -115,7 +115,7 @@ function TextServiceUtils.observeSizeForLabelProps(props: Props): Observable.Obs
 		Font = Blend.toPropertyObservable(props.Font) or props.Font,
 		FontFace = Blend.toPropertyObservable(props.FontFace) or props.FontFace,
 		MaxSize = Blend.toPropertyObservable(props.MaxSize) or props.MaxSize or Vector2.new(1e6, 1e6),
-		LineHeight = Blend.toPropertyObservable(props.LineHeight) or 1,
+		LineHeight = Blend.toPropertyObservable(props.LineHeight) or props.LineHeight or 1,
 	}):Pipe({
 		Rx.switchMap(function(state: any): any
 			if typeof(state.FontFace) == "Font" then

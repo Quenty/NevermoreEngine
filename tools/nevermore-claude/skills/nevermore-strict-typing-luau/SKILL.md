@@ -194,19 +194,7 @@ plumbing can absorb imprecision.
 
 ## Comment discipline
 
-**Default: write loose `any`s BARE — no explanatory comment.** Write `_cmdrService: any,` — NOT
-`_cmdrService: any, -- CmdrServiceClient (nonstrict, no exported type)`. This holds for *every* `any`
-whose source module simply exports no type yet (the common case). The comment reads as "blessed,
-intentional" and discourages the next person from tightening it — and we *want* these `any`s gone. A
-bare `any` is honest debt; a commented one looks finished. Don't explain yourself.
-
-Only two exceptions earn a comment:
-- **A forced cyclic-complexity `any`** (Hard case #2) records its intended type so it's recoverable:
-  `_indexObservers: any, -- ObservableSubscriptionTable<T?>`. The comment is *information*, not an apology.
-- **A non-obvious deliberate structure** (e.g. a structural type dodging a require cycle) gets a line
-  so no one "fixes" it back into the cycle.
-
-If you're tempted to comment an `any` for any other reason — don't.
+When forced to write `any`, follow [the `any` comment convention](../../docs/conventions/luau/index.md#when-to-use--any-casts).
 
 ## Report your hand-offs
 

@@ -71,9 +71,10 @@ end
 	@param amount number | Observable<number>
 	@return MaidTask
 ]=]
-function Counter.Add(self: Counter, amount: number): () -> ()
+function Counter.Add(self: Counter, amount: number | Observable.Observable<number>): () -> ()
 	if type(amount) == "number" then
-		self._count.Value = self._count.Value + amount
+		local delta: number = amount
+		self._count.Value = self._count.Value + delta
 
 		local cleanedUp = false
 		return function()
@@ -83,11 +84,11 @@ function Counter.Add(self: Counter, amount: number): () -> ()
 
 			cleanedUp = true
 			if self._count.Destroy then
-				self._count.Value = self._count.Value - amount
+				self._count.Value = self._count.Value - delta
 			end
 		end
 	elseif Observable.isObservable(amount) then
-		return self:_addObservable(amount)
+		return self:_addObservable(amount :: Observable.Observable<number>)
 	else
 		error("Bad amount")
 	end

@@ -128,7 +128,7 @@ end
 	@param random Random? -- Optional random
 	@return T? -- May return nil if the list is empty
 ]=]
-function RandomUtils.weightedChoice<T>(list: { T }, weights: { number }, random: Random): T?
+function RandomUtils.weightedChoice<T>(list: { T }, weights: { number }, random: Random?): T?
 	if #list == 0 then
 		return nil
 	elseif #list == 1 then

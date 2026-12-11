@@ -36,7 +36,7 @@ end)
 **Heavy reactive FIELDS that trip "too complex"** (`RxSignal.RxSignal<T>`, or `Observable`/`Brio`
 used in lots of fields/returns) — `any` with the intended type in a trailing comment, immediately:
 ```lua
-Changed: any, -- RxSignal.RxSignal<T> (heavy metatable; old solver can't hold it)
+Changed: any, -- RxSignal.RxSignal<T>
 ```
 
 **Constructors of reactive primitives** — cast at the boundary:
