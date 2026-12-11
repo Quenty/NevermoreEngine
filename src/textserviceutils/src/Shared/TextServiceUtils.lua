@@ -59,25 +59,13 @@ function TextServiceUtils.promiseTextBounds(params: GetTextBoundsParams): Promis
 	end)
 end
 
---[=[
-	Anything [Blend.toPropertyObservable] accepts, or a plain value.
-	@type PropValue<T> T | Observable<T> | Promise<T> | ValueBase | { Observe: (self) -> Observable<T> }
-	@within TextServiceUtils
-]=]
-export type PropValue<T> =
-	T
-	| Observable.Observable<T>
-	| Promise.Promise<T>
-	| ValueBase
-	| { Observe: (any) -> Observable.Observable<T> }
-
 export type Props = {
-	Text: PropValue<string>,
-	TextSize: PropValue<number>,
-	Font: PropValue<Enum.Font>?,
-	FontFace: PropValue<Font>?,
-	MaxSize: PropValue<Vector2>?,
-	LineHeight: PropValue<number>?,
+	Text: Blend.PropertyInput<string>,
+	TextSize: Blend.PropertyInput<number>,
+	Font: Blend.PropertyInput<Enum.Font>?,
+	FontFace: Blend.PropertyInput<Font>?,
+	MaxSize: Blend.PropertyInput<Vector2>?,
+	LineHeight: Blend.PropertyInput<number>?,
 }
 
 --[=[
