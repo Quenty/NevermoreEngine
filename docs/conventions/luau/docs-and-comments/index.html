@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.1">
 <title data-rh="true">Docs and Comments | Nevermore</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://quenty.github.io/NevermoreEngine/docs/conventions/luau/docs-and-comments"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Docs and Comments | Nevermore"><meta data-rh="true" name="description" content="Nevermore code carries very few comments. Most functions have none, and a file of a few hundred"><meta data-rh="true" property="og:description" content="Nevermore code carries very few comments. Most functions have none, and a file of a few hundred"><link data-rh="true" rel="canonical" href="https://quenty.github.io/NevermoreEngine/docs/conventions/luau/docs-and-comments"><link data-rh="true" rel="alternate" href="https://quenty.github.io/NevermoreEngine/docs/conventions/luau/docs-and-comments" hreflang="en"><link data-rh="true" rel="alternate" href="https://quenty.github.io/NevermoreEngine/docs/conventions/luau/docs-and-comments" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Conventions","item":"https://quenty.github.io/NevermoreEngine/docs/conventions/"},{"@type":"ListItem","position":2,"name":"Luau Conventions","item":"https://quenty.github.io/NevermoreEngine/docs/conventions/luau/"},{"@type":"ListItem","position":3,"name":"Docs and Comments","item":"https://quenty.github.io/NevermoreEngine/docs/conventions/luau/docs-and-comments"}]}</script><link rel="stylesheet" href="/NevermoreEngine/assets/css/styles.dc2f51b8.css">
-<script src="/NevermoreEngine/assets/js/runtime~main.0a72fb83.js" defer="defer"></script>
-<script src="/NevermoreEngine/assets/js/main.b1f54801.js" defer="defer"></script>
+<script src="/NevermoreEngine/assets/js/runtime~main.c8808fe5.js" defer="defer"></script>
+<script src="/NevermoreEngine/assets/js/main.56ecfdb9.js" defer="defer"></script>
 </head>
 <body>
 <svg style="display: none;"><defs>
@@ -61,11 +61,8 @@ reader to go and find the meaning. A name that says how the pieces connect does 
 <code>-- External</code> and <code>-- Internal</code> above the <code>GetService</code> calls in a service&#x27;s <code>Init</code>, are structure.
 When a label like that is already a convention in the surrounding code, following it keeps the code
 consistent. It stays a label, a word or two, rather than a sentence.</p>
-<p>Types are another case. When the type checker can&#x27;t cope with the real type and a value has to be
-<code>any</code>, a trailing comment records what it actually holds, so the next reader knows and the <code>any</code>
-can be tightened later:</p>
-<div class="language-lua codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-lua codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">_contentStack</span><span class="token punctuation" style="color:rgb(199, 146, 234)">:</span><span class="token plain"> any</span><span class="token punctuation" style="color:rgb(199, 146, 234)">,</span><span class="token plain"> </span><span class="token comment" style="color:rgb(105, 112, 152);font-style:italic">-- ContentStack.ContentStack</span><br></div></code></pre></div></div>
-<p>See <a class="" href="/NevermoreEngine/docs/conventions/luau/#when-to-use--any-casts">when to use <code>:: any</code> casts</a> for when that&#x27;s acceptable.</p>
+<p>Types are another case: when forced to write <code>any</code>, the trailing comment is the real type. See
+<a class="" href="/NevermoreEngine/docs/conventions/luau/#when-to-use--any-casts">when to use <code>:: any</code> casts</a>.</p>
 <p>A <code>-- TODO:</code> marks work genuinely left for later. It&#x27;s worth a moment&#x27;s thought first: often the
 work can simply be done now, or it belongs in the PR description, where someone will actually see
 it.</p>
