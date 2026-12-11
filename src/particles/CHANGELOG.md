@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [5.22.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/particles@5.21.0...@quenty/particles@5.22.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/particles
+
 # [5.21.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/particles@5.20.0...@quenty/particles@5.21.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/particles

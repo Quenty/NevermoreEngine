@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [14.55.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/lipsum@14.54.0...@quenty/lipsum@14.55.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/lipsum
+
 # [14.54.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/lipsum@14.53.0...@quenty/lipsum@14.54.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/lipsum

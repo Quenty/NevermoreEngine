@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [11.81.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/settings@11.80.0...@quenty/settings@11.81.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/settings
+
 # [11.80.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/settings@11.79.0...@quenty/settings@11.80.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/settings

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [12.35.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/guivisiblemanager@12.34.0...@quenty/guivisiblemanager@12.35.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/guivisiblemanager
+
 # [12.34.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/guivisiblemanager@12.33.0...@quenty/guivisiblemanager@12.34.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/guivisiblemanager

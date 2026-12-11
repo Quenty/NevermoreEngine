@@ -1,20 +1,13 @@
-# v12.55.0 (Fri Dec 11 2026)
-
-#### 🚀 Enhancement
-
-- fix: Loosen strict signatures that reject valid inputs [#880](https://github.com/Quenty/NevermoreEngine/pull/880) ([@Quenty](https://github.com/Quenty))
-- feat(blend): Export a PropertyInput type for values toPropertyObservable accepts ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [12.55.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/blend@12.54.0...@quenty/blend@12.55.0) (2026-12-11)
+
+### Features
+
+- **blend:** Export a PropertyInput type for values toPropertyObservable accepts ([679076c](https://github.com/Quenty/NevermoreEngine/commit/679076c103d5cbae59dffb4cfd50ec4e6f78603b))
 
 # [12.54.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/blend@12.53.0...@quenty/blend@12.54.0) (2026-12-08)
 

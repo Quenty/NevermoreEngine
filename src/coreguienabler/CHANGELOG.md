@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [12.51.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/coreguienabler@12.50.0...@quenty/coreguienabler@12.51.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/coreguienabler
+
 # [12.50.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/coreguienabler@12.49.0...@quenty/coreguienabler@12.50.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/coreguienabler

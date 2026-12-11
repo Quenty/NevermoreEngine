@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.78.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/secrets@7.77.0...@quenty/secrets@7.78.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/secrets
+
 # [7.77.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/secrets@7.76.0...@quenty/secrets@7.77.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/secrets

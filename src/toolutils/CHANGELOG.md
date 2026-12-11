@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.34.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/toolutils@1.33.0...@quenty/toolutils@1.34.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/toolutils
+
 # [1.33.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/toolutils@1.32.0...@quenty/toolutils@1.33.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/toolutils

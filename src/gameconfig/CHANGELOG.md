@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [12.77.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/gameconfig@12.76.0...@quenty/gameconfig@12.77.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/gameconfig
+
 # [12.76.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/gameconfig@12.75.0...@quenty/gameconfig@12.76.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/gameconfig

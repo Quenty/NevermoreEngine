@@ -1,23 +1,13 @@
-# v7.43.0 (Fri Dec 11 2026)
-
-#### 🚀 Enhancement
-
-- fix: Loosen strict signatures that reject valid inputs [#880](https://github.com/Quenty/NevermoreEngine/pull/880) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- fix(counter): Type Counter.Add to accept an Observable ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [7.43.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/counter@7.42.0...@quenty/counter@7.43.0) (2026-12-11)
+
+### Bug Fixes
+
+- **counter:** Type Counter.Add to accept an Observable ([b33b442](https://github.com/Quenty/NevermoreEngine/commit/b33b442c9e2e57b70b42532065e4fb979b98e4bd))
 
 # [7.42.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/counter@7.41.0...@quenty/counter@7.42.0) (2026-12-08)
 

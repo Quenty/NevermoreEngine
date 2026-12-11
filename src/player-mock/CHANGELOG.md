@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [1.15.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/playermock@1.14.0...@quenty/playermock@1.15.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/playermock
+
 # [1.14.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/playermock@1.13.0...@quenty/playermock@1.14.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/playermock

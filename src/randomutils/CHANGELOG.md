@@ -1,23 +1,13 @@
-# v6.24.0 (Fri Dec 11 2026)
-
-#### 🚀 Enhancement
-
-- fix: Loosen strict signatures that reject valid inputs [#880](https://github.com/Quenty/NevermoreEngine/pull/880) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- fix(randomutils): Make weightedChoice's random optional ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [6.24.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/randomutils@6.23.0...@quenty/randomutils@6.24.0) (2026-12-11)
+
+### Bug Fixes
+
+- **randomutils:** Make weightedChoice's random optional ([4c89a65](https://github.com/Quenty/NevermoreEngine/commit/4c89a65c0738d71abff6e82a02ce900f76114f23))
 
 # [6.23.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/randomutils@6.22.0...@quenty/randomutils@6.23.0) (2026-12-08)
 

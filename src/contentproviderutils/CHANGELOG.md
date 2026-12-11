@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [12.44.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/contentproviderutils@12.43.0...@quenty/contentproviderutils@12.44.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/contentproviderutils
+
 # [12.43.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/contentproviderutils@12.42.0...@quenty/contentproviderutils@12.43.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/contentproviderutils

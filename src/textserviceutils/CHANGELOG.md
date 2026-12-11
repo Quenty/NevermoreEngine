@@ -1,24 +1,13 @@
-# v13.55.0 (Fri Dec 11 2026)
-
-#### 🚀 Enhancement
-
-- fix: Loosen strict signatures that reject valid inputs [#880](https://github.com/Quenty/NevermoreEngine/pull/880) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- refactor(textserviceutils): Type Props with Blend.PropertyInput ([@Quenty](https://github.com/Quenty))
-- fix(textserviceutils): Accept Blend inputs in Props and honor a plain LineHeight ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [13.55.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/textserviceutils@13.54.0...@quenty/textserviceutils@13.55.0) (2026-12-11)
+
+### Bug Fixes
+
+- **textserviceutils:** Accept Blend inputs in Props and honor a plain LineHeight ([e59817e](https://github.com/Quenty/NevermoreEngine/commit/e59817e2fc0413dafa321ae6ad09dd95616ae8cf))
 
 # [13.54.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/textserviceutils@13.53.0...@quenty/textserviceutils@13.54.0) (2026-12-08)
 

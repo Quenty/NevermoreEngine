@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [10.73.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rogue-humanoid@10.72.0...@quenty/rogue-humanoid@10.73.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/rogue-humanoid
+
 # [10.72.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rogue-humanoid@10.71.0...@quenty/rogue-humanoid@10.72.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/rogue-humanoid

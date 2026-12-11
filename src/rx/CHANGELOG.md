@@ -1,23 +1,13 @@
-# v13.39.0 (Fri Dec 11 2026)
-
-#### 🚀 Enhancement
-
-- fix: Loosen strict signatures that reject valid inputs [#880](https://github.com/Quenty/NevermoreEngine/pull/880) ([@Quenty](https://github.com/Quenty))
-
-#### 🐛 Bug Fix
-
-- fix(rx): Make throttleTime's throttleConfig optional ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [13.39.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rx@13.38.0...@quenty/rx@13.39.0) (2026-12-11)
+
+### Bug Fixes
+
+- **rx:** Make throttleTime's throttleConfig optional ([f185a05](https://github.com/Quenty/NevermoreEngine/commit/f185a05b199d5c8bbd170f3320e1caa0597689ed))
 
 # [13.38.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/rx@13.37.0...@quenty/rx@13.38.0) (2026-12-08)
 

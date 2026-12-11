@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.42.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/propertyvalue@7.41.0...@quenty/propertyvalue@7.42.0) (2026-12-11)
+
+**Note:** Version bump only for package @quenty/propertyvalue
+
 # [7.41.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/propertyvalue@7.40.0...@quenty/propertyvalue@7.41.0) (2026-12-08)
 
 **Note:** Version bump only for package @quenty/propertyvalue
