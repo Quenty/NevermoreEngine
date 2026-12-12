@@ -187,7 +187,7 @@ async function registerPluginAsync(
         instanceId: options.instanceId,
         placeName: options.placeName ?? 'TestPlace',
         state: options.state ?? 'Edit',
-        capabilities: options.capabilities ?? ['execute'],
+        capabilities: options.capabilities ?? ['invokeAction'],
       },
     })
   );
@@ -293,7 +293,7 @@ describe('Host-client integration', { timeout: 10_000 }, () => {
       placeName: 'TestPlace',
       pluginVersion: '0.7.0',
       state: 'Edit',
-      capabilities: ['execute'],
+      capabilities: ['invokeAction'],
     });
 
     const event = await eventPromise;
@@ -359,7 +359,7 @@ describe('Host-client integration', { timeout: 10_000 }, () => {
       placeName: 'TestPlace',
       pluginVersion: '0.7.0',
       state: 'Edit',
-      capabilities: ['execute'],
+      capabilities: ['invokeAction'],
     });
 
     await connectedPromise;

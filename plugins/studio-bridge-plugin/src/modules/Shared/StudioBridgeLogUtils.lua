@@ -21,7 +21,7 @@ StudioBridgeLogUtils._isVerbose = false
 
 --[=[
 	Sets whether diagnostic output is printed. The bridge sends this with every
-	`syncActions`, so it follows the --verbose flag of the current command.
+	`listPlugins`, so it follows the --verbose flag of the current command.
 ]=]
 function StudioBridgeLogUtils.setVerbose(isVerbose: boolean)
 	StudioBridgeLogUtils._isVerbose = isVerbose

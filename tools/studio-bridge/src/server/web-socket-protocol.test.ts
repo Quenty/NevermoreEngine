@@ -122,7 +122,7 @@ describe('decodePluginMessage', () => {
         instanceId: 'inst-abc',
         placeName: 'TestPlace',
         state: 'Edit',
-        capabilities: ['execute', 'queryState'],
+        capabilities: ['invokeAction', 'listPlugins'],
       },
     };
 
@@ -138,7 +138,7 @@ describe('decodePluginMessage', () => {
           placeFile: undefined,
           state: 'Edit',
           pid: undefined,
-          capabilities: ['execute', 'queryState'],
+          capabilities: ['invokeAction', 'listPlugins'],
         },
       });
     });
@@ -659,27 +659,6 @@ describe('decodePluginMessage (recordings)', () => {
     );
   });
 
-  it('decodes a watched sample request without a duration', () => {
-    const watch = { id: 'w', wait: 0.5 };
-    const msg = roundTripServer({
-      type: 'sampleInstances',
-      sessionId: 'sess-1',
-      requestId: 'req-1',
-      payload: { watch },
-    });
-    expect((msg as any).payload.watch).toEqual(watch);
-    expect((msg as any).payload.duration).toBeUndefined();
-
-    expect(
-      roundTripServer({
-        type: 'sampleInstances',
-        sessionId: 'sess-1',
-        requestId: 'req-1',
-        payload: {},
-      })
-    ).toBeNull();
-  });
-
   it('rejects a malformed sample row', () => {
     expect(sampleResult({ rows: [{ ...row, value: { x: 1 } }] })).toBeNull();
     expect(sampleResult({ rows: [{ ...row, path: 3 }] })).toBeNull();
@@ -703,23 +682,45 @@ describe('decodePluginMessage (recordings)', () => {
 
 describe('encodeMessage / decodeServerMessage', () => {
   describe('basic messages', () => {
-    it('round-trips execute without requestId', () => {
+    it('round-trips invokeAction without requestId', () => {
       const msg: ServerMessage = {
-        type: 'execute',
+        type: 'invokeAction',
         sessionId: 'sess-1',
-        payload: { script: 'print("hi")' },
+        payload: {
+          pluginId: '@quenty/studio-bridge-actions-plugin',
+          name: 'execute',
+          payload: { script: 'print("hi")' },
+        },
       };
       expect(roundTripServer(msg)).toEqual(msg);
     });
 
-    it('round-trips execute with requestId', () => {
+    it('round-trips invokeAction with requestId', () => {
       const msg: ServerMessage = {
-        type: 'execute',
+        type: 'invokeAction',
         sessionId: 'sess-1',
         requestId: 'req-99',
-        payload: { script: 'print("hi")' },
+        payload: {
+          pluginId: 'my-plugin',
+          name: 'Count',
+          payload: { root: 'Workspace', nested: { ok: true } },
+        },
       };
       expect(roundTripServer(msg)).toEqual(msg);
+    });
+
+    it('returns null for an invokeAction without a plugin, name or payload', () => {
+      for (const payload of [
+        { name: 'execute', payload: {} },
+        { pluginId: 'p', payload: {} },
+        { pluginId: 'p', name: 'execute' },
+      ]) {
+        expect(
+          decodeServerMessage(
+            JSON.stringify({ type: 'invokeAction', sessionId: 's', payload })
+          )
+        ).toBeNull();
+      }
     });
 
     it('round-trips shutdown', () => {
@@ -729,173 +730,6 @@ describe('encodeMessage / decodeServerMessage', () => {
         payload: {} as Record<string, never>,
       };
       expect(roundTripServer(msg)).toEqual(msg);
-    });
-  });
-
-  describe('queryState', () => {
-    it('round-trips queryState', () => {
-      const msg: ServerMessage = {
-        type: 'queryState',
-        sessionId: 'sess-1',
-        requestId: 'req-10',
-        payload: {} as Record<string, never>,
-      };
-      expect(roundTripServer(msg)).toEqual(msg);
-    });
-
-    it('returns null without requestId', () => {
-      expect(
-        decodeServerMessage(
-          JSON.stringify({
-            type: 'queryState',
-            sessionId: 'sess-1',
-            payload: {},
-          })
-        )
-      ).toBeNull();
-    });
-  });
-
-  describe('captureScreenshot', () => {
-    it('round-trips captureScreenshot with format', () => {
-      const msg: ServerMessage = {
-        type: 'captureScreenshot',
-        sessionId: 'sess-1',
-        requestId: 'req-11',
-        payload: { format: 'png' },
-      };
-      expect(roundTripServer(msg)).toEqual(msg);
-    });
-
-    it('round-trips captureScreenshot without format', () => {
-      const msg: ServerMessage = {
-        type: 'captureScreenshot',
-        sessionId: 'sess-1',
-        requestId: 'req-11',
-        payload: {},
-      };
-      const decoded = roundTripServer(msg);
-      expect(decoded).not.toBeNull();
-      expect(decoded!.type).toBe('captureScreenshot');
-      expect((decoded as any).payload.format).toBeUndefined();
-    });
-
-    it('returns null without requestId', () => {
-      expect(
-        decodeServerMessage(
-          JSON.stringify({
-            type: 'captureScreenshot',
-            sessionId: 'sess-1',
-            payload: {},
-          })
-        )
-      ).toBeNull();
-    });
-  });
-
-  describe('inspectInstance', () => {
-    it('round-trips inspectInstance with all options', () => {
-      const msg: ServerMessage = {
-        type: 'inspectInstance',
-        sessionId: 'sess-1',
-        requestId: 'req-12',
-        payload: {
-          root: 'Workspace',
-          query: 'Door',
-          selector: 'Part',
-          selection: false,
-          depth: 2,
-          properties: true,
-          attributes: true,
-        },
-      };
-      expect(roundTripServer(msg)).toEqual(msg);
-    });
-
-    it('round-trips inspectInstance with no options, for the top level', () => {
-      const decoded = roundTripServer({
-        type: 'inspectInstance',
-        sessionId: 'sess-1',
-        requestId: 'req-12',
-        payload: {},
-      });
-      expect(decoded).not.toBeNull();
-      expect((decoded as any).payload.query).toBeUndefined();
-    });
-
-    it('returns null without requestId', () => {
-      expect(
-        decodeServerMessage(
-          JSON.stringify({
-            type: 'inspectInstance',
-            sessionId: 'sess-1',
-            payload: { query: 'Workspace' },
-          })
-        )
-      ).toBeNull();
-    });
-  });
-
-  describe('exportInstances / importInstances', () => {
-    it('round-trips exportInstances', () => {
-      const msg: ServerMessage = {
-        type: 'exportInstances',
-        sessionId: 'sess-1',
-        requestId: 'req-1',
-        payload: { paths: ['Workspace.Map', 'Lighting'] },
-      };
-      expect(roundTripServer(msg)).toEqual(msg);
-    });
-
-    it('round-trips importInstances', () => {
-      const msg: ServerMessage = {
-        type: 'importInstances',
-        sessionId: 'sess-1',
-        requestId: 'req-1',
-        payload: { data: 'PHJvYmxveCE=', parentPath: 'Workspace' },
-      };
-      expect(roundTripServer(msg)).toEqual(msg);
-    });
-  });
-
-  describe('queryLogs', () => {
-    it('round-trips queryLogs with all options', () => {
-      const msg: ServerMessage = {
-        type: 'queryLogs',
-        sessionId: 'sess-1',
-        requestId: 'req-13',
-        payload: {
-          count: 50,
-          direction: 'tail',
-          levels: ['Error', 'Warning'],
-          includeInternal: true,
-        },
-      };
-      expect(roundTripServer(msg)).toEqual(msg);
-    });
-
-    it('round-trips queryLogs with empty payload', () => {
-      const msg: ServerMessage = {
-        type: 'queryLogs',
-        sessionId: 'sess-1',
-        requestId: 'req-13',
-        payload: {},
-      };
-      const decoded = roundTripServer(msg);
-      expect(decoded).not.toBeNull();
-      expect(decoded!.type).toBe('queryLogs');
-    });
-
-    it('returns null without requestId', () => {
-      expect(
-        decodeServerMessage(
-          JSON.stringify({
-            type: 'queryLogs',
-            sessionId: 'sess-1',
-            payload: {},
-          })
-        )
-      ).toBeNull();
     });
   });
 
@@ -997,6 +831,151 @@ describe('decodeServerMessage (malformed)', () => {
       decodeServerMessage(
         JSON.stringify({ type: 'unknown', sessionId: 's', payload: {} })
       )
+    ).toBeNull();
+  });
+});
+
+describe('managed plugin messages', () => {
+  it('round-trips installPlugin, uninstallPlugin and listPlugins', () => {
+    const messages: ServerMessage[] = [
+      {
+        type: 'installPlugin',
+        sessionId: 'sess-1',
+        requestId: 'req-1',
+        payload: { pluginId: 'my-plugin', hash: 'abc', data: 'PHJvYmxveCE=' },
+      },
+      {
+        type: 'uninstallPlugin',
+        sessionId: 'sess-1',
+        requestId: 'req-2',
+        payload: { pluginId: 'my-plugin' },
+      },
+      {
+        type: 'listPlugins',
+        sessionId: 'sess-1',
+        requestId: 'req-3',
+        payload: {},
+      },
+      {
+        type: 'listPlugins',
+        sessionId: 'sess-1',
+        requestId: 'req-4',
+        payload: { verbose: true },
+      },
+      {
+        type: 'installScript',
+        sessionId: 'sess-1',
+        requestId: 'req-5',
+        payload: {
+          pluginId: 'my-plugin',
+          name: 'Tools',
+          hash: 'def',
+          source: 'return 1',
+        },
+      },
+      {
+        type: 'removeScript',
+        sessionId: 'sess-1',
+        requestId: 'req-6',
+        payload: { pluginId: 'my-plugin', name: 'Tools' },
+      },
+    ];
+    for (const msg of messages) {
+      expect(roundTripServer(msg)).toEqual(msg);
+    }
+  });
+
+  it('decodes the results', () => {
+    const results = [
+      {
+        type: 'installPluginResult',
+        sessionId: 'sess-1',
+        requestId: 'req-1',
+        payload: { pluginId: 'my-plugin', hash: 'abc', skipped: false },
+      },
+      {
+        type: 'uninstallPluginResult',
+        sessionId: 'sess-1',
+        requestId: 'req-2',
+        payload: { pluginId: 'my-plugin', uninstalled: true },
+      },
+      {
+        type: 'listPluginsResult',
+        sessionId: 'sess-1',
+        requestId: 'req-3',
+        payload: {
+          plugins: [
+            {
+              pluginId: 'my-plugin',
+              hash: 'abc',
+              definitions: [
+                {
+                  Name: 'Count',
+                  Description: 'Counts parts',
+                  Args: [
+                    { Type: 'string', Name: 'Class', Description: 'Class' },
+                  ],
+                },
+              ],
+              scripts: [{ name: 'Tools', hash: 'def' }],
+            },
+          ],
+        },
+      },
+      {
+        type: 'installScriptResult',
+        sessionId: 'sess-1',
+        requestId: 'req-4',
+        payload: {
+          pluginId: 'my-plugin',
+          name: 'Tools',
+          hash: 'def',
+          skipped: false,
+        },
+      },
+      {
+        type: 'removeScriptResult',
+        sessionId: 'sess-1',
+        requestId: 'req-5',
+        payload: { pluginId: 'my-plugin', name: 'Tools', removed: true },
+      },
+      {
+        type: 'actionResult',
+        sessionId: 'sess-1',
+        requestId: 'req-6',
+        payload: { returnValues: ['Hello', 2] },
+      },
+    ];
+    for (const msg of results) {
+      expect(roundTripPlugin(msg)).toEqual(msg);
+    }
+  });
+
+  it('reads no added files from a host that sends none', () => {
+    const decoded = roundTripPlugin({
+      type: 'listPluginsResult',
+      sessionId: 'sess-1',
+      requestId: 'req-3',
+      payload: {
+        plugins: [{ pluginId: 'my-plugin', hash: 'abc', definitions: [] }],
+      },
+    });
+
+    expect(decoded?.payload).toEqual({
+      plugins: [
+        { pluginId: 'my-plugin', hash: 'abc', definitions: [], scripts: [] },
+      ],
+    });
+  });
+
+  it('rejects a listed plugin without a hash', () => {
+    expect(
+      roundTripPlugin({
+        type: 'listPluginsResult',
+        sessionId: 'sess-1',
+        requestId: 'req-3',
+        payload: { plugins: [{ pluginId: 'my-plugin', definitions: [] }] },
+      })
     ).toBeNull();
   });
 });

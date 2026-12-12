@@ -27,7 +27,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   'playtest player': 'List, add and remove the players of a multiplayer test',
   process: 'Open and manage Studio',
   plugin: 'Manage the bridge plugin',
-  action: 'Invoke a Studio action',
+  action: 'Run actions managed plugins register',
   linux: 'Linux/Wine environment management',
 };
 

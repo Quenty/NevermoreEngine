@@ -11,17 +11,14 @@
         "jest.config": {
           "$path": "jest.config.lua"
         },
-        "plugin": {
+        "build-scripts": {
           "$className": "Folder",
-          "ActionRouter": {
-            "$path": "../../../plugins/studio-bridge-plugin/src/modules/Shared/ActionRouter.lua"
+          "ManagedPluginScriptUtils": {
+            "$path": "../build-scripts/ManagedPluginScriptUtils.lua"
           },
-          "MessageBuffer": {
-            "$path": "../../../plugins/studio-bridge-plugin/src/modules/Shared/MessageBuffer.lua"
+          "ManagedPluginScriptUtils.spec": {
+            "$path": "../build-scripts/ManagedPluginScriptUtils.spec.lua"
           }
-        },
-        "commands": {
-          "$path": "../src/commands"
         },
         "node_modules": {
           "$className": "Folder",

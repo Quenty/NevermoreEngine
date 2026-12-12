@@ -35,6 +35,11 @@ vi.mock('../plugin/plugin-injector.js', () => ({
   })),
 }));
 
+vi.mock('../plugin/actions-plugin.js', () => ({
+  ACTIONS_PLUGIN_ID: '@quenty/studio-bridge-actions-plugin',
+  ensureActionsPluginAsync: vi.fn(async () => {}),
+}));
+
 vi.mock('../process/studio-process-manager.js', () => ({
   launchStudioAsync: vi.fn(async () => ({
     process: { pid: 12345 },
@@ -67,7 +72,7 @@ async function connectAndHandshake(
         instanceId: 'inst-1',
         placeName: 'TestPlace',
         state: 'Edit',
-        capabilities: ['execute', 'queryState'],
+        capabilities: ['invokeAction', 'listPlugins'],
       },
     })
   );
@@ -222,9 +227,12 @@ describe('StudioBridgeServer', () => {
             const data = JSON.parse(
               typeof raw === 'string' ? raw : raw.toString('utf-8')
             );
-            if (data.type === 'execute') {
+            if (
+              data.type === 'invokeAction' &&
+              data.payload.name === 'execute'
+            ) {
               resolve({
-                script: data.payload.script,
+                script: data.payload.payload.script,
                 sessionId: data.sessionId,
               });
             }
@@ -270,7 +278,8 @@ describe('StudioBridgeServer', () => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'execute') resolve();
+          if (data.type === 'invokeAction' && data.payload.name === 'execute')
+            resolve();
         });
       });
 
@@ -301,7 +310,8 @@ describe('StudioBridgeServer', () => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'execute') resolve();
+          if (data.type === 'invokeAction' && data.payload.name === 'execute')
+            resolve();
         });
       });
 
@@ -350,7 +360,8 @@ describe('StudioBridgeServer', () => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'execute') resolve();
+          if (data.type === 'invokeAction' && data.payload.name === 'execute')
+            resolve();
         });
       });
 
@@ -396,7 +407,8 @@ describe('StudioBridgeServer', () => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'execute') resolve();
+          if (data.type === 'invokeAction' && data.payload.name === 'execute')
+            resolve();
         });
       });
 
@@ -432,7 +444,10 @@ describe('StudioBridgeServer', () => {
             const data = JSON.parse(
               typeof raw === 'string' ? raw : raw.toString('utf-8')
             );
-            if (data.type === 'execute') {
+            if (
+              data.type === 'invokeAction' &&
+              data.payload.name === 'execute'
+            ) {
               client!.off('message', handler);
               resolve();
             }
@@ -488,7 +503,8 @@ describe('StudioBridgeServer', () => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'execute') resolve();
+          if (data.type === 'invokeAction' && data.payload.name === 'execute')
+            resolve();
         });
       });
 
@@ -583,7 +599,8 @@ describe('StudioBridgeServer', () => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'execute') resolve();
+          if (data.type === 'invokeAction' && data.payload.name === 'execute')
+            resolve();
         });
       });
 
@@ -624,9 +641,9 @@ describe('StudioBridgeServer', () => {
     }) {
       const sessionId = options?.sessionId ?? 'v2-action-session';
       const capabilities = options?.capabilities ?? [
-        'execute',
-        'queryState',
-        'captureScreenshot',
+        'invokeAction',
+        'listPlugins',
+        'installPlugin',
       ];
 
       const srv = new StudioBridgeServer({
@@ -664,18 +681,18 @@ describe('StudioBridgeServer', () => {
       return { server: srv, client: ws, port, sessionId };
     }
 
-    it('sends queryState action and resolves with stateResult', async () => {
+    it('sends listPlugins and resolves with listPluginsResult', async () => {
       const ready = await createV2ReadyServer();
       server = ready.server;
       client = ready.client;
 
-      // Listen for the queryState action from the server
+      // Listen for the listPlugins request from the server
       const actionPromise = new Promise<Record<string, unknown>>((resolve) => {
         client!.on('message', (raw) => {
           const data = JSON.parse(
             typeof raw === 'string' ? raw : raw.toString('utf-8')
           );
-          if (data.type === 'queryState') {
+          if (data.type === 'listPlugins') {
             resolve(data);
           }
         });
@@ -683,53 +700,47 @@ describe('StudioBridgeServer', () => {
 
       // Perform the action
       const resultPromise = server.performActionAsync({
-        type: 'queryState',
+        type: 'listPlugins',
         payload: {},
       });
 
-      // Wait for the queryState message to arrive at the mock plugin
-      const queryMsg = await actionPromise;
-      expect(queryMsg.type).toBe('queryState');
-      expect(queryMsg.sessionId).toBe(ready.sessionId);
-      expect(typeof queryMsg.requestId).toBe('string');
+      // Wait for the listPlugins message to arrive at the mock plugin
+      const listMsg = await actionPromise;
+      expect(listMsg.type).toBe('listPlugins');
+      expect(listMsg.sessionId).toBe(ready.sessionId);
+      expect(typeof listMsg.requestId).toBe('string');
 
       // Respond from the mock plugin
       client!.send(
         JSON.stringify({
-          type: 'stateResult',
+          type: 'listPluginsResult',
           sessionId: ready.sessionId,
-          requestId: queryMsg.requestId,
-          payload: {
-            state: 'Edit',
-            placeId: 12345,
-            placeName: 'ActionTestPlace',
-            gameId: 67890,
-          },
+          requestId: listMsg.requestId,
+          payload: { plugins: [] },
         })
       );
 
       const result = await resultPromise;
-      expect(result.type).toBe('stateResult');
-      expect((result as any).payload.state).toBe('Edit');
-      expect((result as any).payload.placeId).toBe(12345);
+      expect(result.type).toBe('listPluginsResult');
+      expect((result as any).payload.plugins).toEqual([]);
     });
 
     it('rejects when plugin does not support requested capability', async () => {
-      // Connect with only 'execute' capability — no 'queryState'
-      const ready = await createV2ReadyServer({ capabilities: ['execute'] });
+      // Connect with only 'heartbeat' capability — no 'listPlugins'
+      const ready = await createV2ReadyServer({ capabilities: ['heartbeat'] });
       server = ready.server;
       client = ready.client;
 
       await expect(
-        server.performActionAsync({ type: 'queryState', payload: {} })
-      ).rejects.toThrow('Plugin does not support capability: queryState');
+        server.performActionAsync({ type: 'listPlugins', payload: {} })
+      ).rejects.toThrow('Plugin does not support capability: listPlugins');
     });
 
     it('rejects when server is not in ready state', async () => {
       server = new StudioBridgeServer({ placePath: '/fake/place.rbxl' });
 
       await expect(
-        server.performActionAsync({ type: 'queryState', payload: {} })
+        server.performActionAsync({ type: 'listPlugins', payload: {} })
       ).rejects.toThrow(
         "Cannot perform action: expected state 'ready', got 'idle'"
       );

@@ -17,6 +17,11 @@ import { tryExecuteLuauAsync } from '../../../roblox-mcp/index.js';
 import { resolveStudioMcpTargetAsync } from '../../shared/studio-mcp-target.js';
 import type { SerializedReturnValue } from '../../../server/web-socket-protocol.js';
 import { invalidInput } from '../../../messages/studio-bridge-error.js';
+import {
+  ensureManagedPluginAsync,
+  findCodeParentAsync,
+  resolvePluginReferenceAsync,
+} from '../../plugin/managed-plugins.js';
 
 export interface ExecOptions {
   scriptContent: string;
@@ -26,6 +31,10 @@ export interface ExecOptions {
   /** Passed to the script as buffers in `...`, before `args`. */
   inputs?: Buffer[];
   runAs?: RunAs;
+  /** Run the code as one of this installed managed plugin's Scripts. */
+  pluginId?: string;
+  /** Where in that plugin's tree the Script goes; its root by default. */
+  parentPath?: string[];
 }
 
 export interface ExecResult {
@@ -59,6 +68,7 @@ interface ConsoleExecArgs {
   scriptArgs?: string[];
   input?: string[];
   runAs?: RunAs;
+  plugin?: string;
 }
 
 /**
@@ -72,7 +82,17 @@ export async function execHandlerAsync(
   if (options.runAs === 'mcp') {
     return execThroughMcpAsync(session, options, connection);
   }
-  const result = options.runAs
+  const result = options.pluginId
+    ? await session.execAsync(
+        options.scriptContent,
+        options.timeout,
+        options.args,
+        options.inputs,
+        options.runAs,
+        options.pluginId,
+        options.parentPath
+      )
+    : options.runAs
     ? await session.execAsync(
         options.scriptContent,
         options.timeout,
@@ -262,6 +282,10 @@ export const execCommand = defineCommand<ConsoleExecArgs, ExecResult>({
         "Where the code runs: plugin (our plugin, its own copy of modules), game (an ordinary script in a running playtest, so require returns the game's modules) or mcp (Studio's MCP sandbox). Default: plugin where there is one, else game",
       choices: ['plugin', 'game', 'mcp'],
     }),
+    plugin: arg.option({
+      description:
+        "Run the code as one of a managed plugin's Scripts, so require resolves through that plugin's loader: a Rojo project folder (installed, or reloaded if its build changed), an installed plugin's id, or no value to find the project from --file. Edit only",
+    }),
     scriptArgs: arg.passthrough({
       description:
         'Arguments after --, passed to the script as ... (all strings)',
@@ -275,16 +299,41 @@ export const execCommand = defineCommand<ConsoleExecArgs, ExecResult>({
     const { scriptContent } = await resolveScriptContentAsync(args);
     const inputs = await readInputFilesAsync(args.input);
 
-    return execHandlerAsync(
+    if (args.plugin === undefined) {
+      return execHandlerAsync(
+        session,
+        {
+          scriptContent,
+          timeout: args.scriptTimeout,
+          args: args.scriptArgs,
+          inputs,
+          runAs: args.runAs,
+        },
+        connection
+      );
+    }
+
+    if (args.runAs) {
+      throw invalidInput(
+        '--plugin runs the code in a managed plugin, so it takes no --run-as.',
+        'Drop --run-as, or drop --plugin.'
+      );
+    }
+    const reference = await resolvePluginReferenceAsync(args.plugin, args.file);
+    const { pluginId, install } = await ensureManagedPluginAsync(
       session,
-      {
-        scriptContent,
-        timeout: args.scriptTimeout,
-        args: args.scriptArgs,
-        inputs,
-        runAs: args.runAs,
-      },
-      connection
+      reference
     );
+    const result = await execHandlerAsync(session, {
+      scriptContent,
+      timeout: args.scriptTimeout,
+      args: args.scriptArgs,
+      inputs,
+      pluginId,
+      parentPath: await findCodeParentAsync(reference, args.file),
+    });
+    return install && install.status !== 'unchanged'
+      ? { ...result, summary: `${install.summary} ${result.summary}` }
+      : result;
   },
 });

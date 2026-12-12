@@ -34,7 +34,7 @@ Persistent WebSocket bridge between Node.js and Roblox Studio. Install a plugin 
 
 **Host** — A single process binds port 38741, accepts plugin and client connections, and tracks sessions. A command that finds no host starts `studio-bridge serve` in the background and connects to it (see [`serve`](#serve)); with `--no-autohost` it hosts in its own process instead.
 
-**Plugin** — A persistent Roblox Studio plugin that discovers the host by polling `GET /health`, then connects via WebSocket. Survives Studio restarts. Actions are pushed dynamically over the wire on connect.
+**Plugin** — A persistent Roblox Studio plugin that discovers the host by polling `GET /health`, then connects via WebSocket. Survives Studio restarts. The actions run as a [managed plugin](docs/managed-plugins.md) that the CLI installs into each Edit session the first time it needs one.
 
 **Client** — CLI commands connect as clients when a host is already running. Actions are relayed through the host to the target plugin.
 
@@ -66,6 +66,7 @@ Execution:
   explorer <command>     Inspect, search and modify the DataModel
   viewport <command>     Screenshots and camera control
   playtest <command>     Control play test sessions
+  action <command>       Run actions managed plugins register
 
 Infrastructure:
   process <command>      Open and manage Studio
@@ -82,6 +83,8 @@ studio-bridge console exec --file test.lua
 studio-bridge console exec 'return game.PlaceId' --format json
 studio-bridge console exec -f spawn-npc.lua -- Goblin 3
 studio-bridge console exec -f load-map.lua --input europe-15m.json.zst -- europe
+studio-bridge console exec --plugin plugins/my-plugin 'return require(script.Parent.loader).load(script)("Greeter").greet(...)' -- world
+studio-bridge console exec --plugin -f plugins/my-plugin/scripts/try-it.lua
 ```
 
 | Option | Alias | Description |
@@ -92,6 +95,7 @@ studio-bridge console exec -f load-map.lua --input europe-15m.json.zst -- europe
 | `--script-timeout` | — | Cancel the script after this many milliseconds (default: 120000) |
 | `--allow-edit` | — | Change Edit even while a playtest of it runs |
 | `--input <file>` | — | Send a file with the script, which receives it as a `buffer` in `...` before any args (`local data, region = ...`). Repeat for more files, up to 192 MiB in all |
+| `--plugin [path]` | — | Run the code inside a [managed plugin](#managed-plugins) (see below) |
 | `-- <args..>` | — | Passed to the script as `...`, as strings (`local name, count = ...`) |
 
 Output includes everything logged while the script runs, including prints from modules it requires and from threads it starts. A runtime error comes with a traceback. A script that runs past `--script-timeout` is cancelled, so the scripts queued behind it still run. While a playtest is running, `exec` on Edit is refused, since the playtest runs a copy and would not see the change; target the playtest with `--context server` or `--context client` instead.
@@ -105,6 +109,8 @@ Output includes everything logged while the script runs, including prints from m
 | `mcp` | Studio's MCP Assistant sandbox | refused for the game's own modules | wherever Studio's MCP server reaches that Studio; takes no args or `--input` |
 
 Without `--run-as` the code runs in the plugin, or, in a playtest Studio loads no plugins into, as game code in the bridge planted there, which only runs code compiled when the playtest started. A plugin that does load into the playtest replaces that bridge.
+
+`--plugin` runs the code as one more of a managed plugin's Scripts. A `--file` inside the project runs where that file sits in the built tree, beside the module it builds into; inline code runs at the root of the tree. So `require` resolves through that plugin's own loader and `node_modules` the way its code does, and `plugin` is a stand-in of its own whose `Unloading` fires when the run ends. It takes a Rojo project folder, which is installed first, or reloaded if its build changed; the id of a plugin `plugin list` shows; or no value, to find the project from `--file` (the nearest folder above the file with a `default.project.json`). Put the path right after `--plugin`, since a value there is read as the path. It runs in Edit only, takes no `--run-as`, and can't target studio-bridge's own actions. Args, `--input`, return values, output and `--script-timeout` work as without it.
 
 ### `console logs`
 
@@ -378,7 +384,7 @@ Starts a playtest through `StudioTestService` in the open Studio. `--mode play` 
 
 `playtest start` leaves the playtest running, so other commands can target it with `--context server` or `--context client`. `playtest restart` stops it and starts a new one in the same mode, picking up code changed since it started; with none running, it starts one. `playtest stop` ends it.
 
-A playtest's sessions are the studio-bridge plugin, which Studio only loads into a playtest with **Load user plugins on playtest** on. With it off, the edit plugin plants a copy of itself into the playtest as ordinary scripts: a Script for the server and, in play mode, a LocalScript that every player's client runs, so the server and client sessions still connect and `start`, `restart`, `stop`, `playtest player`, `console logs` and the other actions all work. Without plugin permissions those sessions can't compile code, so they only run the code `playtest run` gave them when the playtest started, and `console exec` with new code asks for the setting. With the setting on, nothing is planted, and the plugin is the playtest's sessions.
+A playtest's sessions are the studio-bridge plugin, which Studio only loads into a playtest with **Load user plugins on playtest** on. With it off, the edit plugin plants a copy of itself into the playtest as ordinary scripts: a Script for the server and, in play mode, a LocalScript that every player's client runs, so the server and client sessions still connect and `start`, `restart`, `stop`, `playtest player`, `console logs` and the other actions all work. Without plugin permissions those sessions can't compile code, so they only run the code `playtest run` gave them when the playtest started, and `console exec` with new code asks for the setting. With the setting on, only the actions are planted, and the plugin is the playtest's sessions.
 
 Playtests need the current plugin: plugin sessions register with the playtest's id, and a planted session is a copy of the edit plugin. An outdated one is handled as on any other command (see [`plugin install`](#plugin-install--plugin-uninstall)).
 
@@ -419,6 +425,57 @@ When a Studio runs an outdated plugin, a command that needs it:
 
 A playtest's sessions keep their plugin until the playtest restarts, and a Studio behind `--remote` needs the install on its own machine.
 
+### Managed plugins
+
+```bash
+studio-bridge plugin install plugins/my-plugin --managed
+studio-bridge plugin list
+studio-bridge plugin uninstall plugins/my-plugin --managed
+```
+
+`--managed` builds a Rojo project (its `default.project.json`) and runs it in one Studio's Edit session the way Studio runs an installed plugin, until it's uninstalled or Studio closes. It installs under its `package.json` name, or its folder's name. Installing an unchanged build does nothing; a changed one reloads, firing the old copy's `plugin.Unloading` first. `plugin uninstall --managed` takes the project folder or the name `plugin list` shows, and `plugin list` shows each managed plugin with the actions it registered through `StudioBridgeRegistry`.
+
+Its scripts get a stand-in `plugin`, which is a table rather than the `Plugin` instance. [Managed plugins](docs/managed-plugins.md) covers how they run.
+
+### `action run` / `action list` / `action remove`
+
+```bash
+studio-bridge action run --plugin plugins/my-plugin -f plugins/my-plugin/Tools.lua Greet -- world
+studio-bridge action run Greet -- again
+studio-bridge action list
+studio-bridge action remove --plugin plugins/my-plugin Tools.lua
+```
+
+An action is a function a managed plugin registers with `StudioBridgeRegistry`, from `@quenty/studio-bridge-utils`:
+
+```lua
+local registry = StudioBridgeRegistry.new(plugin)
+
+registry:RegisterAction({
+	Name = "Greet",
+	Description = "Says hello",
+	Args = {},
+}, function(_context, name)
+	return `Hello, {name}!`
+end)
+
+plugin.Unloading:Connect(function()
+	registry:Destroy()
+end)
+```
+
+`action run` calls it with the `--input` files as buffers, then the args after `--` as strings, and prints what it returns the way `console exec` does. `-f` first adds the file to the plugin, as one more of its Scripts at the root of its tree with its own `plugin`. The file runs once and stays, keeping its state between calls, until a changed file with the same name replaces it (the old one's `plugin.Unloading` fires first), `action remove` takes it out, or the plugin unloads. An unchanged file isn't sent again.
+
+| Option | Alias | Description |
+|--------|-------|-------------|
+| `--plugin [path]` | — | The plugin, read as for `console exec --plugin`: a project folder (installed, or reloaded if its build changed), an installed plugin's id, or no value to find the project from `-f`. Without it, `-f`'s project, else the one plugin that registered the action |
+| `--file` | `-f` | A file that registers actions, added to the plugin first |
+| `--input <file>` | — | A file passed to the action as a `buffer`, before any args. Repeat for more files |
+| `--action-timeout` | — | Stop waiting for the action after this many milliseconds (default: 120000) |
+| `-- <args..>` | — | Passed to the action after its context, as strings |
+
+Without `-f`, the action must already be registered, by the plugin's own scripts or by an earlier `-f`. `action list` shows each plugin's actions with their arguments and descriptions, and the files `-f` added, and `--plugin` narrows it to one plugin. `action remove` takes the file, or the name `action list` shows, and needs `--plugin`. Actions run in Edit only.
+
 ### `serve`
 
 ```bash
@@ -456,7 +513,7 @@ Every command accepts `--format text|json` and `-o <file>`. Commands with tabula
 | `console logs` | `timestamp,level,body,repeats` |
 | `process list` | `sessionId,context,placeName,state,pid` |
 
-For `viewport record`, `-o` is a required directory. stdout carries only the result; progress and warnings go to stderr. Text output ends with a one-line summary, dim. For commands whose text is the payload you'd pipe (`console exec`, `console logs`, `process run`, `playtest run`), stdout carries only that payload and the summary goes to stderr, so `studio-bridge console exec 'return 1+1' | cat` prints `2`. With `--format json`, failures print `{"success": false, "error": ...}`, with a `code` when there is one (`INVALID_PAYLOAD` for a bad query, say), and exit with code 1, and warnings (an outdated CLI, or a Studio plugin older than the CLI) are kept in the result's `_warnings` field.
+For `viewport record`, `-o` is a required directory. stdout carries only the result; progress and warnings go to stderr. Text output ends with a one-line summary, dim. For commands whose text is the payload you'd pipe (`console exec`, `console logs`, `process run`, `playtest run`), stdout carries only that payload and the summary goes to stderr, so `studio-bridge console exec 'return 1+1' | cat` prints `2`. With `--format json`, failures print `{"success": false, "error": ...}`, with a `code` when there is one (`INVALID_PAYLOAD` for a bad query, say), and exit with code 1, and warnings (an outdated CLI, or a Studio plugin older than the CLI) are kept in the result's `_warnings` field, each as `{ code, message, fix }`.
 
 A single reply from Studio can carry up to 256 MiB. A larger one, such as a script returning a huge string, fails that request with `RESULT_TOO_LARGE` and leaves the connection and every other request alone.
 
@@ -493,6 +550,7 @@ pnpm test:integration  # End-to-end smoke test (requires Studio)
 ## Working on this package
 
 - [docs/playtest-bridge.md](docs/playtest-bridge.md): how a playtest gets a server session without Studio loading plugins into it, and what an ordinary playtest Script can and can't do.
+- [docs/managed-plugins.md](docs/managed-plugins.md): how a project runs in Studio as a managed plugin, and the rules that keep studio-bridge's own actions and a guest plugin's on the same path.
 - The Studio plugin is its own package, `plugins/studio-bridge-plugin`; see its README. Run `studio-bridge plugin install` after editing it.
 - Check what the published package ships with `npm pack --dry-run`.
 

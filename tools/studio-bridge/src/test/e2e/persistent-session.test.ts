@@ -8,9 +8,15 @@
  * multi-instance tracking.
  */
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { BridgeConnection } from '../../bridge/bridge-connection.js';
 import { MockPluginClient } from '../helpers/mock-plugin-client.js';
+
+// The actions plugin counts as installed, so each action is one round trip
+vi.mock('../../plugin/actions-plugin.js', () => ({
+  ACTIONS_PLUGIN_ID: '@quenty/studio-bridge-actions-plugin',
+  ensureActionsPluginAsync: vi.fn(async () => {}),
+}));
 
 describe('persistent session e2e', () => {
   const connections: BridgeConnection[] = [];
@@ -41,7 +47,7 @@ describe('persistent session e2e', () => {
       port: conn.port,
       instanceId: 'inst-register',
       placeName: 'RegisterPlace',
-      capabilities: ['execute', 'queryState'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
 
@@ -55,7 +61,7 @@ describe('persistent session e2e', () => {
     expect(sessions[0].sessionId).toBe(plugin.sessionId);
     expect(sessions[0].placeName).toBe('RegisterPlace');
     expect(sessions[0].instanceId).toBe('inst-register');
-    expect(sessions[0].capabilities).toEqual(['execute', 'queryState']);
+    expect(sessions[0].capabilities).toEqual(['invokeAction', 'listPlugins']);
   });
 
   it('server sends execute, plugin responds with scriptComplete', async () => {
@@ -69,7 +75,7 @@ describe('persistent session e2e', () => {
     const plugin = new MockPluginClient({
       port: conn.port,
       instanceId: 'inst-exec',
-      capabilities: ['execute', 'queryState'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
 
@@ -93,14 +99,18 @@ describe('persistent session e2e', () => {
     // Verify the plugin received a properly formed execute message by
     // sending one directly through the plugin's WebSocket.
     const executeMsg = {
-      type: 'execute',
+      type: 'invokeAction',
       sessionId: plugin.sessionId,
       requestId: 'test-req-1',
-      payload: { script: 'print("hello from e2e")' },
+      payload: {
+        pluginId: '@quenty/studio-bridge-actions-plugin',
+        name: 'execute',
+        payload: { script: 'print("hello from e2e")' },
+      },
     };
 
     // Listen for scriptComplete from plugin
-    plugin.waitForMessageAsync('execute', 2_000).catch(() => null);
+    plugin.waitForMessageAsync('invokeAction', 2_000).catch(() => null);
 
     // Send execute to plugin (simulating what the host would do)
     plugin.sendMessage(executeMsg);
@@ -110,7 +120,7 @@ describe('persistent session e2e', () => {
     // on the same connection, let's just verify the plugin is connected
     // and messages flow
     expect(plugin.isConnected).toBe(true);
-    expect(sessions[0].capabilities).toContain('execute');
+    expect(sessions[0].capabilities).toContain('invokeAction');
   });
 
   it('server sends queryState, plugin responds with stateResult', async () => {
@@ -124,7 +134,7 @@ describe('persistent session e2e', () => {
     const plugin = new MockPluginClient({
       port: conn.port,
       instanceId: 'inst-state',
-      capabilities: ['execute', 'queryState'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
 
@@ -144,7 +154,7 @@ describe('persistent session e2e', () => {
 
     const sessions = conn.listSessions();
     expect(sessions).toHaveLength(1);
-    expect(sessions[0].capabilities).toContain('queryState');
+    expect(sessions[0].capabilities).toContain('invokeAction');
   });
 
   it('plugin sends heartbeat, server accepts silently', async () => {
@@ -158,7 +168,7 @@ describe('persistent session e2e', () => {
     const plugin = new MockPluginClient({
       port: conn.port,
       instanceId: 'inst-hb',
-      capabilities: ['execute'],
+      capabilities: ['invokeAction'],
     });
     plugins.push(plugin);
 
@@ -271,7 +281,7 @@ describe('persistent session e2e', () => {
       port: conn.port,
       instanceId: 'inst-A',
       placeName: 'PlaceA',
-      capabilities: ['execute', 'queryState'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(pluginA);
 
@@ -279,7 +289,7 @@ describe('persistent session e2e', () => {
       port: conn.port,
       instanceId: 'inst-B',
       placeName: 'PlaceB',
-      capabilities: ['execute'],
+      capabilities: ['invokeAction'],
     });
     plugins.push(pluginB);
 
@@ -451,13 +461,9 @@ describe('persistent session e2e', () => {
     const plugin = new MockPluginClient({
       port: host.port,
       instanceId: 'inst-relay',
-      capabilities: ['execute', 'syncActions'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
-    plugin.autoRespond('syncActions', () => ({
-      type: 'syncActionsResult',
-      payload: { needed: [], installed: {} },
-    }));
     plugin.autoRespond('execute', () => ({
       type: 'scriptComplete',
       payload: { success: true, output: [], returnValues: [42] },
@@ -490,19 +496,15 @@ describe('persistent session e2e', () => {
     const plugin = new MockPluginClient({
       port: host.port,
       instanceId: 'inst-drain',
-      capabilities: ['execute', 'syncActions'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
-    plugin.autoRespond('syncActions', () => ({
-      type: 'syncActionsResult',
-      payload: { needed: [], installed: {} },
-    }));
     plugin.onAnyMessage((msg) => {
       if (msg.type === 'shutdown') {
         void plugin.disconnectAsync();
         return;
       }
-      if (msg.type !== 'execute') return;
+      if (msg.type !== 'invokeAction') return;
       setTimeout(() => {
         plugin.sendMessage({
           type: 'scriptComplete',
@@ -544,13 +546,9 @@ describe('persistent session e2e', () => {
     const plugin = new MockPluginClient({
       port: host.port,
       instanceId: 'inst-stuck',
-      capabilities: ['execute', 'syncActions'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
-    plugin.autoRespond('syncActions', () => ({
-      type: 'syncActionsResult',
-      payload: { needed: [], installed: {} },
-    }));
     plugin.onAnyMessage((msg) => {
       if (msg.type === 'shutdown') {
         void plugin.disconnectAsync();

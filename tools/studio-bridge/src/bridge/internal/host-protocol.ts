@@ -17,7 +17,7 @@ import type { SessionInfo, SessionContext, InstanceInfo } from '../types.js';
  * Raised when the host-client protocol changes, so a client can tell it is
  * relaying through an older host. Hosts before this field have none.
  */
-export const HOST_PROTOCOL_VERSION = 3;
+export const HOST_PROTOCOL_VERSION = 4;
 
 export interface HostEnvelope {
   type: 'host-envelope';
@@ -125,181 +125,60 @@ const ErrorCodeSchema = z.enum([
   'INTERNAL_ERROR',
 ]);
 
-const OutputLevelSchema = z.enum(['Print', 'Info', 'Warning', 'Error']);
-
-const InstanceQueryShape = {
-  root: z.string().optional(),
-  query: z.string().optional(),
-  selector: z.string().optional(),
-  grep: z.string().optional(),
-  luaPattern: z.boolean().optional(),
-  caseSensitive: z.boolean().optional(),
-};
-
-const RecordingOptionsShape = {
-  trigger: z.string().optional(),
-  duration: z.number(),
-  fps: z.number().optional(),
-  maxFrames: z.number().optional(),
-};
-
-const ViewportReadOptionsShape = {
-  region: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
-  scale: z.number().optional(),
-};
-
 const ServerMessageSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('execute'),
-    sessionId: z.string(),
-    requestId: z.string().optional(),
-    payload: z
-      .object({
-        script: z.string(),
-        timeoutMs: z.number().optional(),
-        args: z.array(z.string()).optional(),
-      })
-      .loose(),
-  }),
   z.object({
     type: z.literal('shutdown'),
     sessionId: z.string(),
     payload: z.object({}).loose(),
   }),
   z.object({
-    type: z.literal('queryState'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z.object({}).loose(),
-  }),
-  z.object({
-    type: z.literal('captureScreenshot'),
+    type: z.literal('installPlugin'),
     sessionId: z.string(),
     requestId: z.string(),
     payload: z
-      .object({
-        format: z.literal('png').optional(),
-        ...ViewportReadOptionsShape,
-      })
+      .object({ pluginId: z.string(), hash: z.string(), data: z.string() })
       .loose(),
   }),
   z.object({
-    type: z.literal('inspectInstance'),
+    type: z.literal('uninstallPlugin'),
+    sessionId: z.string(),
+    requestId: z.string(),
+    payload: z.object({ pluginId: z.string() }).loose(),
+  }),
+  z.object({
+    type: z.literal('installScript'),
     sessionId: z.string(),
     requestId: z.string(),
     payload: z
       .object({
-        ...InstanceQueryShape,
-        selection: z.boolean().optional(),
-        depth: z.number().optional(),
-        properties: z.boolean().optional(),
-        attributes: z.boolean().optional(),
-      })
-      .loose(),
-  }),
-  z.object({
-    type: z.literal('findInstances'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z
-      .object({
-        ...InstanceQueryShape,
-        limit: z.number().optional(),
-      })
-      .loose(),
-  }),
-  z.object({
-    type: z.literal('sampleInstances'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z
-      .object({
-        ...InstanceQueryShape,
-        ...RecordingOptionsShape,
-        duration: z.number().optional(),
-        properties: z.array(z.string()).optional(),
-        attributes: z.array(z.string()).optional(),
-        watch: z
-          .object({
-            id: z.string(),
-            wait: z.number().optional(),
-            stop: z.boolean().optional(),
-          })
-          .optional(),
-      })
-      .loose(),
-  }),
-  z.object({
-    type: z.literal('recordViewport'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z
-      .object({
-        ...RecordingOptionsShape,
-        ...ViewportReadOptionsShape,
-      })
-      .loose(),
-  }),
-  z.object({
-    type: z.literal('grepScripts'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z
-      .object({
-        ...InstanceQueryShape,
-        pattern: z.string(),
-        limit: z.number().optional(),
-      })
-      .loose(),
-  }),
-  z.object({
-    type: z.literal('exportInstances'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z.object({ paths: z.array(z.string()) }).loose(),
-  }),
-  z.object({
-    type: z.literal('importInstances'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z.object({ data: z.string(), parentPath: z.string() }).loose(),
-  }),
-  z.object({
-    type: z.literal('queryLogs'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z
-      .object({
-        count: z.number().optional(),
-        direction: z.enum(['head', 'tail']).optional(),
-        levels: z.array(OutputLevelSchema).optional(),
-        includeInternal: z.boolean().optional(),
-        since: z.number().optional(),
-        groupRepeats: z.boolean().optional(),
-      })
-      .loose(),
-  }),
-  z.object({
-    type: z.literal('registerAction'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z
-      .object({
+        pluginId: z.string(),
         name: z.string(),
+        hash: z.string(),
         source: z.string(),
-        hash: z.string().optional(),
-        responseType: z.string().optional(),
       })
       .loose(),
   }),
   z.object({
-    type: z.literal('syncActions'),
+    type: z.literal('removeScript'),
     sessionId: z.string(),
     requestId: z.string(),
+    payload: z.object({ pluginId: z.string(), name: z.string() }).loose(),
+  }),
+  z.object({
+    type: z.literal('listPlugins'),
+    sessionId: z.string(),
+    requestId: z.string(),
+    payload: z.object({ verbose: z.boolean().optional() }).loose(),
+  }),
+  z.object({
+    type: z.literal('invokeAction'),
+    sessionId: z.string(),
+    requestId: z.string().optional(),
     payload: z
       .object({
-        actions: z.record(z.string(), z.string()),
-        verbose: z.boolean().optional(),
+        pluginId: z.string(),
+        name: z.string(),
+        payload: z.object({}).loose(),
       })
       .loose(),
   }),
@@ -314,6 +193,7 @@ const ServerMessageSchema = z.discriminatedUnion('type', [
         bridgePort: z.number(),
         instanceId: z.string(),
         players: z.number().int().min(1).optional(),
+        plugins: z.array(z.string()).optional(),
         bridge: z
           .object({
             precompiled: z.array(z.string()),
@@ -322,32 +202,6 @@ const ServerMessageSchema = z.discriminatedUnion('type', [
           .optional(),
       })
       .loose(),
-  }),
-  z.object({
-    type: z.literal('endPlaytest'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z.object({}).loose(),
-  }),
-  z.object({
-    type: z.literal('playtestPlayers'),
-    sessionId: z.string(),
-    requestId: z.string(),
-    payload: z.discriminatedUnion('op', [
-      z.object({ op: z.literal('list') }),
-      z.object({
-        op: z.literal('add'),
-        count: z.number().int().min(1),
-        timeoutSec: z.number(),
-      }),
-      z.object({
-        op: z.literal('remove'),
-        kick: z.array(z.string()),
-        names: z.array(z.string()),
-        timeoutSec: z.number(),
-      }),
-      z.object({ op: z.literal('leave') }),
-    ]),
   }),
   z.object({
     type: z.literal('error'),

@@ -27,29 +27,33 @@ import type {
 } from './types.js';
 import { ActionTimeoutError, SessionDisconnectedError } from './types.js';
 import { StudioBridgeError } from '../messages/studio-bridge-error.js';
-import { warnUser } from '../messages/warn-user.js';
 import { RequestTimeoutError } from '../server/pending-request-map.js';
 import type {
-  FailedActionInfo,
   PluginMessage,
   ServerMessage,
   OutputLevel,
-  FindInstancesMessage,
-  InspectInstanceMessage,
+  FindInstancesRequest,
+  InspectInstanceRequest,
   InspectInstanceResultMessage,
   FindInstancesResultMessage,
-  SampleInstancesMessage,
+  SampleInstancesRequest,
   SampleInstancesResultMessage,
-  RecordViewportMessage,
+  RecordViewportRequest,
   RecordViewportResultMessage,
   ViewportReadOptions,
-  GrepScriptsMessage,
+  GrepScriptsRequest,
   GrepScriptsResultMessage,
+  InstallPluginResultMessage,
+  InstallScriptResultMessage,
+  ManagedPluginInfo,
+  RemoveScriptResultMessage,
+  UninstallPluginResultMessage,
 } from '../server/web-socket-protocol.js';
 import {
-  loadActionSourcesAsync,
-  type ActionSource,
-} from '../commands/framework/action-loader.js';
+  ACTIONS_PLUGIN_ID,
+  ensureActionsPluginAsync,
+  warnIfActionOutdatedAsync,
+} from '../plugin/actions-plugin.js';
 import { OutputHelper } from '@quenty/cli-output-helpers';
 import {
   formatInstanceMatches,
@@ -76,6 +80,11 @@ const DEFAULT_TIMEOUTS: Record<string, number> = {
   inspectInstance: 60_000,
   exportInstances: 60_000,
   importInstances: 60_000,
+  installPlugin: 60_000,
+  uninstallPlugin: 30_000,
+  installScript: 30_000,
+  removeScript: 10_000,
+  listPlugins: 10_000,
   findInstances: 60_000,
   sampleInstances: 30_000,
   recordViewport: 120_000,
@@ -142,6 +151,14 @@ export function pluginError(
   if (code === 'SESSION_MISMATCH') {
     return new SessionDisconnectedError(sessionId);
   }
+  if (code === 'UNKNOWN_PLUGIN') {
+    return new StudioBridgeError({
+      code: 'ACTIONS_NOT_RUNNING',
+      message: "studio-bridge's actions aren't running in this session.",
+      fix: "Run the command again. In a playtest, restart it with 'studio-bridge playtest restart'.",
+      cause: message,
+    });
+  }
   if (code === 'UNKNOWN_REQUEST') {
     return new StudioBridgeError({
       code: 'PLUGIN_OUTDATED',
@@ -164,10 +181,8 @@ function asSentence(message: string): string {
 export class BridgeSession extends EventEmitter {
   private _info: SessionInfo;
   private _handle: TransportHandle;
-  private _actionsReady = false;
-  private _actionSources: ActionSource[] | undefined;
-  private _outdated = new Map<string, string>();
-  private _warnedOutdated = new Set<string>();
+  private _actionsPluginReady: Promise<string | undefined> | undefined;
+  private _ignoresOutdatedActions = false;
 
   constructor(info: SessionInfo, handle: TransportHandle) {
     super();
@@ -206,7 +221,9 @@ export class BridgeSession extends EventEmitter {
     timeout?: number,
     args?: string[],
     inputs?: Buffer[],
-    runAs?: 'plugin' | 'game'
+    runAs?: 'plugin' | 'game',
+    pluginId?: string,
+    parentPath?: string[]
   ): Promise<ExecResult> {
     const inputBytes = (inputs ?? []).reduce((sum, b) => sum + b.length, 0);
     if (inputBytes > MAX_EXECUTE_INPUT_BYTES) {
@@ -221,26 +238,21 @@ export class BridgeSession extends EventEmitter {
       });
     }
 
-    this._assertConnected();
-    await this._ensureActionsAsync('execute');
-
     // The plugin cancels the script at the timeout and replies, so wait a
     // little longer than that for the reply
     const timeoutMs = timeout ?? DEFAULT_TIMEOUTS.execute;
-    const result = await this._sendAsync(
+    const result = await this._invokeAsync(
+      'execute',
       {
-        type: 'execute',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: {
-          script: code,
-          timeoutMs,
-          ...(args && args.length > 0 ? { args } : {}),
-          ...(inputs && inputs.length > 0
-            ? { inputs: inputs.map((input) => input.toString('base64')) }
-            : {}),
-          ...(runAs ? { runAs } : {}),
-        },
+        script: code,
+        timeoutMs,
+        ...(args && args.length > 0 ? { args } : {}),
+        ...(inputs && inputs.length > 0
+          ? { inputs: inputs.map((input) => input.toString('base64')) }
+          : {}),
+        ...(runAs ? { runAs } : {}),
+        ...(pluginId ? { pluginId } : {}),
+        ...(parentPath ? { parentPath } : {}),
       },
       timeoutMs + EXECUTE_REPLY_GRACE_MS
     );
@@ -249,18 +261,10 @@ export class BridgeSession extends EventEmitter {
   }
 
   async queryStateAsync(): Promise<StateResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('queryState');
-
-    const timeoutMs = DEFAULT_TIMEOUTS.queryState;
-    const result = await this._sendAsync(
-      {
-        type: 'queryState',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: {} as Record<string, never>,
-      },
-      timeoutMs
+    const result = await this._invokeAsync(
+      'queryState',
+      {},
+      DEFAULT_TIMEOUTS.queryState
     );
 
     if (result.type === 'stateResult') {
@@ -280,18 +284,10 @@ export class BridgeSession extends EventEmitter {
   async captureScreenshotAsync(
     options: ViewportReadOptions = {}
   ): Promise<ScreenshotResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('captureScreenshot');
-
-    const timeoutMs = DEFAULT_TIMEOUTS.captureScreenshot;
-    const result = await this._sendAsync(
-      {
-        type: 'captureScreenshot',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: { format: 'png', ...options },
-      },
-      timeoutMs
+    const result = await this._invokeAsync(
+      'captureScreenshot',
+      { format: 'png', ...options },
+      DEFAULT_TIMEOUTS.captureScreenshot
     );
 
     if (result.type === 'screenshotResult') {
@@ -307,25 +303,17 @@ export class BridgeSession extends EventEmitter {
   }
 
   async queryLogsAsync(options?: LogOptions): Promise<LogsResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('queryLogs');
-
-    const timeoutMs = DEFAULT_TIMEOUTS.queryLogs;
-    const result = await this._sendAsync(
+    const result = await this._invokeAsync(
+      'queryLogs',
       {
-        type: 'queryLogs',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: {
-          count: options?.count,
-          direction: options?.direction,
-          levels: options?.levels,
-          includeInternal: options?.includeInternal,
-          ...(options?.since !== undefined ? { since: options.since } : {}),
-          ...(options?.groupRepeats ? { groupRepeats: true } : {}),
-        },
+        count: options?.count,
+        direction: options?.direction,
+        levels: options?.levels,
+        includeInternal: options?.includeInternal,
+        ...(options?.since !== undefined ? { since: options.since } : {}),
+        ...(options?.groupRepeats ? { groupRepeats: true } : {}),
       },
-      timeoutMs
+      DEFAULT_TIMEOUTS.queryLogs
     );
 
     if (result.type === 'logsResult') {
@@ -340,18 +328,11 @@ export class BridgeSession extends EventEmitter {
   }
 
   async inspectInstanceAsync(
-    options: InspectInstanceMessage['payload']
+    options: InspectInstanceRequest
   ): Promise<InspectInstanceResultMessage['payload']> {
-    this._assertConnected();
-    await this._ensureActionsAsync('inspectInstance');
-
-    const result = await this._sendAsync(
-      {
-        type: 'inspectInstance',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: options,
-      },
+    const result = await this._invokeAsync(
+      'inspectInstance',
+      options,
       DEFAULT_TIMEOUTS.inspectInstance
     );
 
@@ -364,18 +345,11 @@ export class BridgeSession extends EventEmitter {
 
   /** Search the DataModel for instances by name, class and tag. */
   async findInstancesAsync(
-    options: FindInstancesMessage['payload']
+    options: FindInstancesRequest
   ): Promise<FindInstancesResultMessage['payload']> {
-    this._assertConnected();
-    await this._ensureActionsAsync('findInstances');
-
-    const result = await this._sendAsync(
-      {
-        type: 'findInstances',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: options,
-      },
+    const result = await this._invokeAsync(
+      'findInstances',
+      options,
       DEFAULT_TIMEOUTS.findInstances
     );
 
@@ -387,18 +361,11 @@ export class BridgeSession extends EventEmitter {
   }
 
   async sampleInstancesAsync(
-    options: SampleInstancesMessage['payload']
+    options: SampleInstancesRequest
   ): Promise<SampleInstancesResultMessage['payload']> {
-    this._assertConnected();
-    await this._ensureActionsAsync('sampleInstances');
-
-    const result = await this._sendAsync(
-      {
-        type: 'sampleInstances',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: options,
-      },
+    const result = await this._invokeAsync(
+      'sampleInstances',
+      options,
       Math.ceil(
         (options.watch ? options.watch.wait ?? 0 : options.duration ?? 0) * 1000
       ) + DEFAULT_TIMEOUTS.sampleInstances
@@ -412,18 +379,11 @@ export class BridgeSession extends EventEmitter {
   }
 
   async recordViewportAsync(
-    options: RecordViewportMessage['payload']
+    options: RecordViewportRequest
   ): Promise<RecordViewportResultMessage['payload']> {
-    this._assertConnected();
-    await this._ensureActionsAsync('recordViewport');
-
-    const result = await this._sendAsync(
-      {
-        type: 'recordViewport',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: options,
-      },
+    const result = await this._invokeAsync(
+      'recordViewport',
+      options,
       Math.ceil(options.duration * 1000) + DEFAULT_TIMEOUTS.recordViewport
     );
 
@@ -436,18 +396,11 @@ export class BridgeSession extends EventEmitter {
 
   /** Search the source of every script for a pattern. */
   async grepScriptsAsync(
-    options: GrepScriptsMessage['payload']
+    options: GrepScriptsRequest
   ): Promise<GrepScriptsResultMessage['payload']> {
-    this._assertConnected();
-    await this._ensureActionsAsync('grepScripts');
-
-    const result = await this._sendAsync(
-      {
-        type: 'grepScripts',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: options,
-      },
+    const result = await this._invokeAsync(
+      'grepScripts',
+      options,
       DEFAULT_TIMEOUTS.grepScripts
     );
 
@@ -460,16 +413,9 @@ export class BridgeSession extends EventEmitter {
 
   /** Serialize the instances at `paths` into one binary model (.rbxm). */
   async exportInstancesAsync(paths: string[]): Promise<ExportInstancesResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('exportInstances');
-
-    const result = await this._sendAsync(
-      {
-        type: 'exportInstances',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: { paths },
-      },
+    const result = await this._invokeAsync(
+      'exportInstances',
+      { paths },
       DEFAULT_TIMEOUTS.exportInstances
     );
 
@@ -485,16 +431,9 @@ export class BridgeSession extends EventEmitter {
     data: string,
     parentPath: string
   ): Promise<ImportInstancesResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('importInstances');
-
-    const result = await this._sendAsync(
-      {
-        type: 'importInstances',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: { data, parentPath },
-      },
+    const result = await this._invokeAsync(
+      'importInstances',
+      { data, parentPath },
       DEFAULT_TIMEOUTS.importInstances
     );
 
@@ -503,6 +442,164 @@ export class BridgeSession extends EventEmitter {
     }
 
     throw pluginError('importInstancesResult', result);
+  }
+
+  /**
+   * Install a managed plugin into this edit session's PluginHost, replacing
+   * what is installed as `pluginId` unless it has the same hash.
+   */
+  async installPluginAsync(
+    pluginId: string,
+    hash: string,
+    data: Buffer
+  ): Promise<InstallPluginResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'installPlugin',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, hash, data: data.toString('base64') },
+      },
+      DEFAULT_TIMEOUTS.installPlugin
+    );
+
+    if (result.type === 'installPluginResult') {
+      return result.payload;
+    }
+
+    throw pluginError('installPluginResult', result);
+  }
+
+  /** Unload a managed plugin from this edit session's PluginHost. */
+  async uninstallPluginAsync(
+    pluginId: string
+  ): Promise<UninstallPluginResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'uninstallPlugin',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId },
+      },
+      DEFAULT_TIMEOUTS.uninstallPlugin
+    );
+
+    if (result.type === 'uninstallPluginResult') {
+      return result.payload;
+    }
+
+    throw pluginError('uninstallPluginResult', result);
+  }
+
+  /**
+   * Add a file to the managed plugin `pluginId` in this edit session, which
+   * runs once and stays until a file with the same name replaces it or the
+   * plugin unloads. A file with the same name and hash is skipped.
+   */
+  async installScriptAsync(
+    pluginId: string,
+    name: string,
+    hash: string,
+    source: string,
+    parentPath?: string[]
+  ): Promise<InstallScriptResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'installScript',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: {
+          pluginId,
+          name,
+          hash,
+          source,
+          ...(parentPath ? { parentPath } : {}),
+        },
+      },
+      DEFAULT_TIMEOUTS.installScript
+    );
+
+    if (result.type === 'installScriptResult') {
+      return result.payload;
+    }
+
+    throw pluginError('installScriptResult', result);
+  }
+
+  /** Remove a file added to a managed plugin with `installScriptAsync`. */
+  async removeScriptAsync(
+    pluginId: string,
+    name: string
+  ): Promise<RemoveScriptResultMessage['payload']> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'removeScript',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, name },
+      },
+      DEFAULT_TIMEOUTS.removeScript
+    );
+
+    if (result.type === 'removeScriptResult') {
+      return result.payload;
+    }
+
+    throw pluginError('removeScriptResult', result);
+  }
+
+  /**
+   * Run the handler `name` that the managed plugin `pluginId` registered,
+   * and return its reply as it came, for the caller to read in that plugin's
+   * terms.
+   */
+  async invokePluginActionAsync(
+    pluginId: string,
+    name: string,
+    payload: object,
+    timeoutMs: number
+  ): Promise<PluginMessage> {
+    this._assertConnected();
+
+    return this._sendAsync(
+      {
+        type: 'invokeAction',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { pluginId, name, payload },
+      },
+      timeoutMs,
+      name
+    );
+  }
+
+  /** The managed plugins this session's PluginHost runs. */
+  async listPluginsAsync(): Promise<ManagedPluginInfo[]> {
+    this._assertConnected();
+
+    const result = await this._sendAsync(
+      {
+        type: 'listPlugins',
+        sessionId: this._info.sessionId,
+        requestId: randomUUID(),
+        payload: { verbose: OutputHelper.isVerbose() },
+      },
+      DEFAULT_TIMEOUTS.listPlugins
+    );
+
+    if (result.type === 'listPluginsResult') {
+      return result.payload.plugins;
+    }
+
+    throw pluginError('listPluginsResult', result);
   }
 
   /**
@@ -520,7 +617,8 @@ export class BridgeSession extends EventEmitter {
     bridge?: PlaytestBridgePayload
   ): Promise<PlaytestEndResult> {
     this._assertConnected();
-    await this._ensureActionsAsync('startPlaytest');
+    // The plugin plants the actions plugin it runs into the playtest
+    await this._ensureActionsPluginAsync();
 
     const result = await this._sendAsync(
       {
@@ -532,6 +630,7 @@ export class BridgeSession extends EventEmitter {
           playtestId,
           bridgePort,
           instanceId: this._info.instanceId,
+          plugins: [ACTIONS_PLUGIN_ID],
           ...(players !== undefined ? { players } : {}),
           ...(bridge ? { bridge } : {}),
         },
@@ -552,16 +651,9 @@ export class BridgeSession extends EventEmitter {
 
   /** End the playtest this server session belongs to. */
   async endPlaytestAsync(): Promise<EndPlaytestResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('endPlaytest');
-
-    const result = await this._sendAsync(
-      {
-        type: 'endPlaytest',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: {} as Record<string, never>,
-      },
+    const result = await this._invokeAsync(
+      'endPlaytest',
+      {},
       DEFAULT_TIMEOUTS.endPlaytest
     );
 
@@ -584,16 +676,9 @@ export class BridgeSession extends EventEmitter {
     request: PlaytestPlayersRequest,
     timeoutMs: number
   ): Promise<PlaytestPlayersResult> {
-    this._assertConnected();
-    await this._ensureActionsAsync('playtestPlayers');
-
-    const result = await this._sendAsync(
-      {
-        type: 'playtestPlayers',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: request,
-      },
+    const result = await this._invokeAsync(
+      'playtestPlayers',
+      request,
       timeoutMs
     );
 
@@ -607,9 +692,65 @@ export class BridgeSession extends EventEmitter {
     throw pluginError('playtestPlayersResult', result);
   }
 
+  /**
+   * Stop warning that this playtest runs outdated actions, for a command that
+   * is about to end it anyway.
+   */
+  ignoreOutdatedActions(): void {
+    this._ignoresOutdatedActions = true;
+  }
+
+  /** Run one of studio-bridge's actions, which the actions plugin registered. */
+  private async _invokeAsync(
+    name: string,
+    payload: object,
+    timeoutMs: number
+  ): Promise<PluginMessage> {
+    this._assertConnected();
+    const runningHash = await this._ensureActionsPluginAsync();
+    if (this.context !== 'edit' && !this._ignoresOutdatedActions) {
+      await warnIfActionOutdatedAsync(name, runningHash);
+    }
+
+    const reply = await this._sendInvokeAsync(name, payload, timeoutMs);
+    if (!isUnknownPlugin(reply) || this.context !== 'edit') {
+      return reply;
+    }
+
+    // The plugin reloaded since, and lost what was installed into it
+    this._actionsPluginReady = undefined;
+    await this._ensureActionsPluginAsync();
+    return this._sendInvokeAsync(name, payload, timeoutMs);
+  }
+
+  private _sendInvokeAsync(
+    name: string,
+    payload: object,
+    timeoutMs: number
+  ): Promise<PluginMessage> {
+    return this.invokePluginActionAsync(
+      ACTIONS_PLUGIN_ID,
+      name,
+      payload,
+      timeoutMs
+    );
+  }
+
+  private _ensureActionsPluginAsync(): Promise<string | undefined> {
+    this._actionsPluginReady ??= ensureActionsPluginAsync(
+      this,
+      this.context
+    ).catch((err) => {
+      this._actionsPluginReady = undefined;
+      throw err;
+    });
+    return this._actionsPluginReady;
+  }
+
   private async _sendAsync(
     message: ServerMessage,
-    timeoutMs: number
+    timeoutMs: number,
+    actionName: string = message.type
   ): Promise<PluginMessage> {
     let reply: PluginMessage;
     try {
@@ -620,7 +761,7 @@ export class BridgeSession extends EventEmitter {
     } catch (err) {
       if (err instanceof RequestTimeoutError) {
         throw new ActionTimeoutError(
-          message.type,
+          actionName,
           timeoutMs,
           this._info.sessionId
         );
@@ -631,11 +772,7 @@ export class BridgeSession extends EventEmitter {
       throw err;
     }
     if (reply.type === 'error' && reply.payload?.code === 'TIMEOUT') {
-      throw new ActionTimeoutError(
-        message.type,
-        timeoutMs,
-        this._info.sessionId
-      );
+      throw new ActionTimeoutError(actionName, timeoutMs, this._info.sessionId);
     }
     return reply;
   }
@@ -645,157 +782,10 @@ export class BridgeSession extends EventEmitter {
       throw new SessionDisconnectedError(this._info.sessionId);
     }
   }
-
-  private async _ensureActionsAsync(messageType: string): Promise<void> {
-    await this._syncActionsAsync();
-
-    const command = this._outdated.get(messageType);
-    if (command === undefined || this._warnedOutdated.has(messageType)) return;
-    this._warnedOutdated.add(messageType);
-    warnUser(
-      this.context === 'edit'
-        ? {
-            code: 'ACTION_OUTDATED',
-            message: `Studio runs an older '${command}', since the update failed to load, so it may not do what this version does.`,
-            fix: 'Run the command again with --verbose to see why it failed to load.',
-          }
-        : {
-            code: 'ACTION_OUTDATED',
-            message: `This playtest runs an older '${command}', so it may not do what this version does.`,
-            fix: "Run 'studio-bridge playtest restart' to update it.",
-          }
-    );
-  }
-
-  /**
-   * Ensure action modules are synced to the plugin before first use.
-   * Uses syncActions to determine which actions need updating, then
-   * registers only those that are missing or have changed hashes.
-   */
-  private async _syncActionsAsync(): Promise<void> {
-    if (this._actionsReady) return;
-
-    // Lazy-load action sources from this process's disk
-    if (!this._actionSources) {
-      this._actionSources = await loadActionSourcesAsync();
-      OutputHelper.verbose(
-        `[actions] Loaded ${this._actionSources.length} action source(s): ${
-          this._actionSources.map((a) => a.name).join(', ') || '(none)'
-        }`
-      );
-    }
-
-    if (this._actionSources.length === 0) {
-      OutputHelper.verbose('[actions] No action sources found — skipping sync');
-      this._actionsReady = true;
-      return;
-    }
-
-    const actions: Record<string, string> = {};
-    for (const action of this._actionSources) {
-      actions[action.name] = action.hash;
-    }
-
-    OutputHelper.verbose(
-      `[actions] Sending syncActions (${
-        Object.keys(actions).length
-      } hashes) to session ${this._info.sessionId}`
-    );
-    const syncResult = await this._sendAsync(
-      {
-        type: 'syncActions',
-        sessionId: this._info.sessionId,
-        requestId: randomUUID(),
-        payload: { actions, verbose: OutputHelper.isVerbose() },
-      },
-      10_000
-    );
-
-    if (syncResult.type === 'syncActionsResult') {
-      const needed = syncResult.payload.needed as string[];
-      OutputHelper.verbose(
-        `[actions] syncActions response: ${
-          needed.length
-        } action(s) need updating${
-          needed.length > 0 ? ': ' + needed.join(', ') : ''
-        }`
-      );
-
-      const failed = (syncResult.payload.failed ?? {}) as Record<
-        string,
-        FailedActionInfo
-      >;
-
-      const neededSet = new Set(needed);
-      for (const action of this._actionSources) {
-        const failedAction = failed[action.name];
-        if (failedAction) {
-          this._markOutdated(action, failedAction.handlers);
-          OutputHelper.verbose(
-            `[actions]   ${action.name}: FAILED earlier: ${failedAction.error}`
-          );
-          continue;
-        }
-        if (!neededSet.has(action.name)) continue;
-        const actionName = action.name;
-
-        OutputHelper.verbose(`[actions] Registering action: ${actionName}`);
-        const regResult = await this._sendAsync(
-          {
-            type: 'registerAction',
-            sessionId: this._info.sessionId,
-            requestId: randomUUID(),
-            payload: {
-              name: action.name,
-              source: action.source,
-              hash: action.hash,
-            },
-          },
-          10_000
-        );
-        if (regResult.type === 'registerActionResult') {
-          const p = regResult.payload;
-          if (p.outdated) {
-            this._markOutdated(action, p.handlers);
-          }
-          OutputHelper.verbose(
-            `[actions]   ${actionName}: ${
-              p.success
-                ? p.skipped
-                  ? 'skipped (same hash)'
-                  : 'registered'
-                : `FAILED: ${p.error}`
-            }`
-          );
-        } else if (regResult.type === 'error') {
-          OutputHelper.verbose(
-            `[actions]   ${actionName}: plugin error: ${
-              (regResult as any).payload?.message ?? regResult.type
-            }`
-          );
-        }
-      }
-    } else {
-      OutputHelper.verbose(
-        `[actions] syncActions returned unexpected type '${
-          syncResult.type
-        }': ${JSON.stringify((syncResult as any).payload ?? {}).slice(0, 200)}`
-      );
-    }
-
-    this._actionsReady = true;
-    OutputHelper.verbose('[actions] Action sync complete');
-  }
-
-  private _markOutdated(action: ActionSource, handlers: string[] | undefined) {
-    for (const handler of handlers ?? []) {
-      this._outdated.set(handler, toCommandName(action));
-    }
-  }
 }
 
-function toCommandName(action: ActionSource): string {
-  return action.relativePath.split(/[\\/]/).slice(0, -1).join(' ');
+function isUnknownPlugin(reply: PluginMessage): boolean {
+  return reply.type === 'error' && reply.payload?.code === 'UNKNOWN_PLUGIN';
 }
 
 function _formatMiB(bytes: number): string {

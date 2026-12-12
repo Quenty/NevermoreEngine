@@ -131,7 +131,7 @@ describe('split-server e2e', () => {
     const plugin = new MockPluginClient({
       port,
       instanceId: 'inst-relay',
-      capabilities: ['execute', 'queryState'],
+      capabilities: ['invokeAction', 'listPlugins'],
     });
     plugins.push(plugin);
     await plugin.connectAndRegisterAsync();

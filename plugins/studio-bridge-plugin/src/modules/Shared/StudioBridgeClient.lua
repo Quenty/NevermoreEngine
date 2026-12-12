@@ -1,7 +1,8 @@
 --!strict
 --[=[
-	The studio-bridge client: an action router, the log buffer `queryLogs` reads,
-	and the WebSocket to the bridge.
+	The studio-bridge client: an action router, the log buffer actions read
+	through their context, the [PluginHost] messages, `startPlaytest` when it's
+	given a script tree to plant, and the WebSocket to the bridge.
 
 	It connects one of three ways:
 
@@ -23,9 +24,11 @@ local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 
 local ActionRouter = require("ActionRouter")
-local BuiltInActions = require("BuiltInActions")
 local DiscoveryStateMachine = require("DiscoveryStateMachine")
 local MessageBuffer = require("MessageBuffer")
+local PlaytestMessages = require("PlaytestMessages")
+local PluginHost = require("PluginHost")
+local PluginHostMessages = require("PluginHostMessages")
 local StudioBridgeConnection = require("StudioBridgeConnection")
 local StudioBridgeLogUtils = require("StudioBridgeLogUtils")
 local StudioBridgeSessionUtils = require("StudioBridgeSessionUtils")
@@ -46,9 +49,8 @@ export type Options = {
 	ephemeral: { port: string, sessionId: string }?,
 	playtestArgs: StudioBridgeSessionUtils.PlaytestArgs?,
 	compile: ActionRouter.Compiler?,
-	vendorPng: any?,
 	playtestBridgeTemplate: Instance?,
-	pushedModules: Instance?,
+	pluginHost: PluginHost.PluginHost,
 }
 
 --[=[
@@ -101,24 +103,29 @@ function StudioBridgeClient.start(options: Options): () -> ()
 	local nameConnection: RBXScriptConnection? = nil
 	local isStopped = false
 
-	if options.vendorPng then
-		router:SetVendorPng(options.vendorPng)
-	end
 	if options.compile then
 		router:SetCompiler(options.compile)
 	end
-	if options.playtestBridgeTemplate then
-		router:SetPlaytestBridgeTemplate(options.playtestBridgeTemplate)
-	end
-	if options.pushedModules then
-		router:SetModuleFolder(options.pushedModules)
-	end
 
-	BuiltInActions.register(router, function(message)
+	local function sendMessage(message: { [string]: any })
 		if currentConnection then
 			currentConnection:Send(message)
 		end
-	end, logBuffer)
+	end
+
+	PluginHostMessages.register(router, options.pluginHost, {
+		sendMessage = sendMessage,
+		getLogs = function(direction, count)
+			return logBuffer:get(direction, count)
+		end,
+	})
+	if options.playtestBridgeTemplate then
+		PlaytestMessages.register(router, {
+			sendMessage = sendMessage,
+			template = options.playtestBridgeTemplate,
+			pluginHost = options.pluginHost,
+		})
+	end
 
 	-- Hybrid clock: the wall clock at load, then os.clock() deltas, which are cheaper per entry
 	local clockBase = os.clock()

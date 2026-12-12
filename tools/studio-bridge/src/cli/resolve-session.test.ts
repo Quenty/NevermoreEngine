@@ -12,7 +12,7 @@ function createSessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
     placeName: 'TestPlace',
     state: 'Edit',
     pluginVersion: '1.0.0',
-    capabilities: ['execute', 'queryState'],
+    capabilities: ['invokeAction', 'listPlugins'],
     connectedAt: new Date(),
     origin: 'user',
     context: 'edit',

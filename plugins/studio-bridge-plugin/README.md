@@ -11,7 +11,7 @@
   </a>
 </div>
 
-The Roblox Studio side of [studio-bridge](../../tools/studio-bridge/README.md): it connects Studio, and the playtests it starts, to the studio-bridge CLI, which pushes actions to it and runs Luau through it.
+The Roblox Studio side of [studio-bridge](../../tools/studio-bridge/README.md): it connects Studio, and the playtests it starts, to the studio-bridge CLI. Its `PluginHost` runs the [managed plugins](../../tools/studio-bridge/docs/managed-plugins.md) the CLI builds, including studio-bridge's own actions from [studio-bridge-actions-plugin](../studio-bridge-actions-plugin/README.md), and routes each request to the plugin that registered it.
 
 You don't install this package yourself. `studio-bridge plugin install` builds it and puts it in Studio's plugins folder, and a session that needs a plugin for one run builds its own copy.
 

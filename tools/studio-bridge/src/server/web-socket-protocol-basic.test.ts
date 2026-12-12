@@ -18,15 +18,23 @@ describe('encodeMessage', () => {
 
   it('encodes an execute message', () => {
     const json = encodeMessage({
-      type: 'execute',
+      type: 'invokeAction',
       sessionId: 'abc-123',
-      payload: { script: 'print("hi")' },
+      payload: {
+        pluginId: '@quenty/studio-bridge-actions-plugin',
+        name: 'execute',
+        payload: { script: 'print("hi")' },
+      },
     });
     const parsed = JSON.parse(json);
     expect(parsed).toEqual({
-      type: 'execute',
+      type: 'invokeAction',
       sessionId: 'abc-123',
-      payload: { script: 'print("hi")' },
+      payload: {
+        pluginId: '@quenty/studio-bridge-actions-plugin',
+        name: 'execute',
+        payload: { script: 'print("hi")' },
+      },
     });
   });
 });

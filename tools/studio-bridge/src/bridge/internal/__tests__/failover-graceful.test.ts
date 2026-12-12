@@ -251,7 +251,7 @@ describe('Graceful shutdown failover', () => {
               instanceId: 'inst-1',
               placeName: 'TestPlace',
               state: 'Edit',
-              capabilities: ['execute'],
+              capabilities: ['invokeAction'],
             },
           })
         );

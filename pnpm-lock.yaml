@@ -135,12 +135,43 @@ importers:
         specifier: workspace:*
         version: link:../../src/servicebag
 
+  plugins/studio-bridge-actions-plugin:
+    dependencies:
+      '@quenty/loader':
+        specifier: workspace:*
+        version: link:../../src/loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../../src/maid
+      '@quenty/studio-bridge-utils':
+        specifier: workspace:*
+        version: link:../../src/studio-bridge-utils
+    devDependencies:
+      '@quenty/nevermore-test-runner':
+        specifier: workspace:*
+        version: link:../../src/nevermore-test-runner
+      '@quentystudios/jest-lua':
+        specifier: 3.10.0-quenty.3
+        version: 3.10.0-quenty.3
+
   plugins/studio-bridge-plugin:
     dependencies:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../../src/loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../../src/maid
+      '@quenty/signal':
+        specifier: workspace:*
+        version: link:../../src/signal
+      '@quenty/studio-bridge-utils':
+        specifier: workspace:*
+        version: link:../../src/studio-bridge-utils
     devDependencies:
+      '@quenty/jestutils':
+        specifier: workspace:*
+        version: link:../../src/jest-utils
       '@quenty/nevermore-test-runner':
         specifier: workspace:*
         version: link:../../src/nevermore-test-runner
@@ -6153,6 +6184,25 @@ importers:
         specifier: 3.10.0-quenty.3
         version: 3.10.0-quenty.3
 
+  src/studio-bridge-utils:
+    dependencies:
+      '@quenty/loader':
+        specifier: workspace:*
+        version: link:../loader
+    devDependencies:
+      '@quenty/jestutils':
+        specifier: workspace:*
+        version: link:../jest-utils
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
+      '@quenty/nevermore-test-runner':
+        specifier: workspace:*
+        version: link:../nevermore-test-runner
+      '@quentystudios/jest-lua':
+        specifier: 3.10.0-quenty.3
+        version: 3.10.0-quenty.3
+
   src/sunpositionutils:
     dependencies:
       '@quenty/color3utils':
@@ -7203,6 +7253,9 @@ importers:
       '@quenty/nevermore-test-runner':
         specifier: workspace:*
         version: link:../../src/nevermore-test-runner
+      '@quenty/studio-bridge-actions-plugin':
+        specifier: workspace:*
+        version: link:../../plugins/studio-bridge-actions-plugin
       '@quentystudios/jest-lua':
         specifier: 3.10.0-quenty.3
         version: 3.10.0-quenty.3
