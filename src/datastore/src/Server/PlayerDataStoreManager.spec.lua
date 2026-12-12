@@ -4,6 +4,8 @@
 ]]
 local require = require(script.Parent.loader).load(script)
 
+local Players = game:GetService("Players")
+
 local DataStoreTestUtils = require("DataStoreTestUtils")
 local Jest = require("Jest")
 local PlayerMock = require("PlayerMock")
@@ -331,6 +333,65 @@ describe("PlayerDataStoreManager datastore configuration", function()
 
 		local dataStore = assert(controller.manager:GetDataStore(1), "No dataStore")
 		expect((dataStore:GetSessionMessagingCloseDelaySeconds())).toEqual(0.5)
+
+		controller:Destroy()
+	end)
+end)
+
+describe("PlayerDataStoreManager.PromiseDataStore after a removal", function()
+	it("opens the datastore again for a player who stays", function()
+		local controller = DataStoreTestUtils.setupDataStoreManager()
+
+		local player = controller.maid:Add(PlayerMock.new({ UserId = 42 }))
+		player.Parent = Players
+		local first = controller.manager:GetDataStore(player)
+		controller.manager:RemovePlayerDataStore(player)
+
+		local second = PromiseTestUtils.awaitFulfilled(controller.manager:PromiseDataStore(player))
+		expect(second).never.toBeNil()
+		expect((second == first)).toEqual(false)
+
+		controller:Destroy()
+	end)
+
+	it("rejects for a player who left while their data was being removed", function()
+		local controller = DataStoreTestUtils.setupDataStoreManager()
+
+		local player = controller.maid:Add(PlayerMock.new({ UserId = 42 }))
+		player.Parent = Players
+		controller.manager:GetDataStore(player)
+		controller.manager:RemovePlayerDataStore(42)
+		PlayerMock.kick(player)
+
+		PromiseTestUtils.awaitRejected(controller.manager:PromiseDataStore(player))
+
+		controller:Destroy()
+	end)
+
+	it("rejects for a player who left after their data was removed", function()
+		local controller = DataStoreTestUtils.setupDataStoreManager()
+
+		local player = controller.maid:Add(PlayerMock.new({ UserId = 42 }))
+		player.Parent = Players
+		controller.manager:GetDataStore(player)
+		PlayerMock.kick(player)
+		PromiseTestUtils.awaitFulfilled(controller.manager:PromiseSessionClosed(42))
+
+		PromiseTestUtils.awaitRejected(controller.manager:PromiseDataStore(player))
+
+		controller:Destroy()
+	end)
+
+	it("still opens the datastore by userId after the player left", function()
+		local controller = DataStoreTestUtils.setupDataStoreManager()
+
+		local player = controller.maid:Add(PlayerMock.new({ UserId = 42 }))
+		player.Parent = Players
+		controller.manager:GetDataStore(player)
+		PlayerMock.kick(player)
+
+		local dataStore = PromiseTestUtils.awaitFulfilled(controller.manager:PromiseDataStore(42))
+		expect(dataStore).never.toBeNil()
 
 		controller:Destroy()
 	end)
