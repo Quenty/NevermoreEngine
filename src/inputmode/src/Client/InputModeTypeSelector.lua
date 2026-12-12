@@ -48,7 +48,7 @@ export type InputModeTypeSelector = typeof(setmetatable(
 ]=]
 function InputModeTypeSelector.new(
 	serviceBag: ServiceBag.ServiceBag,
-	inputModesTypes: { InputModeType.InputModeType }
+	inputModesTypes: { InputModeType.InputModeType }?
 ): InputModeTypeSelector
 	local self: any = setmetatable({}, InputModeTypeSelector)
 

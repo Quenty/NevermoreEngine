@@ -143,10 +143,7 @@ function SoftShutdownService._promiseTeleportPlayersToLobby(self: SoftShutdownSe
 			end))
 
 			-- We hope this works!
-			table.insert(
-				promises,
-				DataStorePromises.setAsync(self._dataStore, teleportResult.PrivateServerId, true :: any)
-			)
+			table.insert(promises, DataStorePromises.setAsync(self._dataStore, teleportResult.PrivateServerId, true))
 
 			return Promise.spawn(function(resolve)
 				while #Players:GetPlayers() > 0 and self:_containsPending(promises) do

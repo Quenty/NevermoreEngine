@@ -26,7 +26,7 @@ local SEARCH_UP_TO = 40
 function HumanoidTeleportUtils.identifySafePosition(
 	position: Vector3,
 	raycaster: Raycaster.Raycaster?
-): (boolean, Vector3?)
+): (boolean, Vector3)
 	assert(typeof(position) == "Vector3", "Bad position")
 
 	if not raycaster then

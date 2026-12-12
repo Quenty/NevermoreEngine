@@ -69,7 +69,7 @@ end
 	@param ... any
 	@return Observable<T>
 ]=]
-function RateAggregator.Promise<TArgs..., T...>(self: RateAggregator<TArgs..., T...>, ...: T...): Promise.Promise<T...>
+function RateAggregator.Promise<TArgs..., T...>(self: RateAggregator<TArgs..., T...>, ...: TArgs...): Promise.Promise<T...>
 	local promise = self._maid:GivePromise(Promise.new())
 
 	local tuple = self._tupleLookup:ToTuple(...)

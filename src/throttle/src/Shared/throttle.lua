@@ -25,7 +25,7 @@ export type ThrottleConfig = ThrottledFunction.ThrottleConfig
 local function throttle<T...>(
 	timeoutInSeconds: number,
 	func: ThrottledFunction.Func<T...>,
-	throttleConfig: ThrottledFunction.ThrottleConfig
+	throttleConfig: ThrottledFunction.ThrottleConfig?
 ): (T...) -> ()
 	assert(type(timeoutInSeconds) == "number", "timeoutInSeconds is not a number")
 	assert(type(func) == "function", "func is not a function")

@@ -30,6 +30,7 @@
   ],
   "dependencies": {
     "@quenty/loader": "workspace:*",
+    "@quenty/raycaster": "workspace:*",
     "@quenty/vector3utils": "workspace:*"
   },
   "publishConfig": {
