@@ -53,7 +53,7 @@ function InputModeServiceClient.Init(self: InputModeServiceClient, serviceBag: S
 	self:GetInputMode(InputModeTypes.Keypad)
 	self:GetInputMode(InputModeTypes.WASD)
 	self:GetInputMode(InputModeTypes.DPad)
-	-- Don't add InputModeTypes.Thumbsticks, we handle it seperately
+	-- Don't add InputModeTypes.Thumbsticks, we handle it separately
 
 	self:_triggerEnabled()
 	self:_bindProcessor()
