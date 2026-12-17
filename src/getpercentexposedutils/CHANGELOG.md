@@ -1,3 +1,17 @@
+# v10.16.0 (Thu Dec 17 2026)
+
+#### 🐛 Bug Fix
+
+- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
+- refactor(getpercentexposedutils): Type the raycaster with Raycaster's own type ([@Quenty](https://github.com/Quenty))
+- fix(getpercentexposedutils): Make search's raycaster optional ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # Change Log
 
 All notable changes to this project will be documented in this file.

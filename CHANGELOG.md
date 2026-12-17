@@ -1,3 +1,21 @@
+# (Thu Dec 17 2026)
+
+#### 🚀 Enhancement
+
+- `@quenty/networkownerutils@3.5.0`, `@quenty/overriddenproperty@10.22.0`, `@quenty/raycaster@3.9.0`
+  - feat: Raycaster.Ignore cleanup, client-side NetworkOwnerUtils, OverriddenProperty.SetEnabled [#883](https://github.com/Quenty/NevermoreEngine/pull/883) ([@Quenty](https://github.com/Quenty))
+
+#### 🐛 Bug Fix
+
+- `@quenty/aggregator@1.28.0`, `@quenty/animationgroup@10.21.0`, `@quenty/animations@8.46.0`, `@quenty/datastore@13.66.0`, `@quenty/getpercentexposedutils@10.16.0`, `@quenty/humanoidteleportutils@10.15.0`, `@quenty/idleservice@13.80.0`, `@quenty/inputmode@13.48.0`, `@quenty/softshutdown@10.19.0`, `@quenty/sunpositionutils@2.27.0`, `@quenty/throttle@10.19.0`, `nevermore-claude@0.5.0`
+  - fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # (Fri Dec 11 2026)
 
 #### 🚀 Enhancement

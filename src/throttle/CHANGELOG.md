@@ -1,3 +1,16 @@
+# v10.19.0 (Thu Dec 17 2026)
+
+#### 🐛 Bug Fix
+
+- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
+- fix(throttle): Make throttleConfig optional ([@Quenty](https://github.com/Quenty))
+
+#### Authors: 1
+
+- James Onnen ([@Quenty](https://github.com/Quenty))
+
+---
+
 # Change Log
 
 All notable changes to this project will be documented in this file.
