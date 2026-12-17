@@ -52,6 +52,7 @@ export type PlayerSettings =
 			_serviceBag: ServiceBag.ServiceBag,
 			_remoting: RemotingLike,
 			_settingsDataService: SettingsDataServiceLike,
+			_expectedTypeBySettingName: { [string]: string },
 		},
 		{} :: typeof({ __index = PlayerSettings })
 	))
@@ -64,6 +65,7 @@ function PlayerSettings.new(folder: Folder, serviceBag: ServiceBag.ServiceBag): 
 
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 	self._settingsDataService = self._serviceBag:GetService(SettingsDataService) :: any
+	self._expectedTypeBySettingName = {}
 
 	self:_setupRemoting()
 
@@ -92,9 +94,10 @@ function PlayerSettings.EnsureInitialized<T>(self: PlayerSettings, settingName: 
 		assert(DataStoreStringUtils.isValidUTF8(defaultValue), "Bad UTF8 defaultValue")
 	end
 
-	if self._obj:GetAttribute(attributeName) == nil then
-		local encoded = PlayerSettingsUtils.encodeForAttribute(defaultValue)
+	local encoded = PlayerSettingsUtils.encodeForAttribute(defaultValue)
+	self._expectedTypeBySettingName[settingName] = typeof(encoded)
 
+	if self._obj:GetAttribute(attributeName) == nil then
 		-- Paranoid UTF8 check
 		if type(encoded) == "string" then
 			assert(DataStoreStringUtils.isValidUTF8(encoded), "Bad UTF8 defaultValue")
@@ -127,8 +130,9 @@ function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: Setti
 		end
 
 		local attributeName = PlayerSettingsUtils.getAttributeName(settingName)
+		local currentAttribute = self._obj:GetAttribute(attributeName)
 
-		if self._obj:GetAttribute(attributeName) == nil then
+		if currentAttribute == nil then
 			warn(
 				`[PlayerSettings] - Cannot set setting {attributeName} on attribute that is not defined on the server. Be sure to initialize settings on both server + client.`
 			)
@@ -145,6 +149,18 @@ function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: Setti
 
 		local decoded = PlayerSettingsUtils.decodeForNetwork(value)
 		local encodedAttribute = PlayerSettingsUtils.encodeForAttribute(decoded)
+
+		local expectedType = self._expectedTypeBySettingName[settingName] or typeof(currentAttribute)
+		if encodedAttribute ~= nil and typeof(encodedAttribute) ~= expectedType then
+			warn(string.format("[PlayerSettings] - Wrong value type for %q. Skipping setting.", settingName))
+			continue
+		end
+
+		-- selene: allow(incorrect_standard_library_use)
+		if type(encodedAttribute) == "number" and not math.isfinite(encodedAttribute) then
+			warn(string.format("[PlayerSettings] - Bad number for %q. Skipping setting.", settingName))
+			continue
+		end
 
 		if type(encodedAttribute) == "string" then
 			-- Paranoid UTF8 check. Avoid letting this value be set.
