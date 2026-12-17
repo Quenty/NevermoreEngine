@@ -1,20 +1,13 @@
-# v10.22.0 (Thu Dec 17 2026)
-
-#### 🚀 Enhancement
-
-- feat: Raycaster.Ignore cleanup, client-side NetworkOwnerUtils, OverriddenProperty.SetEnabled [#883](https://github.com/Quenty/NevermoreEngine/pull/883) ([@Quenty](https://github.com/Quenty))
-- feat(overriddenproperty): Add SetEnabled, allow nil values, and add unit tests ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [10.22.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/overriddenproperty@10.21.0...@quenty/overriddenproperty@10.22.0) (2026-12-17)
+
+### Features
+
+- **overriddenproperty:** Add SetEnabled, allow nil values, and add unit tests ([9b7e307](https://github.com/Quenty/NevermoreEngine/commit/9b7e307199ce2f7cf290d49acbabbbd109ab37ba))
 
 # [10.21.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/overriddenproperty@10.20.0...@quenty/overriddenproperty@10.21.0) (2026-12-08)
 

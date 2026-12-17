@@ -1,20 +1,13 @@
-# v10.19.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(throttle): Make throttleConfig optional ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [10.19.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/throttle@10.18.0...@quenty/throttle@10.19.0) (2026-12-17)
+
+### Bug Fixes
+
+- **throttle:** Make throttleConfig optional ([eec2cad](https://github.com/Quenty/NevermoreEngine/commit/eec2cadad42ac4ae5da8d18770f8440ab9533cbf))
 
 # [10.18.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/throttle@10.17.0...@quenty/throttle@10.18.0) (2026-12-08)
 

@@ -1,20 +1,13 @@
-# v3.9.0 (Thu Dec 17 2026)
-
-#### 🚀 Enhancement
-
-- feat: Raycaster.Ignore cleanup, client-side NetworkOwnerUtils, OverriddenProperty.SetEnabled [#883](https://github.com/Quenty/NevermoreEngine/pull/883) ([@Quenty](https://github.com/Quenty))
-- feat(raycaster): Return a cleanup from Raycaster.Ignore and add unit tests ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [3.9.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/raycaster@3.8.0...@quenty/raycaster@3.9.0) (2026-12-17)
+
+### Features
+
+- **raycaster:** Return a cleanup from Raycaster.Ignore and add unit tests ([3610b70](https://github.com/Quenty/NevermoreEngine/commit/3610b7077bd7f98348b50aa587de2108c4e0ddbc))
 
 # [3.8.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/raycaster@3.6.0...@quenty/raycaster@3.8.0) (2026-11-25)
 

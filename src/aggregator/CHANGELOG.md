@@ -1,20 +1,13 @@
-# v1.28.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(aggregator): Type RateAggregator.Promise arguments as TArgs ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [1.28.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/aggregator@1.27.0...@quenty/aggregator@1.28.0) (2026-12-17)
+
+### Bug Fixes
+
+- **aggregator:** Type RateAggregator.Promise arguments as TArgs ([dbbe2aa](https://github.com/Quenty/NevermoreEngine/commit/dbbe2aa66bce6e5e19658738b89355146fe9b641))
 
 # [1.27.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/aggregator@1.26.0...@quenty/aggregator@1.27.0) (2026-12-11)
 

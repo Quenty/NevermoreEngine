@@ -1,20 +1,13 @@
-# v3.5.0 (Thu Dec 17 2026)
-
-#### 🚀 Enhancement
-
-- feat: Raycaster.Ignore cleanup, client-side NetworkOwnerUtils, OverriddenProperty.SetEnabled [#883](https://github.com/Quenty/NevermoreEngine/pull/883) ([@Quenty](https://github.com/Quenty))
-- feat(networkownerutils): Move NetworkOwnerUtils to Shared and add isLikelyLocalNetworkOwner ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [3.5.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/networkownerutils@3.4.0...@quenty/networkownerutils@3.5.0) (2026-12-17)
+
+### Features
+
+- **networkownerutils:** Move NetworkOwnerUtils to Shared and add isLikelyLocalNetworkOwner ([00e2338](https://github.com/Quenty/NevermoreEngine/commit/00e233879be67bc315a358baafe2153c5f0194e2))
 
 # [3.4.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/networkownerutils@3.2.5...@quenty/networkownerutils@3.4.0) (2026-11-25)
 

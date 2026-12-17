@@ -1,20 +1,13 @@
-# v8.46.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(animations): Make AnimationTrackPlayer.Play speed optional ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [8.46.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animations@8.45.0...@quenty/animations@8.46.0) (2026-12-17)
+
+### Bug Fixes
+
+- **animations:** Make AnimationTrackPlayer.Play speed optional ([465edf1](https://github.com/Quenty/NevermoreEngine/commit/465edf188cc0e05dbf2bcb34909a592e1167bed6))
 
 # [8.45.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animations@8.44.0...@quenty/animations@8.45.0) (2026-12-11)
 

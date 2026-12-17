@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [7.49.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/adorneedata@7.48.0...@quenty/adorneedata@7.49.0) (2026-12-17)
+
+**Note:** Version bump only for package @quenty/adorneedata
+
 # [7.48.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/adorneedata@7.47.0...@quenty/adorneedata@7.48.0) (2026-12-11)
 
 **Note:** Version bump only for package @quenty/adorneedata

@@ -1,20 +1,11 @@
-# v10.19.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- chore(softshutdown): Drop the setAsync value cast ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [10.19.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/softshutdown@10.18.0...@quenty/softshutdown@10.19.0) (2026-12-17)
+
+**Note:** Version bump only for package @quenty/softshutdown
 
 # [10.18.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/softshutdown@10.17.0...@quenty/softshutdown@10.18.0) (2026-12-11)
 

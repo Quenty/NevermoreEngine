@@ -1,20 +1,13 @@
-# v13.66.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(datastore): Type setAsync values generically and promiseOrderedEntries as a list ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [13.66.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/datastore@13.65.0...@quenty/datastore@13.66.0) (2026-12-17)
+
+### Bug Fixes
+
+- **datastore:** Type setAsync values generically and promiseOrderedEntries as a list ([c5b020a](https://github.com/Quenty/NevermoreEngine/commit/c5b020a7c2924ae20426ec47f30b33655e2d18e2))
 
 # [13.65.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/datastore@13.64.0...@quenty/datastore@13.65.0) (2026-12-11)
 

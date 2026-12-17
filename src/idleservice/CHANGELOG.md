@@ -1,20 +1,13 @@
-# v13.80.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(idleservice): Accept nil in IdleTargetCalculator.SetTarget ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [13.80.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/idleservice@13.79.0...@quenty/idleservice@13.80.0) (2026-12-17)
+
+### Bug Fixes
+
+- **idleservice:** Accept nil in IdleTargetCalculator.SetTarget ([8503770](https://github.com/Quenty/NevermoreEngine/commit/8503770e799d9bff12a8f0cf1f6aaeb8fe25049c))
 
 # [13.79.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/idleservice@13.78.0...@quenty/idleservice@13.79.0) (2026-12-11)
 

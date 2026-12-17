@@ -1,20 +1,13 @@
-# v10.21.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(animationgroup): Make AnimationGroup.new weighted tracks optional ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [10.21.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animationgroup@10.20.0...@quenty/animationgroup@10.21.0) (2026-12-17)
+
+### Bug Fixes
+
+- **animationgroup:** Make AnimationGroup.new weighted tracks optional ([f4b0324](https://github.com/Quenty/NevermoreEngine/commit/f4b03240ce0ce53e22a04ea9207b2df7d68219b5))
 
 # [10.20.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/animationgroup@10.19.0...@quenty/animationgroup@10.20.0) (2026-12-08)
 

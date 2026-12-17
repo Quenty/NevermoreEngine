@@ -1,20 +1,13 @@
-# v10.15.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(humanoidteleportutils): Type identifySafePosition as always returning a position ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [10.15.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/humanoidteleportutils@10.14.0...@quenty/humanoidteleportutils@10.15.0) (2026-12-17)
+
+### Bug Fixes
+
+- **humanoidteleportutils:** Type identifySafePosition as always returning a position ([41f7bfc](https://github.com/Quenty/NevermoreEngine/commit/41f7bfcdd9008b6af1cef50d000fadabf643f7f6))
 
 # [10.14.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/humanoidteleportutils@10.12.2...@quenty/humanoidteleportutils@10.14.0) (2026-11-25)
 

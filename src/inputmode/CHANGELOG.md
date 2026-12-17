@@ -1,20 +1,13 @@
-# v13.48.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(inputmode): Make InputModeTypeSelector.new modes optional to match its default fallback ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [13.48.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/inputmode@13.47.0...@quenty/inputmode@13.48.0) (2026-12-17)
+
+### Bug Fixes
+
+- **inputmode:** Make InputModeTypeSelector.new modes optional to match its default fallback ([6a3718b](https://github.com/Quenty/NevermoreEngine/commit/6a3718b66e99ba00e0c9b663306795c1bf27381e))
 
 # [13.47.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/inputmode@13.46.0...@quenty/inputmode@13.47.0) (2026-12-11)
 

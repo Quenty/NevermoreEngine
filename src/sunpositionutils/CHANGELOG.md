@@ -1,20 +1,13 @@
-# v2.27.0 (Thu Dec 17 2026)
-
-#### 🐛 Bug Fix
-
-- fix: Correct upstream signatures that strict Raven callers hit, and clarify any comments [#881](https://github.com/Quenty/NevermoreEngine/pull/881) ([@Quenty](https://github.com/Quenty))
-- fix(sunpositionutils): Make getDirection north optional to match its documented default ([@Quenty](https://github.com/Quenty))
-
-#### Authors: 1
-
-- James Onnen ([@Quenty](https://github.com/Quenty))
-
----
-
 # Change Log
 
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# [2.27.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/sunpositionutils@2.26.0...@quenty/sunpositionutils@2.27.0) (2026-12-17)
+
+### Bug Fixes
+
+- **sunpositionutils:** Make getDirection north optional to match its documented default ([4e8441c](https://github.com/Quenty/NevermoreEngine/commit/4e8441c62c3bb2b4b7c6c149334a706daf08f5ce))
 
 # [2.26.0](https://github.com/Quenty/NevermoreEngine/compare/@quenty/sunpositionutils@2.25.0...@quenty/sunpositionutils@2.26.0) (2026-12-11)
 
