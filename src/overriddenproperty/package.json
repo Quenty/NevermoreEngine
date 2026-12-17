@@ -30,7 +30,11 @@
   "dependencies": {
     "@quenty/baseobject": "workspace:*",
     "@quenty/loader": "workspace:*",
-    "@quenty/throttle": "workspace:*"
+    "@quenty/maid": "workspace:*",
+    "@quenty/nevermore-test-runner": "workspace:*",
+    "@quenty/steputils": "workspace:*",
+    "@quenty/throttle": "workspace:*",
+    "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },
   "publishConfig": {
     "access": "public"

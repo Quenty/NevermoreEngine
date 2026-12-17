@@ -110,4 +110,19 @@ function NetworkOwnerUtils.tryToGetNetworkOwner(part: BasePart): (boolean, Playe
 	return true, networkOwner
 end
 
+--[=[
+	Guesses, even on the client, whether this machine simulates a part, from its assembly being
+	simulated with no physics update received, which can misread an asleep or just-handed-over
+	assembly.
+
+	@param part BasePart
+	@return boolean
+]=]
+function NetworkOwnerUtils.isLikelyLocalNetworkOwner(part: BasePart): boolean
+	assert(typeof(part) == "Instance" and part:IsA("BasePart"), "Bad part")
+
+	local root = part.AssemblyRootPart or part
+	return not root.Anchored and not root:IsGrounded() and root.ReceiveAge == 0
+end
+
 return NetworkOwnerUtils

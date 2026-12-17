@@ -18,6 +18,7 @@ export type OverriddenProperty<T> =
 		{} :: {
 			_obj: Instance,
 			_disconnectCount: number,
+			_enabled: boolean,
 			_propertyName: string,
 			_value: T,
 			_throttledExecuteReplicate: ThrottledFunction.ThrottledFunction<T>?,
@@ -47,6 +48,7 @@ function OverriddenProperty.new<T>(
 	assert(type(propertyName) == "string", "Bad propertyName")
 
 	self._disconnectCount = 0
+	self._enabled = true
 	self._propertyName = propertyName or error("No propertyName")
 	self._value = (self._obj :: any)[self._propertyName]
 
@@ -63,15 +65,48 @@ function OverriddenProperty.new<T>(
 end
 
 --[=[
-	Sets the property
+	Sets the property, including between nil and a value, keeping the last value and erroring if
+	the property can't take it.
 
 	@param value T
 ]=]
 function OverriddenProperty.Set<T>(self: OverriddenProperty<T>, value: T): ()
-	assert(typeof(value) == typeof(self._value), "Bad value")
+	assert(typeof(value) == typeof(self._value) or value == nil or self._value == nil, "Bad value")
 
+	local previousValue = self._value
 	self._value = value
-	self:_executeSet(true)
+
+	local ok, err = self:_executeSet(true)
+	if not ok then
+		self._value = previousValue
+		error(err, 2)
+	end
+end
+
+--[=[
+	Sets whether outside changes are written back over, where a disabled property accepts them and,
+	once enabled again, holds the value it has at that moment.
+
+	@param enabled boolean
+]=]
+function OverriddenProperty.SetEnabled<T>(self: OverriddenProperty<T>, enabled: boolean): ()
+	assert(type(enabled) == "boolean", "Bad enabled")
+
+	if self._enabled == enabled then
+		return
+	end
+
+	self._enabled = enabled
+	self._value = (self._obj :: any)[self._propertyName]
+end
+
+--[=[
+	Returns whether the property is held against outside changes.
+
+	@return boolean
+]=]
+function OverriddenProperty.IsEnabled<T>(self: OverriddenProperty<T>): boolean
+	return self._enabled
 end
 
 --[=[
@@ -83,17 +118,21 @@ function OverriddenProperty.Get<T>(self: OverriddenProperty<T>): T
 	return self._value
 end
 
-function OverriddenProperty._executeSet<T>(self: OverriddenProperty<T>, doReplicate: boolean): ()
+function OverriddenProperty._executeSet<T>(self: OverriddenProperty<T>, doReplicate: boolean): (boolean, string?)
 	self:_pushDisconnectChange()
 
-	local obj = self._obj :: any
-	obj[self._propertyName] = self._value
+	local ok, err = pcall(function()
+		local obj = self._obj :: any
+		obj[self._propertyName] = self._value
+	end)
 
-	if doReplicate and self._throttledExecuteReplicate then
+	if ok and doReplicate and self._throttledExecuteReplicate then
 		self._throttledExecuteReplicate:Call(self._value)
 	end
 
 	self:_popDisconnectChange()
+
+	return ok, err
 end
 
 function OverriddenProperty._pushDisconnectChange<T>(self: OverriddenProperty<T>): ()
@@ -134,7 +173,11 @@ function OverriddenProperty._listenForChange<T>(self: OverriddenProperty<T>): ()
 	end
 
 	self._maid._update = self._obj:GetPropertyChangedSignal(self._propertyName):Connect(function()
-		self:_executeSet(false)
+		if self._enabled then
+			self:_executeSet(false)
+		else
+			self._value = (self._obj :: any)[self._propertyName]
+		end
 	end)
 end
 

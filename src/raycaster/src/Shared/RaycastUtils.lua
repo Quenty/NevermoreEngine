@@ -74,7 +74,7 @@ function RaycastUtils.raycast(
 		local result = Workspace:Raycast(origin, direction, params)
 		if ignoreFunc and result and ignoreFunc(result.Instance) then
 			table.insert(ignoreListWorkingEnvironment, result.Instance)
-			params.FilterDescendantsInstances = ignoreListWorkingEnvironment
+			params:AddToFilter(result.Instance)
 		else
 			resultFinal = result
 			break

@@ -89,18 +89,36 @@ function Raycaster.new(doIgnoreFunction: FilterFunction?): Raycaster
 end
 
 --[=[
-	Ignores the value
+	Leaves an instance, or a list of them, and their descendants out of every raycast.
 
 	@param tableOrInstance Instance | { Instance }
+	@return () -> () -- call to stop ignoring what was passed in
 ]=]
-function Raycaster.Ignore(self: Raycaster, tableOrInstance: Instance | { Instance })
+function Raycaster.Ignore(self: Raycaster, tableOrInstance: Instance | { Instance }): () -> ()
+	local ignoreList = self.IgnoreList
+
 	if typeof(tableOrInstance) == "Instance" then
-		table.insert(self.IgnoreList, tableOrInstance)
-		return
+		table.insert(ignoreList, tableOrInstance)
+
+		return function()
+			local index = table.find(ignoreList, tableOrInstance)
+			if index then
+				table.remove(ignoreList, index)
+			end
+		end
 	elseif type(tableOrInstance) == "table" then
-		local ignoreList = self.IgnoreList
-		for _, item in tableOrInstance do
+		local addedList = table.clone(tableOrInstance)
+		for _, item in addedList do
 			table.insert(ignoreList, item)
+		end
+
+		return function()
+			for _, item in addedList do
+				local index = table.find(ignoreList, item)
+				if index then
+					table.remove(ignoreList, index)
+				end
+			end
 		end
 	else
 		error(string.format("[Raycaster.Ignore] - Bad arg type %q", type(tableOrInstance)))
