@@ -38,6 +38,8 @@ local Observable = require("Observable")
 local Promise = require("Promise")
 local Signal = require("Signal")
 
+local ADD_FRAME_BUDGET_SECONDS = 0.003
+
 local Binder = {}
 Binder.__index = Binder
 Binder.ClassName = "Binder"
@@ -73,6 +75,12 @@ export type Binder<T> = typeof(setmetatable(
 		_classAddedSignal: Signal.Signal<T, Instance>?,
 		_classRemovingSignal: Signal.Signal<T, Instance>?,
 		_classRemovedSignal: Signal.Signal<T, Instance>?,
+
+		_isAddFrameBudgeted: boolean,
+		_isBuildingQueuedAdds: boolean,
+		_queuedAddInstList: { Instance },
+		_queuedAddInstSet: { [Instance]: true },
+		_nextQueuedAddIndex: number,
 	},
 	{} :: typeof({ __index = Binder })
 ))
@@ -112,6 +120,7 @@ function Binder.new<T>(tagName: string, constructor: BinderConstructor<T>, ...):
 	self._constructor = assert(constructor, "Bad argument 'constructor', expected table or function")
 	self._defaultClassType = "Folder"
 	self.ServiceName = self._tagName .. "Binder"
+	self._isAddFrameBudgeted = false
 
 	if Binder.isBinder(self._constructor) then
 		error("Cannot make a binder that constructs another binder")
@@ -169,6 +178,11 @@ function Binder:Init(...)
 
 	self._listeners = {} -- [inst] = callback
 
+	self._isBuildingQueuedAdds = false
+	self._queuedAddInstList = {}
+	self._queuedAddInstSet = {}
+	self._nextQueuedAddIndex = 1
+
 	if select("#", ...) > 0 then
 		if not self._args then
 			self._args = { ... }
@@ -214,15 +228,50 @@ function Binder.Start<T>(self: Binder<T>)
 	self._started = true
 
 	for _, inst in CollectionService:GetTagged(self._tagName) do
-		task.spawn(self._add, self, inst)
+		if self._isAddFrameBudgeted then
+			self:_queueAdd(inst)
+		else
+			task.spawn(self._add, self, inst)
+		end
 	end
 
 	self._maid:GiveTask(CollectionService:GetInstanceAddedSignal(self._tagName):Connect(function(inst)
-		self:_add(inst)
+		if self._isAddFrameBudgeted then
+			self:_queueAdd(inst)
+		else
+			self:_add(inst)
+		end
 	end))
 	self._maid:GiveTask(CollectionService:GetInstanceRemovedSignal(self._tagName):Connect(function(inst)
 		self:_remove(inst)
 	end))
+end
+
+--[=[
+	Builds bound objects a few at a time instead of all at once. Instances tagged before or after
+	[Binder.Start] are queued and built for at most 3 ms per frame, starting the frame after they're
+	tagged. Use it for binders with many instances, where building everything in the frame the tags
+	arrive would freeze the game.
+
+	Call before [Binder.Start]. Off by default.
+
+	```lua
+	local binder = Binder.new("Bird", require("Bird"))
+	binder:SetAddFrameBudgeted(true)
+	```
+
+	:::caution Built later
+	[Binder.Get] and [Binder.Bind] return `nil` for an instance until its turn comes. Use
+	[Binder.Promise] or [Binder.Observe] to wait for it.
+	:::
+
+	@param isBudgeted boolean
+]=]
+function Binder.SetAddFrameBudgeted<T>(self: Binder<T>, isBudgeted: boolean): ()
+	assert(type(isBudgeted) == "boolean", "Bad isBudgeted")
+	assert(not self._started, "Set before Start")
+
+	self._isAddFrameBudgeted = isBudgeted
 end
 
 --[=[
@@ -729,8 +778,44 @@ function Binder._add<T>(self: Binder<T>, inst: Instance)
 	end
 end
 
+function Binder._queueAdd<T>(self: Binder<T>, inst: Instance): ()
+	if self._instToClass[inst] or self._queuedAddInstSet[inst] then
+		return
+	end
+
+	self._queuedAddInstSet[inst] = true
+	table.insert(self._queuedAddInstList, inst)
+
+	if not self._isBuildingQueuedAdds then
+		self._isBuildingQueuedAdds = true
+		self._maid._buildQueuedAddsThread = task.spawn(self._buildQueuedAdds, self)
+	end
+end
+
+function Binder._buildQueuedAdds<T>(self: Binder<T>): ()
+	while self._nextQueuedAddIndex <= #self._queuedAddInstList do
+		task.wait()
+
+		local deadline = os.clock() + ADD_FRAME_BUDGET_SECONDS
+		repeat
+			local inst = self._queuedAddInstList[self._nextQueuedAddIndex]
+			self._nextQueuedAddIndex += 1
+
+			if self._queuedAddInstSet[inst] then
+				self._queuedAddInstSet[inst] = nil
+				task.spawn(self._add, self, inst)
+			end
+		until self._nextQueuedAddIndex > #self._queuedAddInstList or os.clock() >= deadline
+	end
+
+	table.clear(self._queuedAddInstList)
+	self._nextQueuedAddIndex = 1
+	self._isBuildingQueuedAdds = false
+end
+
 function Binder._remove<T>(self: Binder<T>, inst: Instance)
 	self._pendingInstSet[inst] = nil
+	self._queuedAddInstSet[inst] = nil
 
 	local class = self._instToClass[inst]
 	if class == nil then
