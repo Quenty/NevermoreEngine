@@ -171,3 +171,56 @@ describe("CameraStackService.SetDoNotUseDefaultCamera", function()
 		end).toThrow("Already started")
 	end)
 end)
+
+describe("CameraStackService idle fast path", function()
+	it("treats the impulse camera as idle until an impulse plays", function()
+		local service = setup()
+		local impulseCamera = service:GetImpulseCamera()
+
+		expect(impulseCamera:IsIdle()).toBe(true)
+
+		impulseCamera:Impulse(Vector3.new(1, 0, 0))
+		expect(impulseCamera:IsIdle()).toBe(false)
+	end)
+
+	it("treats an impulse with its own speed and damper as not idle", function()
+		local service = setup()
+		local impulseCamera = service:GetImpulseCamera()
+
+		impulseCamera:Impulse(Vector3.new(0, 1, 0), 5, 0.3)
+		expect(impulseCamera:IsIdle()).toBe(false)
+	end)
+
+	it("keeps the CFrame set while passing through", function()
+		local service = setup()
+		local defaultCamera = service:GetRawDefaultCamera()
+		local cframe = CFrame.new(1, 2, 3)
+
+		defaultCamera:MarkPassthrough()
+		defaultCamera:SetRobloxCFrame(cframe)
+
+		expect(defaultCamera:GetRobloxCameraState().CFrame).toEqual(cframe)
+	end)
+
+	it("keeps the field of view set while passing through", function()
+		local service = setup()
+		local defaultCamera = service:GetRawDefaultCamera()
+
+		defaultCamera:MarkPassthrough()
+		defaultCamera:SetRobloxFieldOfView(50)
+
+		expect(defaultCamera:GetRobloxCameraState().FieldOfView).toEqual(50)
+		expect(defaultCamera.CameraState.FieldOfView).toEqual(50)
+	end)
+
+	it("keeps the camera state set while passing through", function()
+		local service = setup()
+		local defaultCamera = service:GetRawDefaultCamera()
+		local cameraState = CameraState.new()
+
+		defaultCamera:MarkPassthrough()
+		defaultCamera:SetRobloxCameraState(cameraState)
+
+		expect(defaultCamera:GetRobloxCameraState()).toBe(cameraState)
+	end)
+end)
