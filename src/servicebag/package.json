@@ -30,7 +30,9 @@
   ],
   "dependencies": {
     "@quenty/baseobject": "workspace:*",
+    "@quenty/jestutils": "workspace:*",
     "@quenty/loader": "workspace:*",
+    "@quenty/maid": "workspace:*",
     "@quenty/nevermore-test-runner": "workspace:*",
     "@quenty/signal": "workspace:*",
     "@quentystudios/jest-lua": "3.10.0-quenty.3"
