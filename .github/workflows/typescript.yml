@@ -40,6 +40,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Building studio-bridge builds its actions plugin with Rojo and Lune
+      - name: Setup Aftman
+        uses: ok-nick/setup-aftman@v0.4.2
+        with:
+          version: 'v0.3.0'
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+
       - name: Type check (lint:ts)
         run: npm run lint:ts
 
@@ -68,6 +76,14 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # Building studio-bridge builds its actions plugin with Rojo and Lune
+      - name: Setup Aftman
+        uses: ok-nick/setup-aftman@v0.4.2
+        with:
+          version: 'v0.3.0'
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
 
       - name: Build all tools
         run: pnpm -r --filter './tools/**' --filter '!./tools/nevermore-vscode' run build

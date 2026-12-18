@@ -10,9 +10,10 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { WebSocketServer, WebSocket } from 'ws';
 import { BridgeClient } from '../bridge-client.js';
 
-// Mock loadActionSourcesAsync so _ensureActionsAsync is a no-op in tests
-vi.mock('../../../commands/framework/action-loader.js', () => ({
-  loadActionSourcesAsync: vi.fn(async () => []),
+// The actions plugin counts as installed, so each action is one round trip
+vi.mock('../../../plugin/actions-plugin.js', () => ({
+  ACTIONS_PLUGIN_ID: '@quenty/studio-bridge-actions-plugin',
+  ensureActionsPluginAsync: vi.fn(async () => {}),
 }));
 import {
   encodeHostMessage,
@@ -28,7 +29,7 @@ function createSessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
     placeName: 'TestPlace',
     state: 'Edit',
     pluginVersion: '1.0.0',
-    capabilities: ['execute', 'queryState'],
+    capabilities: ['invokeAction', 'listPlugins'],
     connectedAt: new Date('2024-01-01'),
     origin: 'user',
     context: 'edit',

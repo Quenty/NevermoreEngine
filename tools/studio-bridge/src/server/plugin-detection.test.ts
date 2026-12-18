@@ -69,7 +69,7 @@ async function connectAndHandshake(
         instanceId: 'inst-1',
         placeName: 'TestPlace',
         state: 'Edit',
-        capabilities: ['execute', 'queryState'],
+        capabilities: ['invokeAction', 'listPlugins'],
       },
     })
   );

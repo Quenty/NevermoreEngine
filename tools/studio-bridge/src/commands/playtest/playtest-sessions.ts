@@ -338,6 +338,7 @@ export async function endPlaytestAsync(
   connection: BridgeConnection,
   serverSession: BridgeSession
 ): Promise<EndPlaytestResult> {
+  serverSession.ignoreOutdatedActions();
   const ended = await serverSession.endPlaytestAsync();
   await waitForSessionCloseAsync(connection, serverSession.info.sessionId);
   return ended;

@@ -1,0 +1,42 @@
+{
+  "name": "@quenty/studio-bridge-utils",
+  "version": "1.0.0",
+  "description": "Contract between studio-bridge and the plugins that offer it actions",
+  "keywords": [
+    "Roblox",
+    "Nevermore",
+    "Lua",
+    "studio-bridge"
+  ],
+  "bugs": {
+    "url": "https://github.com/Quenty/NevermoreEngine/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Quenty/NevermoreEngine.git",
+    "directory": "src/studio-bridge-utils/"
+  },
+  "funding": {
+    "type": "patreon",
+    "url": "https://www.patreon.com/quenty"
+  },
+  "license": "MIT",
+  "scripts": {
+    "preinstall": "npx only-allow pnpm"
+  },
+  "contributors": [
+    "Quenty"
+  ],
+  "dependencies": {
+    "@quenty/loader": "workspace:*"
+  },
+  "devDependencies": {
+    "@quenty/jestutils": "workspace:*",
+    "@quenty/maid": "workspace:*",
+    "@quenty/nevermore-test-runner": "workspace:*",
+    "@quentystudios/jest-lua": "3.10.0-quenty.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

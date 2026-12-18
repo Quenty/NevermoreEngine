@@ -2,18 +2,25 @@
 
 Studio only loads plugins into a playtest when **Load user plugins on playtest** is on. When it's off, `studio-bridge` still needs a session inside the playtest, so `playtest start` plants a copy of the plugin into the place before the playtest begins.
 
-With the setting on, nothing is planted: the plugin itself provides the playtest's sessions.
+With the setting on, the plugin itself provides the playtest's sessions, and only the actions are planted.
 
 ## What gets planted
 
 | Where | As | Becomes |
 |---|---|---|
-| `ServerScriptService` | Script | the playtest's **server** session |
-| `StarterPlayerScripts` (play mode only) | LocalScript | each player's **client** session |
+| `ReplicatedStorage` | Folder | studio-bridge's actions, which every session of the playtest starts |
+| `ServerScriptService` (setting off) | Script | the playtest's **server** session |
+| `StarterPlayerScripts` (setting off, play mode only) | LocalScript | each player's **client** session |
 
-Both are copies of the plugin's single entry script, `plugins/studio-bridge-plugin/src/init.server.lua`, and its modules. The playtest copies the edit place, so the copies come along and run as ordinary game scripts.
+The scripts are copies of the plugin's single entry script, `plugins/studio-bridge-plugin/src/init.server.lua`, and its modules. The playtest copies the edit place, so the copies come along and run as ordinary game scripts.
 
 Because the edit plugin plants itself, a playtest always runs the plugin version installed in Edit. `playtest start` therefore requires the current plugin.
+
+## The actions
+
+studio-bridge's actions are a [managed plugin](managed-plugins.md), and a playtest can't install one, since `SerializationService` isn't available to it. So `playtest start` names the plugins to plant, and the Edit host copies their trees, as they were before they ran, into `ReplicatedStorage`, with their Scripts disabled. The host in each playtest session, planted or loaded by Studio, starts each one by requiring its `PluginEntry` module and calling `start` with a proxy `plugin`. A planted session has no `Plugin`, so its proxy offers only `Unloading` and the registry's host.
+
+Only studio-bridge's actions are planted. Guest plugins run in Edit only.
 
 ## How a copy knows to run
 
@@ -39,16 +46,17 @@ So a planted copy can't compile code.
 
 Everything a planted copy runs must exist before the playtest starts.
 
-- **Pushed actions.** Elsewhere, the plugin installs each action the CLI pushes as a ModuleScript tagged with its content hash. `playtest start` plants copies of those modules, and the planted copy requires the one whose name and hash match.
+- **Actions** are planted with the playtest, as above, and need nothing compiled.
 - **`playtest run` scripts** are compiled ahead of time into ModuleScripts that the copy looks up by their exact source text. `playtest start` loads each one in Edit first, so a compile error shows there instead of being skipped silently.
 - **Anything else** sent to a planted session fails with a message to turn on the setting.
 
 ## Updates during a playtest
 
-If the CLI pushes a newer action while a playtest runs, for example after a rebuild, the planted copy can't install it. It keeps answering with the version it has and marks it outdated, and the CLI warns:
+A playtest keeps the actions it was started with. When the CLI has a newer build, for example after a rebuild, it can't install it there, so it uses the actions the playtest has and warns:
 
 ```
-This playtest runs an older 'explorer sample'; restart the playtest to update it
+This playtest runs the actions of an older studio-bridge, so they may not do what this version does.
+Run 'studio-bridge playtest restart' to update them.
 ```
 
 ## Gotcha

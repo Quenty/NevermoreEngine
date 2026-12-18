@@ -79,7 +79,6 @@ export type {
   PluginMessage,
   ServerMessage,
   ScriptCompleteMessage,
-  ExecuteMessage,
   ShutdownMessage,
   // plugin -> server
   RegisterMessage,
@@ -91,14 +90,14 @@ export type {
   HeartbeatMessage,
   PluginErrorMessage,
   // server -> plugin
-  QueryStateMessage,
-  CaptureScreenshotMessage,
-  InspectInstanceMessage,
-  QueryLogsMessage,
+  InvokeActionMessage,
   ServerErrorMessage,
-  // dynamic action registration
-  RegisterActionMessage,
-  RegisterActionResultMessage,
+  // what each of studio-bridge's actions takes
+  ExecuteRequest,
+  QueryStateRequest,
+  CaptureScreenshotRequest,
+  InspectInstanceRequest,
+  QueryLogsRequest,
 } from './server/web-socket-protocol.js';
 
 // Command handlers

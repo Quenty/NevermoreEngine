@@ -114,12 +114,24 @@ export interface SessionCommandInput<TArgs, TResult extends CommandResult>
     args: TArgs,
     connection: BridgeConnection
   ) => Promise<TResult>;
+  /**
+   * Runs `handler` instead, without connecting, when `when(args)` holds: for
+   * a command that only needs a Studio for some of its arguments.
+   */
+  standalone?: StandaloneVariant<TArgs, TResult>;
 }
 
 /** The `--target` and `--context` flags, for handlers that resolve sessions themselves. */
 export interface SessionTargeting {
   target?: string;
   context?: SessionContext;
+}
+
+/** How a session command runs when its arguments don't need a Studio. */
+export interface StandaloneVariant<TArgs, TResult extends CommandResult> {
+  when: (args: TArgs) => boolean;
+  /** `targeting` is what was passed, so the handler can refuse it. */
+  handler: (args: TArgs, targeting: SessionTargeting) => Promise<TResult>;
 }
 
 export interface ConnectionCommandInput<TArgs, TResult extends CommandResult>

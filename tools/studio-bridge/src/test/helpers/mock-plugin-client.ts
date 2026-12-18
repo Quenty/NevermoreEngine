@@ -38,7 +38,7 @@ export class MockPluginClient {
       instanceId: options.instanceId ?? randomUUID(),
       context: options.context ?? 'edit',
       placeName: options.placeName ?? 'TestPlace',
-      capabilities: options.capabilities ?? ['execute', 'queryState'],
+      capabilities: options.capabilities ?? ['invokeAction', 'listPlugins'],
     };
   }
 
@@ -189,6 +189,10 @@ export class MockPluginClient {
    * type is received. The requestId is automatically copied from the
    * incoming request.
    */
+  /**
+   * Answer every message of `actionType`, or every `invokeAction` of the
+   * action named `actionType`, with what `responseFactory` returns.
+   */
   autoRespond(
     actionType: string,
     responseFactory: (
@@ -196,7 +200,7 @@ export class MockPluginClient {
     ) => Record<string, unknown>
   ): void {
     this.onAnyMessage((msg) => {
-      if (msg.type === actionType) {
+      if (msg.type === actionType || isInvokeOf(msg, actionType)) {
         const response = responseFactory(msg);
         // Copy requestId from the incoming request
         if (msg.requestId) {
@@ -273,4 +277,9 @@ export class MockPluginClient {
     }
     handlers.push(handler);
   }
+}
+
+function isInvokeOf(msg: Record<string, unknown>, name: string): boolean {
+  const payload = msg.payload as { name?: unknown } | undefined;
+  return msg.type === 'invokeAction' && payload?.name === name;
 }

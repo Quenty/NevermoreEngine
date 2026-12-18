@@ -14,7 +14,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   playtest: 'Control play test sessions',
   process: 'Open and manage Studio',
   plugin: 'Manage the bridge plugin',
-  action: 'Invoke a Studio action',
+  action: 'Run actions managed plugins register',
 };
 
 /**

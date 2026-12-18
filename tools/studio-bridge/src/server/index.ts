@@ -12,6 +12,6 @@ export type {
   PluginMessage,
   ServerMessage,
   ScriptCompleteMessage,
-  ExecuteMessage,
+  InvokeActionMessage,
   ShutdownMessage,
 } from './web-socket-protocol.js';

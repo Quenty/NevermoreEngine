@@ -65,7 +65,14 @@ COPY --from=workspace --chown=studio:studio tools/ /home/studio/build/tools/
 # The Luau test runner studio-bridge's plugin specs depend on
 COPY --from=workspace --chown=studio:studio src/loader/ /home/studio/build/src/loader/
 COPY --from=workspace --chown=studio:studio src/nevermore-test-runner/ /home/studio/build/src/nevermore-test-runner/
+# The actions plugin the build bundles, with the packages it ships and tests with
+COPY --from=workspace --chown=studio:studio plugins/studio-bridge-actions-plugin/ /home/studio/build/plugins/studio-bridge-actions-plugin/
+COPY --from=workspace --chown=studio:studio src/studio-bridge-utils/ /home/studio/build/src/studio-bridge-utils/
+COPY --from=workspace --chown=studio:studio src/maid/ /home/studio/build/src/maid/
+COPY --from=workspace --chown=studio:studio src/jest-utils/ /home/studio/build/src/jest-utils/
 WORKDIR /home/studio/build
+# The build runs Rojo, which Aftman installed above
+ENV PATH=/home/studio/.aftman/bin:$PATH
 RUN pnpm install --frozen-lockfile --filter "@quenty/studio-bridge..." \
     && pnpm -r --filter "@quenty/studio-bridge..." run build
 

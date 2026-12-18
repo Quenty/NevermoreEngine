@@ -3,9 +3,7 @@
 	Fixed-capacity ring buffer of log entries. Once full, each push overwrites
 	the oldest entry.
 
-	The query-logs action pushed over the wire calls `get`, which keeps its
-	lowercase name because a persistent plugin installed from an older release
-	still runs action source pushed by a newer CLI.
+	Actions read it through their context's `GetLogs`.
 
 	@class MessageBuffer
 ]=]

@@ -33,9 +33,9 @@ import {
 } from './web-socket-protocol.js';
 import { ActionDispatcher } from './action-dispatcher.js';
 import {
-  loadActionSourcesAsync,
-  type ActionSource,
-} from '../commands/framework/action-loader.js';
+  ACTIONS_PLUGIN_ID,
+  ensureActionsPluginAsync,
+} from '../plugin/actions-plugin.js';
 import {
   injectPluginAsync,
   type InjectedPlugin,
@@ -191,14 +191,20 @@ function startHttpAndWsServerAsync(
   });
 }
 
-/** Capability required for each action type. */
+/** Capability required for each message type. */
 const ACTION_CAPABILITIES: Record<string, Capability> = {
-  queryState: 'queryState',
-  captureScreenshot: 'captureScreenshot',
-  inspectInstance: 'inspectInstance',
-  queryLogs: 'queryLogs',
-  execute: 'execute',
+  installPlugin: 'installPlugin',
+  listPlugins: 'listPlugins',
+  invokeAction: 'invokeAction',
 };
+
+/** The capabilities this server uses. */
+const SERVER_SUPPORTED_CAPABILITIES: Capability[] = [
+  'heartbeat',
+  'installPlugin',
+  'listPlugins',
+  'invokeAction',
+];
 
 export class StudioBridgeServer {
   private _state: BridgeState = 'idle';
@@ -217,11 +223,10 @@ export class StudioBridgeServer {
   private _placeBuildContext: BuildContext | undefined;
   private _connectedClient: WebSocket | undefined;
 
-  private _negotiatedCapabilities: Capability[] = ['execute'];
+  private _negotiatedCapabilities: Capability[] = ['invokeAction'];
   private _lastHeartbeatTimestamp: number | undefined;
   private _actionDispatcher = new ActionDispatcher();
   private _actionsReady = false;
-  private _actionSources: ActionSource[] | undefined;
 
   constructor(options: StudioBridgeServerOptions = {}) {
     this._options = options;
@@ -397,8 +402,8 @@ export class StudioBridgeServer {
       throw new Error('Cannot execute: no connected client');
     }
 
-    // Sync action modules before first execute (state must still be 'ready'
-    // because performActionAsync checks for it).
+    // Install the actions plugin before the first execute (state must still
+    // be 'ready' because performActionAsync checks for it).
     await this._ensureActionsAsync();
 
     this._state = 'executing';
@@ -407,13 +412,17 @@ export class StudioBridgeServer {
     try {
       this._connectedClient.send(
         encodeMessage({
-          type: 'execute',
+          type: 'invokeAction',
           sessionId: this._sessionId,
           payload: {
-            script: options.scriptContent,
-            ...(options.args && options.args.length > 0
-              ? { args: options.args }
-              : {}),
+            pluginId: ACTIONS_PLUGIN_ID,
+            name: 'execute',
+            payload: {
+              script: options.scriptContent,
+              ...(options.args && options.args.length > 0
+                ? { args: options.args }
+                : {}),
+            },
           },
         })
       );
@@ -460,78 +469,49 @@ export class StudioBridgeServer {
   }
 
   /**
-   * Ensure action modules (like `execute.lua`) are synced to the plugin
-   * before first use. Uses `syncActions` to check which actions the plugin
-   * is missing, then registers them via `registerAction`.
-   *
-   * Loads action sources and registers them with the connected plugin.
+   * Install studio-bridge's actions plugin into the connected Edit session
+   * before the first execute, unless it already runs the same build.
    */
   private async _ensureActionsAsync(): Promise<void> {
     if (this._actionsReady) return;
 
-    if (!this._actionSources) {
-      this._actionSources = await loadActionSourcesAsync();
-      OutputHelper.verbose(
-        `[StudioBridge] Loaded ${
-          this._actionSources.length
-        } action source(s): ${
-          this._actionSources.map((a) => a.name).join(', ') || '(none)'
-        }`
-      );
-    }
-
-    if (this._actionSources.length === 0) {
-      this._actionsReady = true;
-      return;
-    }
-
-    const actions: Record<string, string> = {};
-    for (const action of this._actionSources) {
-      actions[action.name] = action.hash;
-    }
-
-    OutputHelper.verbose('[StudioBridge] Syncing actions with plugin');
-    const syncResult = await this.performActionAsync<PluginMessage>(
+    await ensureActionsPluginAsync(
       {
-        type: 'syncActions',
-        payload: { actions, verbose: OutputHelper.isVerbose() },
+        listPluginsAsync: async () => {
+          const result = await this.performActionAsync<PluginMessage>(
+            {
+              type: 'listPlugins',
+              payload: { verbose: OutputHelper.isVerbose() },
+            },
+            10_000
+          );
+          if (result.type !== 'listPluginsResult') {
+            throw new Error(
+              `Expected 'listPluginsResult' from the plugin, got '${result.type}'`
+            );
+          }
+          return result.payload.plugins;
+        },
+        installPluginAsync: async (pluginId, hash, data) => {
+          const result = await this.performActionAsync<PluginMessage>(
+            {
+              type: 'installPlugin',
+              payload: { pluginId, hash, data: data.toString('base64') },
+            },
+            60_000
+          );
+          if (result.type !== 'installPluginResult') {
+            throw new Error(
+              `Expected 'installPluginResult' from the plugin, got '${result.type}'`
+            );
+          }
+          return result.payload;
+        },
       },
-      10_000
+      'edit'
     );
 
-    if (syncResult.type === 'syncActionsResult') {
-      const needed = (syncResult.payload as Record<string, unknown>)
-        .needed as string[];
-      OutputHelper.verbose(
-        `[StudioBridge] ${needed.length} action(s) need registering${
-          needed.length > 0 ? ': ' + needed.join(', ') : ''
-        }`
-      );
-
-      const neededSet = new Set(needed);
-      for (const action of this._actionSources) {
-        if (!neededSet.has(action.name)) continue;
-        const actionName = action.name;
-
-        OutputHelper.verbose(
-          `[StudioBridge] Registering action: ${actionName}`
-        );
-        await this.performActionAsync<PluginMessage>(
-          {
-            type: 'registerAction',
-            payload: {
-              name: action.name,
-              source: action.source,
-              hash: action.hash,
-            },
-          },
-          10_000
-        );
-      }
-    }
-
     this._actionsReady = true;
-    OutputHelper.verbose('[StudioBridge] Action sync complete');
   }
 
   /**
@@ -599,16 +579,8 @@ export class StudioBridgeServer {
   ): void {
     if (msg.type !== 'register') return;
 
-    const serverSupportedCapabilities: Capability[] = [
-      'execute',
-      'queryState',
-      'captureScreenshot',
-      'inspectInstance',
-      'queryLogs',
-    ];
-
     this._negotiatedCapabilities = msg.payload.capabilities.filter((cap) =>
-      serverSupportedCapabilities.includes(cap)
+      SERVER_SUPPORTED_CAPABILITIES.includes(cap)
     );
 
     OutputHelper.verbose(
@@ -641,14 +613,6 @@ export class StudioBridgeServer {
   }
 
   private _waitForHandshakeAsync(): Promise<void> {
-    const serverSupportedCapabilities: Capability[] = [
-      'execute',
-      'queryState',
-      'captureScreenshot',
-      'inspectInstance',
-      'queryLogs',
-    ];
-
     return new Promise<void>((resolve, reject) => {
       let settled = false;
 
@@ -679,7 +643,7 @@ export class StudioBridgeServer {
 
           if (msg.type === 'register') {
             this._negotiatedCapabilities = msg.payload.capabilities.filter(
-              (cap) => serverSupportedCapabilities.includes(cap)
+              (cap) => SERVER_SUPPORTED_CAPABILITIES.includes(cap)
             );
 
             OutputHelper.verbose(

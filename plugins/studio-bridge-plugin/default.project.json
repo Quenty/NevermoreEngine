@@ -8,6 +8,8 @@
     "**/.ignored",
     "**/.ignored_*",
     "**/*.spec.lua",
+    "**/*TestUtils.lua",
+    "**/*.story.lua",
     "**/jest.config.lua"
   ],
   "tree": {

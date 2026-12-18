@@ -30,6 +30,7 @@ import type {
   CommandDefinition,
   CommandResult,
   SessionTargeting,
+  StandaloneVariant,
   WatchStream,
 } from '../../commands/framework/define-command.js';
 import { toYargsOptions } from '../../commands/framework/arg-builder.js';
@@ -104,6 +105,12 @@ async function executeCommandAsync(
   if (def.scope === 'standalone') {
     return (def.handler as any)(commandArgs);
   }
+  if (runsStandalone(def, commandArgs)) {
+    return def.standalone.handler(commandArgs, {
+      target: argv.target as string | undefined,
+      context: argv.context as SessionContext | undefined,
+    });
+  }
 
   setPluginUpdatePolicy(
     resolvePluginUpdatePolicy({
@@ -160,6 +167,17 @@ async function executeCommandAsync(
       await connection.disconnectAsync();
     }
   }
+}
+
+/** Whether a session command's arguments let it run without a Studio. */
+function runsStandalone(
+  def: CommandDefinition,
+  commandArgs: Record<string, unknown>
+): def is CommandDefinition & {
+  scope: 'session';
+  standalone: StandaloneVariant<unknown, CommandResult>;
+} {
+  return def.scope === 'session' && def.standalone?.when(commandArgs) === true;
 }
 
 /**
@@ -647,7 +665,7 @@ async function runWatchModeAsync(
 
   // Standalone commands run without a persistent connection
   const connection: BridgeConnection | undefined =
-    def.scope === 'standalone'
+    def.scope === 'standalone' || runsStandalone(def, commandArgs)
       ? undefined
       : await connect({
           timeoutMs: argv.timeout as number | undefined,

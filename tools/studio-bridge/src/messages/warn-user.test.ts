@@ -63,7 +63,9 @@ describe('warnUser', () => {
 
     expect(warn).toHaveBeenCalledWith('Something is off.');
     expect(hint).toHaveBeenCalledWith('Do this.');
-    expect(getWarnings()).toEqual(['Something is off. Do this.']);
+    expect(getWarnings()).toEqual([
+      { code: 'X', message: 'Something is off.', fix: 'Do this.' },
+    ]);
   });
 
   it('says a warning once per command', () => {
@@ -79,7 +81,9 @@ describe('warnUser', () => {
     warnUser({ code: 'X', message: 'Something is off.', fix: 'Do this.' });
 
     expect(warn).not.toHaveBeenCalled();
-    expect(getWarnings()).toEqual(['Something is off. Do this.']);
+    expect(getWarnings()).toEqual([
+      { code: 'X', message: 'Something is off.', fix: 'Do this.' },
+    ]);
   });
 
   it('keeps the cause for --verbose', () => {

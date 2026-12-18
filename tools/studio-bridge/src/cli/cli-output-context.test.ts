@@ -28,7 +28,12 @@ describe('cli-output-context', () => {
     ] as any);
 
     expect(getWarnings()).toEqual([
-      "The studio-bridge plugin in 'B' is out of date, so some commands may fail. Run 'studio-bridge plugin install'.",
+      {
+        code: 'PLUGIN_OUTDATED',
+        message:
+          "The studio-bridge plugin in 'B' is out of date, so some commands may fail.",
+        fix: "Run 'studio-bridge plugin install'.",
+      },
     ]);
   });
 
@@ -40,7 +45,12 @@ describe('cli-output-context', () => {
     ] as any);
 
     expect(getWarnings()).toEqual([
-      "The studio-bridge plugin in the playtest of 'B' is out of date, so some commands may fail. Run 'studio-bridge plugin install', then 'studio-bridge playtest restart'.",
+      {
+        code: 'PLUGIN_OUTDATED',
+        message:
+          "The studio-bridge plugin in the playtest of 'B' is out of date, so some commands may fail.",
+        fix: "Run 'studio-bridge plugin install', then 'studio-bridge playtest restart'.",
+      },
     ]);
   });
 
@@ -55,7 +65,12 @@ describe('cli-output-context', () => {
     ).resolves.toBeUndefined();
 
     expect(getWarnings()).toEqual([
-      "Couldn't check whether the studio-bridge plugin is up to date. Reinstall @quenty/studio-bridge if this keeps happening.",
+      {
+        code: 'PLUGIN_VERSION_UNKNOWN',
+        message:
+          "Couldn't check whether the studio-bridge plugin is up to date.",
+        fix: 'Reinstall @quenty/studio-bridge if this keeps happening.',
+      },
     ]);
   });
 });

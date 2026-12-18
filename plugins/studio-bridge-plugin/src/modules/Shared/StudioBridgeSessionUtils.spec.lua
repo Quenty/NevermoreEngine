@@ -87,7 +87,23 @@ describe("StudioBridgeSessionUtils.getPlaytestArgs()", function()
 			studioBridgePlaytestId = "abc",
 			studioBridgePort = 38741,
 			studioBridgeInstanceId = "test-place-3f9a",
-		})).toEqual({ port = 38741, instanceId = "test-place-3f9a", multiplayer = false, playtestId = "abc" })
+		})).toEqual({
+			port = 38741,
+			instanceId = "test-place-3f9a",
+			multiplayer = false,
+			playtestId = "abc",
+			hasPlugins = false,
+		})
+	end)
+
+	it("should report planted plugins", function()
+		local args = StudioBridgeSessionUtils.getPlaytestArgs({
+			studioBridgePort = 38741,
+			studioBridgeInstanceId = "test-place-3f9a",
+			studioBridgePlugins = true,
+		})
+
+		expect(args and args.hasPlugins).toEqual(true)
 	end)
 
 	it("should report a multiplayer test", function()

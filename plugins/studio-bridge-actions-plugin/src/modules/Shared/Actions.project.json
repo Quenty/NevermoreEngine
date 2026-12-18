@@ -1,0 +1,9 @@
+{
+  "name": "Actions",
+  "globIgnorePaths": [
+    "**/*.ts"
+  ],
+  "tree": {
+    "$path": "../../../../../tools/studio-bridge/src/commands"
+  }
+}

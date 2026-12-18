@@ -82,6 +82,9 @@ export async function playtestRestartHandlerAsync(
     serverSession.info.instanceId
   );
 
+  // The new playtest runs current actions, so the old one's don't matter
+  serverSession.ignoreOutdatedActions();
+
   // Players added since the start count too, so read who is in the test now
   const livePlayers =
     options.players === undefined && options.mode === undefined

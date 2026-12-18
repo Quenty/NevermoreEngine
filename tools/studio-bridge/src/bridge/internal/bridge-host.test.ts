@@ -59,7 +59,7 @@ async function performRegisterHandshake(
         instanceId: options?.instanceId ?? 'inst-1',
         placeName: options?.placeName ?? 'TestPlace',
         state: options?.state ?? 'Edit',
-        capabilities: options?.capabilities ?? ['execute', 'queryState'],
+        capabilities: options?.capabilities ?? ['invokeAction', 'listPlugins'],
       },
     })
   );
@@ -140,14 +140,14 @@ describe('BridgeHost', () => {
       });
 
       const { ws } = await performRegisterHandshake(port, 'session-1', {
-        capabilities: ['execute', 'captureScreenshot'],
+        capabilities: ['invokeAction', 'startPlaytest'],
         pluginVersion: '2.0.0',
       });
       openClients.push(ws);
 
       const info = await connectedPromise;
       expect(info.sessionId).toBe('session-1');
-      expect(info.capabilities).toEqual(['execute', 'captureScreenshot']);
+      expect(info.capabilities).toEqual(['invokeAction', 'startPlaytest']);
       expect(info.pluginVersion).toBe('2.0.0');
     });
 
@@ -379,10 +379,14 @@ describe('BridgeHost', () => {
       const reply1 = host.sendToPluginAsync<{ requestId: string; tag: string }>(
         sessionId,
         {
-          type: 'execute',
+          type: 'invokeAction',
           sessionId,
           requestId: 'req-1',
-          payload: { script: 'print(1)' },
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'print(1)' },
+          },
         },
         2_000
       );
@@ -393,10 +397,14 @@ describe('BridgeHost', () => {
       const reply2 = host.sendToPluginAsync<{ requestId: string; tag: string }>(
         sessionId,
         {
-          type: 'execute',
+          type: 'invokeAction',
           sessionId,
           requestId: 'req-2',
-          payload: { script: 'print(2)' },
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'print(2)' },
+          },
         },
         2_000
       );
@@ -441,10 +449,14 @@ describe('BridgeHost', () => {
       const replyPromise = host.sendToPluginAsync(
         sessionId,
         {
-          type: 'execute',
+          type: 'invokeAction',
           sessionId,
           requestId: 'req-real',
-          payload: { script: 'print()' },
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'print()' },
+          },
         },
         300
       );
@@ -475,10 +487,14 @@ describe('BridgeHost', () => {
       const replyPromise = host.sendToPluginAsync(
         sessionId,
         {
-          type: 'execute',
+          type: 'invokeAction',
           sessionId,
           requestId: 'req-x',
-          payload: { script: 'print()' },
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'print()' },
+          },
         },
         10_000
       );
@@ -512,10 +528,14 @@ describe('BridgeHost', () => {
           host.sendToPluginAsync(
             sessionId,
             {
-              type: 'execute',
+              type: 'invokeAction',
               sessionId,
               requestId,
-              payload: { script: 'print()' },
+              payload: {
+                pluginId: '@quenty/studio-bridge-actions-plugin',
+                name: 'execute',
+                payload: { script: 'print()' },
+              },
             },
             5_000
           )

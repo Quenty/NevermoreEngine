@@ -28,7 +28,7 @@ function createSessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
     placeName: 'TestPlace',
     state: 'Edit',
     pluginVersion: '1.0.0',
-    capabilities: ['execute'],
+    capabilities: ['invokeAction'],
     connectedAt: new Date('2024-01-01'),
     origin: 'user',
     context: 'edit',
@@ -47,13 +47,17 @@ describe('host-protocol', () => {
         requestId: 'req-1',
         targetSessionId: 'session-1',
         action: {
-          type: 'execute',
+          type: 'invokeAction',
           sessionId: 'session-1',
-          payload: { script: 'return ...', futureOption: true },
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'return ...', futureOption: true },
+          },
         },
       } as any) as HostEnvelope;
 
-      expect((decoded.action.payload as any).futureOption).toBe(true);
+      expect((decoded.action.payload as any).payload.futureOption).toBe(true);
     });
 
     it('round-trips correctly', () => {
@@ -62,9 +66,13 @@ describe('host-protocol', () => {
         requestId: 'req-1',
         targetSessionId: 'session-1',
         action: {
-          type: 'execute',
+          type: 'invokeAction',
           sessionId: 'session-1',
-          payload: { script: 'print("hi")' },
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'print("hi")' },
+          },
         },
       };
 
@@ -75,7 +83,7 @@ describe('host-protocol', () => {
       const envelope = decoded as HostEnvelope;
       expect(envelope.requestId).toBe('req-1');
       expect(envelope.targetSessionId).toBe('session-1');
-      expect(envelope.action.type).toBe('execute');
+      expect(envelope.action.type).toBe('invokeAction');
     });
   });
 
@@ -341,50 +349,56 @@ describe('host-protocol', () => {
       ).toBeNull();
     });
 
-    it('returns null when execute action is missing payload.script', () => {
-      expect(
-        decodeHostMessage(
-          envelope({ type: 'execute', sessionId: 's-1', payload: {} })
-        )
-      ).toBeNull();
+    it('returns null when invokeAction is missing its plugin, name or payload', () => {
+      for (const payload of [
+        { name: 'execute', payload: {} },
+        { pluginId: '@quenty/studio-bridge-actions-plugin', payload: {} },
+        { pluginId: '@quenty/studio-bridge-actions-plugin', name: 'execute' },
+      ]) {
+        expect(
+          decodeHostMessage(
+            envelope({ type: 'invokeAction', sessionId: 's-1', payload })
+          )
+        ).toBeNull();
+      }
     });
 
-    it('relays a watched sampleInstances without a duration', () => {
-      expect(
-        decodeHostMessage(
-          envelope({
-            type: 'sampleInstances',
-            sessionId: 's-1',
-            requestId: 'a',
+    it('relays an action payload as it is, for the plugin to validate', () => {
+      const decoded = decodeHostMessage(
+        envelope({
+          type: 'invokeAction',
+          sessionId: 's-1',
+          requestId: 'a',
+          payload: {
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'sampleInstances',
             payload: { watch: { id: 'w', wait: 0.5 } },
-          })
-        )
-      ).not.toBeNull();
+          },
+        })
+      ) as HostEnvelope;
+      expect((decoded.action.payload as any).payload).toEqual({
+        watch: { id: 'w', wait: 0.5 },
+      });
     });
 
-    it('returns null when execute action has wrong script type', () => {
-      expect(
-        decodeHostMessage(
-          envelope({
-            type: 'execute',
-            sessionId: 's-1',
-            payload: { script: 42 },
-          })
-        )
-      ).toBeNull();
-    });
-
-    it('returns null when inspectInstance action has a non-boolean selection', () => {
-      expect(
-        decodeHostMessage(
-          envelope({
-            type: 'inspectInstance',
-            sessionId: 's-1',
-            requestId: 'a',
-            payload: { selection: 'yes' },
-          })
-        )
-      ).toBeNull();
+    it('relays the playtest plugins to plant', () => {
+      const decoded = decodeHostMessage(
+        envelope({
+          type: 'startPlaytest',
+          sessionId: 's-1',
+          requestId: 'a',
+          payload: {
+            mode: 'play',
+            playtestId: 'p-1',
+            bridgePort: 38741,
+            instanceId: 'i-1',
+            plugins: ['@quenty/studio-bridge-actions-plugin'],
+          },
+        })
+      ) as HostEnvelope;
+      expect((decoded.action.payload as any).plugins).toEqual([
+        '@quenty/studio-bridge-actions-plugin',
+      ]);
     });
 
     it('returns null when error action has unknown error code', () => {
@@ -402,7 +416,10 @@ describe('host-protocol', () => {
     it('returns null when sessionId is missing on action', () => {
       expect(
         decodeHostMessage(
-          envelope({ type: 'execute', payload: { script: 'x' } })
+          envelope({
+            type: 'invokeAction',
+            payload: { pluginId: 'p', name: 'execute', payload: {} },
+          })
         )
       ).toBeNull();
     });
@@ -410,35 +427,18 @@ describe('host-protocol', () => {
     it('accepts a well-formed execute action', () => {
       const decoded = decodeHostMessage(
         envelope({
-          type: 'execute',
+          type: 'invokeAction',
           sessionId: 's-1',
-          payload: { script: 'print("ok")' },
-        })
-      );
-      expect(decoded).not.toBeNull();
-      expect(decoded!.type).toBe('host-envelope');
-      expect((decoded as HostEnvelope).action.type).toBe('execute');
-    });
-
-    it('accepts a well-formed inspectInstance action with all fields', () => {
-      const decoded = decodeHostMessage(
-        envelope({
-          type: 'inspectInstance',
-          sessionId: 's-1',
-          requestId: 'q-1',
           payload: {
-            root: 'Workspace',
-            query: 'is:Part',
-            selector: 'Part',
-            selection: false,
-            depth: 2,
-            properties: true,
-            attributes: true,
+            pluginId: '@quenty/studio-bridge-actions-plugin',
+            name: 'execute',
+            payload: { script: 'print("ok")' },
           },
         })
       );
       expect(decoded).not.toBeNull();
       expect(decoded!.type).toBe('host-envelope');
+      expect((decoded as HostEnvelope).action.type).toBe('invokeAction');
     });
   });
 });

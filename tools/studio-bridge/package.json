@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@quenty/nevermore-test-runner": "workspace:*",
+    "@quenty/studio-bridge-actions-plugin": "workspace:*",
     "@quentystudios/jest-lua": "3.10.0-quenty.3",
     "@types/node": "^18.11.4",
     "@types/semver": "^7.5.0",
@@ -43,7 +44,7 @@
     "vitest": "^3.0.0"
   },
   "scripts": {
-    "build": "tsc --build",
+    "build": "tsc --build && node build-scripts/build-actions-plugin.mjs",
     "build:watch": "tsc --build --watch",
     "build:clean": "tsc --build --clean",
     "test": "vitest run",

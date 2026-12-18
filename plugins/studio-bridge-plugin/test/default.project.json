@@ -22,6 +22,9 @@
         "Shared": {
           "$path": "../src/modules/Shared"
         },
+        "ManagedPluginProxyProvider": {
+          "$path": "../src/ManagedPluginProxyProvider.lua"
+        },
         "node_modules": {
           "$path": "../node_modules"
         }
