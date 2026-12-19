@@ -8,6 +8,8 @@ local require = require(script.Parent.loader).load(script)
 
 local Spring = require("Spring")
 
+local MIN_THUMB_SIZE = 24
+
 local ScrollModel = {}
 ScrollModel.ClassName = "ScrollModel"
 ScrollModel.__index = ScrollModel
@@ -51,6 +53,17 @@ function ScrollModel.new(): ScrollModel
 	self._spring.Speed = 20
 
 	return self
+end
+
+-- Use the same minimum for rendering and for the distance a drag can travel.
+function ScrollModel.GetThumbScale(trackLength: number, contentScale: number): number
+	if trackLength <= 0 then
+		return 1
+	end
+
+	-- Keep room to drag even when the track itself is shorter than the minimum.
+	local minimumScale = math.min(MIN_THUMB_SIZE / trackLength, 0.5)
+	return math.clamp(contentScale, minimumScale, 1)
 end
 
 function ScrollModel._getTimesOverBounds(self: ScrollModel, position: number): number

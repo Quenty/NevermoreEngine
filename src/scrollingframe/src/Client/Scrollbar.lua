@@ -77,6 +77,12 @@ function Scrollbar.SetScrollingFrame(self: Scrollbar, scrollingFrame: ScrollingF
 	self._scrollingFrame = scrollingFrame or error("No scrollingFrame")
 	self._model = self._scrollingFrame:GetModel()
 
+	if self._container:IsA("GuiBase2d") then
+		self._maid._resize = self._container:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			self:UpdateRender()
+		end)
+	end
+
 	self._maid:GiveTask(self.Gui.InputBegan:Connect(function(inputObject)
 		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 then
 			self._maid._updateMaid = self._scrollingFrame:StartScrollbarScrolling(self._container, inputObject)
@@ -89,6 +95,11 @@ end
 function Scrollbar.UpdateRender(self: Scrollbar): ()
 	if self._model.TotalContentLength > self._model.ViewSize then
 		local percentSize = self._model.RenderedContentScrollPercentSize
+		local container = self._container
+		if container:IsA("GuiBase2d") then
+			local trackLength = (container.AbsoluteSize :: any)[self._scrollType.Direction]
+			percentSize = ScrollModel.GetThumbScale(trackLength, percentSize)
+		end
 		local pos = (1 - percentSize) * self._model.RenderedContentScrollPercent
 
 		if self._scrollType == SCROLL_TYPE.Vertical then
