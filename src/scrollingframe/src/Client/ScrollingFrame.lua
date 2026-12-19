@@ -318,8 +318,14 @@ function ScrollingFrame.StartScrollbarScrolling(
 		if inputObject.UserInputType == Enum.UserInputType.MouseMovement then
 			local direction = self._scrollType.Direction
 			local offset = ((inputObject.Position - startPosition) :: any)[direction]
-			local percent = offset
-				/ ((scrollbarContainer.AbsoluteSize :: any)[direction] * (1 - self._model.ContentScrollPercentSize))
+			local trackLength = (scrollbarContainer.AbsoluteSize :: any)[direction]
+			local thumbScale = ScrollModel.GetThumbScale(trackLength, self._model.ContentScrollPercentSize)
+			local travel = trackLength * (1 - thumbScale)
+			if travel <= 0 then
+				return
+			end
+
+			local percent = offset / travel
 			self._model.ContentScrollPercent = startPercent + percent
 			self._model.TargetContentScrollPercent = self._model.ContentScrollPercent
 
