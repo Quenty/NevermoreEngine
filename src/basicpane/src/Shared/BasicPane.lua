@@ -100,7 +100,7 @@ end
 	Sets the BasicPane to be visible
 
 	@param isVisible boolean -- Whether or not the pane should be visible
-	@param doNotAnimate boolean? -- True if this visiblity should not animate
+	@param doNotAnimate boolean? -- True if this visibility should not animate
 ]=]
 function BasicPane.SetVisible(self: BasicPane, isVisible: boolean, doNotAnimate: boolean?)
 	assert(type(isVisible) == "boolean", "Bad isVisible")
@@ -134,7 +134,7 @@ end
 
 --[=[
 	Shows the pane
-	@param doNotAnimate boolean? -- True if this visiblity should not animate
+	@param doNotAnimate boolean? -- True if this visibility should not animate
 ]=]
 function BasicPane.Show(self: BasicPane, doNotAnimate: boolean?)
 	self:SetVisible(true, doNotAnimate)
@@ -142,7 +142,7 @@ end
 
 --[=[
 	Hides the pane
-	@param doNotAnimate boolean? -- True if this visiblity should not animate
+	@param doNotAnimate boolean? -- True if this visibility should not animate
 ]=]
 function BasicPane.Hide(self: BasicPane, doNotAnimate: boolean?)
 	self:SetVisible(false, doNotAnimate)
@@ -150,7 +150,7 @@ end
 
 --[=[
 	Toggles the pane
-	@param doNotAnimate boolean? -- True if this visiblity should not animate
+	@param doNotAnimate boolean? -- True if this visibility should not animate
 ]=]
 function BasicPane.Toggle(self: BasicPane, doNotAnimate: boolean?)
 	self:SetVisible(not self._visible.Value, doNotAnimate)
