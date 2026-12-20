@@ -5,6 +5,7 @@
 
 local require = require(script.Parent.loader).load(script)
 
+local JSONTranslator = require("JSONTranslator")
 local Jest = require("Jest")
 local ObservableSpy = require("ObservableSpy")
 local RxTestUtils = require("RxTestUtils")
@@ -737,6 +738,59 @@ describe("JSONTranslator:ObserveFormatByKey readiness", function()
 
 		expect(controller.translatorService:GetLocalizationWriteCount()).toBe(writesBefore)
 		expect(controller.translatorService:IsTranslationReady("farewell")).toBe(false)
+		controller:Destroy()
+	end)
+end)
+
+describe("TranslatorService:ReportMissingTranslation", function()
+	it("stays quiet about a key another translator registers before the service starts", function()
+		local controller = TranslatorTestUtils.setup()
+		controller.setForcedLocaleId("en-us")
+		local reader = controller.newTranslator({ own = "Own" })
+		local service = controller.translatorService
+
+		local received = controller.track(ObservableSpy.new(reader:ObserveFormatByKey("owner.action")))
+		expect(received[1]).toBe("owner.action")
+
+		local owner = controller.track(JSONTranslator.new("OwnerTranslator", "en", { owner = { action = "Read" } }))
+		owner:Init(controller.serviceBag)
+		service:Start()
+		controller.awaitEntriesWritten()
+
+		expect(service:GetMissingTranslationReportCount()).toBe(0)
+		expect(received[#received]).toBe("Read")
+		controller:Destroy()
+	end)
+
+	it("reports a key nothing registers once the service has started and the writes landed", function()
+		local controller = TranslatorTestUtils.setup()
+		controller.setForcedLocaleId("en-us")
+		local translator = controller.newTranslator({ greeting = "Hello" })
+		local service = controller.translatorService
+
+		controller.track(ObservableSpy.new(translator:ObserveFormatByKey("never.registered")))
+		controller.awaitTranslator()
+		expect(service:GetMissingTranslationReportCount()).toBe(0)
+
+		service:Start()
+		controller.awaitEntriesWritten()
+
+		expect(service:GetMissingTranslationReportCount()).toBe(1)
+		controller:Destroy()
+	end)
+
+	it("reports a key nothing registers straight away once started with nothing queued", function()
+		local controller = TranslatorTestUtils.setup()
+		controller.setForcedLocaleId("en-us")
+		local translator = controller.newTranslator({ greeting = "Hello" })
+		local service = controller.translatorService
+		service:Start()
+		controller.awaitEntriesWritten()
+		controller.awaitTranslator()
+
+		translator:FormatByKey("never.registered")
+
+		expect(service:GetMissingTranslationReportCount()).toBe(1)
 		controller:Destroy()
 	end)
 end)

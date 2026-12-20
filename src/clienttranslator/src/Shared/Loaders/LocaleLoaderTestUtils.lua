@@ -63,7 +63,7 @@ function LocaleLoaderTestUtils.setup(options)
 	-- Init but deliberately not Start. A loader is a service that pulls in services of its
 	-- own, and a bag rejects service types added after it has started -- so the tests build
 	-- their loaders in the same window production builds them in (during Init, from the
-	-- JSONTranslator consuming them). Nothing here defines Start, so nothing is skipped.
+	-- JSONTranslator consuming them).
 	serviceBag:Init()
 
 	-- Adds one "<locale>.json" StringValue to a folder, as Rojo would.
