@@ -65,6 +65,7 @@ type ReadyObserver = {
 -- service does not drive normal loading, which each [JSONTranslator] does for itself.
 type LocaleLoader = {
 	PromiseAllLocales: (self: any) -> Promise.Promise<()>,
+	PromiseSourceLocale: (self: any) -> Promise.Promise<()>,
 }
 
 -- An entry as the LocalizationTable stores it (the shape GetEntries returns and SetEntries
@@ -134,6 +135,9 @@ export type TranslatorService = typeof(setmetatable(
 		_localizationRebuildCount: number,
 		_isStarted: boolean,
 		_detachedTable: DetachedTable?,
+		_unresolvedMisses: { [string]: string },
+		_missCheckScheduled: boolean,
+		_missingTranslationReportCount: number,
 	},
 	{} :: typeof({ __index = TranslatorService })
 ))
@@ -153,6 +157,9 @@ function TranslatorService.Init(self: TranslatorService, serviceBag: ServiceBag.
 	self._localizationWriteCount = 0
 	self._localizationRebuildCount = 0
 	self._isStarted = false
+	self._unresolvedMisses = {}
+	self._missCheckScheduled = false
+	self._missingTranslationReportCount = 0
 
 	self._forcedLocaleId = self._maid:Add(ValueObject.new(nil))
 
@@ -167,6 +174,10 @@ function TranslatorService.Start(self: TranslatorService)
 	self._isStarted = true
 	if not self._flushScheduled then
 		self:_parentLocalizationTable()
+	end
+
+	if next(self._unresolvedMisses) then
+		self:_scheduleMissCheck()
 	end
 end
 
@@ -618,6 +629,119 @@ function TranslatorService.IsTranslationReadyForLocale(
 	end
 
 	return true
+end
+
+--[=[
+	Reports a translation no translator could resolve, once it is clear the key is really
+	missing.
+
+	:::warning
+	This is an implementation detail of the translation stack. [JSONTranslator] calls it when a
+	read falls back to the key.
+	:::
+
+	Every translator in a realm shares one table, so a translator can read a key that another
+	translator registers -- a trigger showing an action key from the package that owns the
+	trigger, for example. If that read happens before the owning translator has registered
+	its data (its service initializes later in the same service bag), the key is neither in the
+	table nor queued, and it is ready by definition, so a warning here would be a false alarm:
+	the key lands moments later and the reader re-translates on its own.
+
+	A key the table holds or has queued is reported straight away, since the miss is real (the
+	key exists, just not for this locale). A key nothing has registered yet is held until the
+	service has started, every registered translator's source locale is in (a file-backed one
+	arrives over the network on a live client) and the writes queued by then have landed, and
+	is reported only if it is still unknown -- which is what a misspelt key looks like.
+
+	@param translationKey string
+	@param localeId string
+]=]
+function TranslatorService.ReportMissingTranslation(self: TranslatorService, translationKey: string, localeId: string)
+	assert(type(translationKey) == "string", "Bad translationKey")
+	assert(type(localeId) == "string", "Bad localeId")
+
+	if self._isDestroyed then
+		return
+	end
+
+	if self:_isTranslationKeyKnown(translationKey) then
+		self:_warnMissingTranslation(translationKey, localeId)
+		return
+	end
+
+	self._unresolvedMisses[translationKey] = localeId
+	if self._isStarted then
+		self:_scheduleMissCheck()
+	end
+end
+
+-- Whether the table holds the key or has a write for it queued, in any locale.
+function TranslatorService._isTranslationKeyKnown(self: TranslatorService, translationKey: string): boolean
+	if self._pendingEntries[translationKey] then
+		return true
+	end
+
+	return self:_getEntryCache(self:GetLocalizationTable()).ByKey[translationKey] ~= nil
+end
+
+-- Checks the held misses once every registered translator's source locale is in and the
+-- writes queued by then have landed. A loader backed by instances fetches its source file over
+-- the network on a live client, so its keys can arrive well after Start. One check covers
+-- every miss held by the time it runs; a miss held after that schedules the next.
+function TranslatorService._scheduleMissCheck(self: TranslatorService)
+	if self._missCheckScheduled or self._isDestroyed then
+		return
+	end
+
+	self._missCheckScheduled = true
+
+	local sourcePromises = {}
+	for loader in self._localeLoaders do
+		table.insert(sourcePromises, loader:PromiseSourceLocale())
+	end
+
+	local function checkMisses()
+		self._missCheckScheduled = false
+		if self._isDestroyed then
+			return
+		end
+
+		local misses = self._unresolvedMisses
+		self._unresolvedMisses = {}
+		for translationKey, localeId in misses do
+			if not self:_isTranslationKeyKnown(translationKey) then
+				self:_warnMissingTranslation(translationKey, localeId)
+			end
+		end
+	end
+
+	-- A source file that failed to load is reported by its loader; the check goes ahead.
+	local function afterSources()
+		if self._isDestroyed then
+			self._missCheckScheduled = false
+			return
+		end
+
+		self:PromiseEntriesWritten():Then(checkMisses)
+	end
+
+	PromiseUtils.all(sourcePromises):Then(afterSources, afterSources)
+end
+
+function TranslatorService._warnMissingTranslation(self: TranslatorService, translationKey: string, localeId: string)
+	self._missingTranslationReportCount += 1
+	-- The locale is the actionable half: the key usually exists, just not for this one.
+	warn(string.format("[JSONTranslator] - Failed to localize '%s' for locale '%s'", translationKey, localeId))
+end
+
+--[=[
+	Returns how many missing translations have been reported (each one a warning). Primarily
+	useful for diagnostics and regression tests.
+
+	@return number
+]=]
+function TranslatorService.GetMissingTranslationReportCount(self: TranslatorService): number
+	return self._missingTranslationReportCount
 end
 
 --[[
@@ -1282,6 +1406,7 @@ function TranslatorService.Destroy(self: TranslatorService)
 	-- a later write cannot arm a new one.
 	self._isDestroyed = true
 	self._flushScheduled = false
+	table.clear(self._unresolvedMisses)
 
 	-- Everything waiting on a batch that will now never be written is released rather than
 	-- left hanging for the lifetime of the place: readiness observers of still-pending keys

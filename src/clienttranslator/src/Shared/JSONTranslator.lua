@@ -611,10 +611,7 @@ function JSONTranslator._doTranslation(
 	-- and a key whose writes are still queued is not readable yet by design -- so warning per
 	-- miss floods the console with one line per key per locale swap.
 	if self._translatorService:IsTranslationReadyForLocale(translationKey, targetLocaleId) then
-		-- The locale is the actionable half: the key usually exists, just not for this one.
-		warn(
-			string.format("[JSONTranslator] - Failed to localize '%s' for locale '%s'", translationKey, targetLocaleId)
-		)
+		self._translatorService:ReportMissingTranslation(translationKey, targetLocaleId)
 	end
 
 	return translationKey

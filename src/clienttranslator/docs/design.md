@@ -309,6 +309,23 @@ Key invariants:
   would strand its readers.
 - A key a handler re-queued *during* the fan-out is skipped, because it is pending again.
 
+### A miss on an unregistered key is reported late
+
+Every translator in a realm shares the one table, so a translator can read a key another translator
+owns: a trigger shows an action key that the package putting the trigger there registers in its own
+translator. When that read happens before the owning translator has initialized (a later service in
+the same bag), the key is neither in the table nor queued, so it is ready by the rule above and the
+read falls back to the key. That is not a mistake: the owner registers it moments later, the key
+goes not-ready and ready again, and the reader re-translates without help. Warning on that first
+read flooded the console with one line per reader for keys that were fine.
+
+So `TranslatorService.ReportMissingTranslation` warns at once only for a key the table holds or has
+queued, where the miss is real (it exists, just not for this locale). A key nobody has registered is
+held until the service has started, every registered translator's source locale is in (a file-backed
+translator fetches its source over the network on a live client, so its keys can land well after
+`Start`) and the writes queued by then have landed. It is reported only if it is still unknown, which
+is what a misspelt key looks like. Readiness itself is unchanged.
+
 ### Nothing yields
 
 Readiness is driven by the queue and the flush directly. There are no promises and no waits in the
