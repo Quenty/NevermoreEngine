@@ -128,6 +128,7 @@ export type DataStore =
 			_promiseSessionLockingFailed: Promise.Promise<()>,
 			_loadRetryOptions: PromiseRetryUtils.RetryOptions,
 			_sessionMessagingCloseDelaySeconds: number,
+			_closeSessionPromise: Promise.Promise<()>?,
 
 			-- Events
 			Saving: Signal.Signal<Promise.Promise<()>>,
@@ -531,12 +532,32 @@ function DataStore._syncData(self: DataStore, doMergeNewData: boolean, doCloseSe
 		return Promise.rejected("Load not successful, not syncing")
 	end
 
-	return self._maid
+	if self._closeSessionPromise then
+		if doCloseSession then
+			return self._closeSessionPromise
+		end
+
+		return Promise.rejected()
+	end
+
+	-- Set before the chain is built: with the load done, saving callbacks and the write can
+	-- run synchronously below, and a Save() from one of them must not replace the close.
+	local closePromise: Promise.Promise<()>? = nil
+	if doCloseSession then
+		closePromise = Promise.new()
+		self._closeSessionPromise = closePromise
+	end
+
+	local promise = self._maid
 		:GivePromise(self:PromiseViewUpToDate())
 		:Then(function()
 			return self._maid:GivePromise(self:PromiseInvokeSavingCallbacks())
 		end)
 		:Then(function(): Promise.Promise<()>?
+			if not doCloseSession and self._closeSessionPromise then
+				return Promise.rejected()
+			end
+
 			if not self:HasWritableData() and not doCloseSession then
 				if doMergeNewData then
 					-- Reads are cheaper than update async calls
@@ -553,6 +574,18 @@ function DataStore._syncData(self: DataStore, doMergeNewData: boolean, doCloseSe
 				return self:_doDataSync(self:GetNewWriter(), doMergeNewData, doCloseSession)
 			end
 		end)
+
+	if closePromise then
+		closePromise:Finally(function()
+			if self._closeSessionPromise == closePromise then
+				self._closeSessionPromise = nil
+			end
+		end)
+		closePromise:Resolve(promise)
+		return closePromise
+	end
+
+	return promise
 end
 
 function DataStore._doDataSync(
@@ -603,6 +636,11 @@ function DataStore._doDataSync(
 		promise:Resolve(
 			maid:GivePromise(
 				DataStorePromises.updateAsync(self._robloxDataStore, self._key, function(original, datastoreKeyInfo)
+					if promise:IsRejected() or not self.Destroy then
+						-- Roblox can run a queued transform after this sync was cancelled or the store destroyed
+						return nil
+					end
+
 					if self._sessionLockingEnabledHelper then
 						local unlocked = self._sessionLockingEnabledHelper:ToUnlockedProfile(original)
 						if unlocked.isValid then
@@ -612,11 +650,6 @@ function DataStore._doDataSync(
 							warn("[DataStore] - Cannot save, profile is stolen by another session")
 							return nil
 						end
-					end
-
-					if promise:IsRejected() then
-						-- Cancel if we have another request
-						return nil
 					end
 
 					local diffSnapshot
@@ -692,6 +725,11 @@ function DataStore._promiseGetAsyncNoCache(self: DataStore): Promise.Promise<()>
 				maid
 					:GivePromise(
 						DataStorePromises.updateAsync(self._robloxDataStore, self._key, function(data, datastoreKeyInfo)
+							if loadPromise:IsRejected() or not self.Destroy then
+								-- Roblox can run a queued transform after this load was cancelled or the store destroyed
+								return nil
+							end
+
 							local userIdList = self._userIdList
 							if datastoreKeyInfo then
 								userIdList = datastoreKeyInfo:GetUserIds()
@@ -709,11 +747,6 @@ function DataStore._promiseGetAsyncNoCache(self: DataStore): Promise.Promise<()>
 								)
 							end
 
-							-- TODO: Bail out when this store was destroyed mid-load instead of erroring here.
-							-- Releasing the last handle for an absent player destroys the lock helper while
-							-- this UpdateAsync is still outstanding, and a destroyed BaseObject has no
-							-- methods left. Roblox aborts the update on a transform error, so this is noise
-							-- rather than a lost write.
 							local lockResult = self._sessionLockingEnabledHelper:AcquireLock(data, canStealLock)
 							if not lockResult.isValid then
 								if self._sessionMessagingEnabledHelper and tryMessagingServiceSessionClose then

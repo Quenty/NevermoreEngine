@@ -44,6 +44,7 @@ export type DataStoreTestController = {
 }
 
 export type DataStoreManagerTestController = {
+	maid: Maid.Maid,
 	manager: PlayerDataStoreManager.PlayerDataStoreManager,
 	mock: DataStoreMock.DataStoreMock,
 	serviceBag: ServiceBag.ServiceBag,
@@ -160,6 +161,7 @@ function DataStoreTestUtils.setupDataStoreManager(): DataStoreManagerTestControl
 	end
 
 	local controller: DataStoreManagerTestController = {
+		maid = maid,
 		manager = manager,
 		mock = mock,
 		serviceBag = serviceBag,
