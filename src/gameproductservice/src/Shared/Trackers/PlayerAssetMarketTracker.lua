@@ -225,14 +225,9 @@ function PlayerAssetMarketTracker.PromisePromptPurchase(
 				return true
 			end
 
-			-- We reject here because there's no safe way to queue this
+			-- There's no safe way to queue this, and a repeated click isn't an error, so it's not purchased
 			if self._promptsOpenCount.Value > 0 then
-				return Promise.rejected(
-					string.format(
-						"[PlayerAssetMarketTracker] - Either already prompting user, or prompting is on cooldown. Will not prompt for %s",
-						tostring(idOrKey)
-					)
-				)
+				return false
 			end
 
 			-- We reject here because there's no safe way to queue this

@@ -254,14 +254,15 @@ describe("PlayerAssetMarketTracker:PromisePromptPurchase()", function()
 		controller:Destroy()
 	end)
 
-	it("should reject a second prompt while one is already open", function()
+	it("should resolve a second prompt while one is already open as not purchased", function()
 		local controller = setup()
 
 		local firstPromise, firstId = controller.promptAndCapture("swordKey")
 		expect(controller.tracker:IsPromptOpen()).toEqual(true)
 
-		local secondOutcome = PromiseTestUtils.awaitOutcome(controller.tracker:PromisePromptPurchase("shieldKey"), 5)
-		expect(secondOutcome).toEqual("rejected")
+		local secondPurchased =
+			PromiseTestUtils.awaitFulfilled(controller.tracker:PromisePromptPurchase("shieldKey"), 5)
+		expect(secondPurchased).toEqual(false)
 
 		controller.tracker:HandlePurchaseEvent(firstId, true)
 		controller.tracker:HandlePromptClosedEvent(firstId)
