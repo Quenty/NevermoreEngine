@@ -31,6 +31,7 @@
 local require = require(script.Parent.loader).load(script)
 
 local BaseObject = require("BaseObject")
+local ServiceBagFrameBudget = require("ServiceBagFrameBudget")
 local ServiceInitLogger = require("ServiceInitLogger")
 local Signal = require("Signal")
 
@@ -67,6 +68,7 @@ export type ServiceBag =
 			_serviceStartLogger: ServiceInitLogger.ServiceInitLogger,
 
 			_destroyingSignal: Signal.Signal<()>,
+			_frameBudget: any,
 		},
 		{} :: typeof({ __index = ServiceBag })
 	))
@@ -175,6 +177,34 @@ function ServiceBag.HasService<T>(self: ServiceBag, serviceType: T): boolean
 end
 
 --[=[
+	Spreads [ServiceBag.Init] and [ServiceBag.Start] over several frames: before each service
+	initializes or starts, the bag waits a frame if this frame has already spent `seconds`. Order is
+	unchanged.
+
+	:::caution Init and Start yield
+	Call them from a thread that can yield. Code a service defers in `Init` can run before later
+	services have initialized, and a `GetService` inside a metamethod or C callback during `Init`
+	errors, since it can't yield there.
+	:::
+
+	```lua
+	local serviceBag = ServiceBag.new()
+	serviceBag:SetInitFrameBudget(0.012)
+	serviceBag:GetService(require("MyServiceClient"))
+	serviceBag:Init()
+	serviceBag:Start()
+	```
+
+	@param seconds number? -- Work allowed per frame. `nil` (the default) does everything at once.
+]=]
+function ServiceBag.SetInitFrameBudget(self: ServiceBag, seconds: number?): ()
+	assert(seconds == nil or (type(seconds) == "number" and seconds > 0), "Bad seconds")
+	assert(not self._initRunAllowed and self._serviceTypesToInitializeSet, "Set the budget before Init")
+
+	self._frameBudget = if seconds then ServiceBagFrameBudget.new(seconds) else nil
+end
+
+--[=[
 	Initializes the service bag and ensures recursive initialization
 	can occur
 ]=]
@@ -182,14 +212,23 @@ function ServiceBag.Init(self: ServiceBag)
 	assert(not self._initRunAllowed, "Already initializing")
 	assert(self._serviceTypesToInitializeSet, "Already initialized")
 	self._initRunAllowed = true
+	if self._frameBudget then
+		self._frameBudget:StartDriving()
+	end
 
 	while next(self._serviceTypesToInitializeSet) do
 		local serviceType = next(self._serviceTypesToInitializeSet)
 		self._serviceTypesToInitializeSet[serviceType] = nil
 
 		self:_ensureInitialization(serviceType)
+		if self._destructing then
+			return
+		end
 	end
 
+	if self._frameBudget then
+		self._frameBudget:StopDriving()
+	end
 	self._serviceTypesToInitializeSet = nil
 end
 
@@ -201,8 +240,18 @@ function ServiceBag.Start(self: ServiceBag)
 	assert(not self._serviceTypesToInitializeSet, "Not initialized yet. Call serviceBag:Init() first.")
 
 	self._initRunAllowed = false
+	if self._frameBudget then
+		self._frameBudget:StartDriving()
+	end
 
 	while next(self._serviceTypesToStartSet) do
+		if self._frameBudget then
+			self._frameBudget:PauseIfSpent()
+		end
+		if self._destructing then
+			return
+		end
+
 		local serviceType = table.remove(self._serviceTypesToStartSet)
 		local service = assert(self._services[serviceType], "No service")
 		local serviceName = self:_getServiceName(serviceType)
@@ -226,6 +275,9 @@ function ServiceBag.Start(self: ServiceBag)
 		end
 	end
 
+	if self._frameBudget then
+		self._frameBudget:StopDriving()
+	end
 	self._serviceTypesToStartSet = nil
 end
 
@@ -312,6 +364,14 @@ function ServiceBag._ensureInitialization<T>(self: ServiceBag, serviceType: T)
 			self._serviceTypesToInitializeSet[serviceType] = nil
 		end
 
+		-- Pause before marking initialized, so GetService can't return it un-initialized
+		if self._frameBudget then
+			self._frameBudget:PauseIfSpent()
+		end
+		if self._destructing or self._initializedServiceTypeSet[serviceType] then
+			return
+		end
+
 		self._initializedServiceTypeSet[serviceType] = true
 		self:_initService(serviceType)
 	elseif self._serviceTypesToInitializeSet then
@@ -328,7 +388,20 @@ function ServiceBag._initService(self: ServiceBag, serviceType)
 	local service = assert(self._services[serviceType], "No service")
 	local serviceName = self:_getServiceName(serviceType)
 
-	if service.Init then
+	if service.Init and self._frameBudget then
+		local finished = self._frameBudget:RunInit(serviceName, function()
+			debug.setmemorycategory(serviceName)
+
+			local stopClock = self._serviceInitLogger:StartInitClock(serviceName)
+			service:Init(self)
+			stopClock()
+		end, function()
+			return self._destructing
+		end)
+		if not finished then
+			return
+		end
+	elseif service.Init then
 		local current
 		task.spawn(function()
 			debug.setmemorycategory(serviceName)
