@@ -78,7 +78,7 @@ function TranslatorTestUtils.setup(options)
 		-- Init but deliberately not Start: the translator factories below initialize their
 		-- translators against this bag, and a translator registers its loader (which
 		-- registers a TemplateProvider) as it initializes. A bag rejects service types added
-		-- after it has started. Nothing in this stack defines Start, so nothing is skipped.
+		-- after it has started.
 		serviceBag:Init()
 		return serviceBag:GetService(TranslatorService), serviceBag
 	end
