@@ -52,6 +52,7 @@ export type PlayerSettings =
 			_serviceBag: ServiceBag.ServiceBag,
 			_remoting: RemotingLike,
 			_settingsDataService: SettingsDataServiceLike,
+			_defaultValueBySettingName: { [string]: any },
 		},
 		{} :: typeof({ __index = PlayerSettings })
 	))
@@ -64,6 +65,7 @@ function PlayerSettings.new(folder: Folder, serviceBag: ServiceBag.ServiceBag): 
 
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 	self._settingsDataService = self._serviceBag:GetService(SettingsDataService) :: any
+	self._defaultValueBySettingName = {}
 
 	self:_setupRemoting()
 
@@ -92,6 +94,8 @@ function PlayerSettings.EnsureInitialized<T>(self: PlayerSettings, settingName: 
 		assert(DataStoreStringUtils.isValidUTF8(defaultValue), "Bad UTF8 defaultValue")
 	end
 
+	self._defaultValueBySettingName[settingName] = defaultValue
+
 	if self._obj:GetAttribute(attributeName) == nil then
 		local encoded = PlayerSettingsUtils.encodeForAttribute(defaultValue)
 
@@ -114,6 +118,18 @@ function PlayerSettings._setupRemoting(self: PlayerSettings): ()
 	end))
 end
 
+function PlayerSettings._isSameSettingType(value: any, expected: any): boolean
+	if typeof(value) ~= typeof(expected) then
+		return false
+	end
+
+	if typeof(value) == "EnumItem" then
+		return value.EnumType == expected.EnumType
+	end
+
+	return true
+end
+
 function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: SettingsMap): ()
 	assert(type(settingsMap) == "table", "Bad settingsMap")
 
@@ -127,8 +143,9 @@ function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: Setti
 		end
 
 		local attributeName = PlayerSettingsUtils.getAttributeName(settingName)
+		local currentAttribute = self._obj:GetAttribute(attributeName)
 
-		if self._obj:GetAttribute(attributeName) == nil then
+		if currentAttribute == nil then
 			warn(
 				`[PlayerSettings] - Cannot set setting {attributeName} on attribute that is not defined on the server. Be sure to initialize settings on both server + client.`
 			)
@@ -144,7 +161,23 @@ function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: Setti
 		end
 
 		local decoded = PlayerSettingsUtils.decodeForNetwork(value)
+		local expected = self._defaultValueBySettingName[settingName]
+		if expected == nil then
+			expected = PlayerSettingsUtils.decodeForAttribute(currentAttribute)
+		end
+
+		if not PlayerSettings._isSameSettingType(decoded, expected) then
+			warn(string.format("[PlayerSettings] - Wrong value type for %q. Skipping setting.", settingName))
+			continue
+		end
+
 		local encodedAttribute = PlayerSettingsUtils.encodeForAttribute(decoded)
+
+		-- selene: allow(incorrect_standard_library_use)
+		if type(encodedAttribute) == "number" and not math.isfinite(encodedAttribute) then
+			warn(string.format("[PlayerSettings] - Bad number for %q. Skipping setting.", settingName))
+			continue
+		end
 
 		if type(encodedAttribute) == "string" then
 			-- Paranoid UTF8 check. Avoid letting this value be set.

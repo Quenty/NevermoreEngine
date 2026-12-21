@@ -145,7 +145,7 @@ function PlayerSettingsClient.ObserveValue<T>(
 		local maid = Maid.new()
 
 		local lastValue = UNSET_VALUE
-		local lastObservedValue = UNSET_VALUE
+		local hasObservedBase = false
 
 		local function set(value)
 			if lastValue ~= value then
@@ -168,17 +168,13 @@ function PlayerSettingsClient.ObserveValue<T>(
 				return
 			end
 
-			-- Otherwise report the base value
-			if lastObservedValue ~= UNSET_VALUE then
-				set(lastObservedValue)
+			-- The attribute's Changed can arrive after the request resolves
+			if hasObservedBase then
+				set((getmetatable(PlayerSettingsClient :: any) :: any).GetValue(self, settingName, defaultValue))
 			end
 		end
 
-		maid:GiveTask(self._pendingReplicationDataInTransit.Changed:Connect(function(newValue)
-			if newValue ~= nil then
-				update()
-			end
-		end))
+		maid:GiveTask(self._pendingReplicationDataInTransit.Changed:Connect(update))
 
 		self._toReplicateCallbacks[settingName] = self._toReplicateCallbacks[settingName] or {}
 		self._toReplicateCallbacks[settingName][update] = true
@@ -194,8 +190,8 @@ function PlayerSettingsClient.ObserveValue<T>(
 			end
 		end)
 
-		maid:GiveTask(baseObservable:Subscribe(function(newValue)
-			lastObservedValue = newValue
+		maid:GiveTask(baseObservable:Subscribe(function()
+			hasObservedBase = true
 			update()
 		end, sub:GetFailComplete()))
 
