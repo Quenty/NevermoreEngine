@@ -69,11 +69,7 @@ export type ServiceBag =
 			_serviceStartLogger: ServiceInitLogger.ServiceInitLogger,
 
 			_destroyingSignal: Signal.Signal<()>,
-
-			_initFrameBudgetSeconds: number?,
-			_frameStartClockSeconds: number,
-			_budgetedInitThreadSet: { [thread]: true },
-			_budgetDriverThread: thread?,
+			_frameBudget: any,
 		},
 		{} :: typeof({ __index = ServiceBag })
 	))
@@ -98,10 +94,6 @@ function ServiceBag.new(parentProvider: ServiceBag?): ServiceBag
 
 	self._initRunAllowed = false
 	self._destructing = false
-
-	self._initFrameBudgetSeconds = nil
-	self._frameStartClockSeconds = 0
-	self._budgetedInitThreadSet = setmetatable({}, { __mode = "k" }) :: any
 
 	self._serviceInitLogger = ServiceInitLogger.new("initialized")
 	self._serviceStartLogger = ServiceInitLogger.new("started")
@@ -186,17 +178,15 @@ function ServiceBag.HasService<T>(self: ServiceBag, serviceType: T): boolean
 end
 
 --[=[
-	Spreads [ServiceBag.Init] and [ServiceBag.Start] over several frames. Before each service
-	initializes or starts, if the current frame has already spent `seconds`, the bag waits a frame
-	first. Services still initialize and start in the same order, so a large bag, such as a client
-	joining with a hundred or more services, no longer does all of its work in one long frame.
+	Spreads [ServiceBag.Init] and [ServiceBag.Start] over several frames: before each service
+	initializes or starts, the bag waits a frame if this frame has already spent `seconds`. Order is
+	unchanged.
 
-	With a budget set, [ServiceBag.Init] and [ServiceBag.Start] yield, so call them from a thread that
-	can yield. A service that yields in its own `Init` still errors, and an error in a service's `Init`
-	stops [ServiceBag.Init]. Code scheduled by one service's `Init` (`task.defer`, a deferred signal)
-	can now run before later services have initialized, so get services in `Init` rather than relying
-	on a later one being ready. Destroying the bag during a paused [ServiceBag.Init] or
-	[ServiceBag.Start] stops it quietly.
+	:::caution Init and Start yield
+	Call them from a thread that can yield. Code a service defers in `Init` can run before later
+	services have initialized, and a `GetService` inside a metamethod or C callback during `Init`
+	errors, since it can't yield there.
+	:::
 
 	```lua
 	local serviceBag = ServiceBag.new()
@@ -212,7 +202,16 @@ function ServiceBag.SetInitFrameBudget(self: ServiceBag, seconds: number?): ()
 	assert(seconds == nil or (type(seconds) == "number" and seconds > 0), "Bad seconds")
 	assert(not self._initRunAllowed and self._serviceTypesToInitializeSet, "Set the budget before Init")
 
-	self._initFrameBudgetSeconds = seconds
+	if seconds then
+		self._frameBudget = {
+			seconds = seconds,
+			frameStartClockSeconds = 0,
+			initThreadSet = setmetatable({}, { __mode = "k" }),
+			driverThread = nil,
+		}
+	else
+		self._frameBudget = nil
+	end
 end
 
 --[=[
@@ -223,8 +222,7 @@ function ServiceBag.Init(self: ServiceBag)
 	assert(not self._initRunAllowed, "Already initializing")
 	assert(self._serviceTypesToInitializeSet, "Already initialized")
 	self._initRunAllowed = true
-	self._frameStartClockSeconds = os.clock()
-	self._budgetDriverThread = coroutine.running()
+	self:_startFrameBudget()
 
 	while next(self._serviceTypesToInitializeSet) do
 		local serviceType = next(self._serviceTypesToInitializeSet)
@@ -236,7 +234,7 @@ function ServiceBag.Init(self: ServiceBag)
 		end
 	end
 
-	self._budgetDriverThread = nil
+	self:_stopFrameBudget()
 	self._serviceTypesToInitializeSet = nil
 end
 
@@ -248,8 +246,7 @@ function ServiceBag.Start(self: ServiceBag)
 	assert(not self._serviceTypesToInitializeSet, "Not initialized yet. Call serviceBag:Init() first.")
 
 	self._initRunAllowed = false
-	self._frameStartClockSeconds = os.clock()
-	self._budgetDriverThread = coroutine.running()
+	self:_startFrameBudget()
 
 	while next(self._serviceTypesToStartSet) do
 		self:_pauseIfOverFrameBudget()
@@ -280,7 +277,7 @@ function ServiceBag.Start(self: ServiceBag)
 		end
 	end
 
-	self._budgetDriverThread = nil
+	self:_stopFrameBudget()
 	self._serviceTypesToStartSet = nil
 end
 
@@ -367,8 +364,7 @@ function ServiceBag._ensureInitialization<T>(self: ServiceBag, serviceType: T)
 			self._serviceTypesToInitializeSet[serviceType] = nil
 		end
 
-		-- Pause before marking the service initialized, so nothing that runs while this frame
-		-- waits gets the service back before its Init has run.
+		-- Pause before marking initialized, so GetService can't return it un-initialized
 		self:_pauseIfOverFrameBudget()
 		if self._destructing or self._initializedServiceTypeSet[serviceType] then
 			return
@@ -390,7 +386,7 @@ function ServiceBag._initService(self: ServiceBag, serviceType)
 	local service = assert(self._services[serviceType], "No service")
 	local serviceName = self:_getServiceName(serviceType)
 
-	if service.Init and self._initFrameBudgetSeconds then
+	if service.Init and self._frameBudget then
 		self:_initServiceOverFrames(service, serviceName)
 		if self._destructing then
 			return
@@ -428,9 +424,9 @@ function ServiceBag._initServiceOverFrames(self: ServiceBag, service: any, servi
 		local stopClock = self._serviceInitLogger:StartInitClock(serviceName)
 
 		current = coroutine.running()
-		self._budgetedInitThreadSet[current] = true
+		self._frameBudget.initThreadSet[current] = true
 		service:Init(self)
-		self._budgetedInitThreadSet[current] = nil
+		self._frameBudget.initThreadSet[current] = nil
 
 		stopClock()
 
@@ -452,23 +448,34 @@ function ServiceBag._initServiceOverFrames(self: ServiceBag, service: any, servi
 	end
 end
 
+function ServiceBag._startFrameBudget(self: ServiceBag): ()
+	if self._frameBudget then
+		self._frameBudget.frameStartClockSeconds = os.clock()
+		self._frameBudget.driverThread = coroutine.running()
+	end
+end
+
+function ServiceBag._stopFrameBudget(self: ServiceBag): ()
+	if self._frameBudget then
+		self._frameBudget.driverThread = nil
+	end
+end
+
 function ServiceBag._pauseIfOverFrameBudget(self: ServiceBag): ()
-	local budgetSeconds = self._initFrameBudgetSeconds
-	if budgetSeconds and os.clock() - self._frameStartClockSeconds >= budgetSeconds then
+	local frameBudget = self._frameBudget
+	if frameBudget and os.clock() - frameBudget.frameStartClockSeconds >= frameBudget.seconds then
 		self:_pauseForFrameBudget()
 	end
 end
 
--- Only Init or Start's own thread waits a frame, and a service's budgeted Init hands the pause
--- up to it. Any other thread that gets here (a GetService from a spawned or deferred thread)
--- carries on, so it is never left a frame behind by someone else's budget.
 function ServiceBag._pauseForFrameBudget(self: ServiceBag): ()
+	local frameBudget = self._frameBudget
 	local thread = coroutine.running()
-	if self._budgetedInitThreadSet[thread] then
+	if frameBudget.initThreadSet[thread] then
 		coroutine.yield(INIT_FRAME_BUDGET_PAUSE)
-	elseif thread == self._budgetDriverThread then
+	elseif thread == frameBudget.driverThread then
 		task.wait()
-		self._frameStartClockSeconds = os.clock()
+		frameBudget.frameStartClockSeconds = os.clock()
 	end
 end
 
