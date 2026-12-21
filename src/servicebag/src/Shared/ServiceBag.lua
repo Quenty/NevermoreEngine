@@ -31,10 +31,9 @@
 local require = require(script.Parent.loader).load(script)
 
 local BaseObject = require("BaseObject")
+local ServiceBagFrameBudget = require("ServiceBagFrameBudget")
 local ServiceInitLogger = require("ServiceInitLogger")
 local Signal = require("Signal")
-
-local INIT_FRAME_BUDGET_PAUSE = table.freeze({})
 
 --[=[
 	@interface Service
@@ -202,16 +201,7 @@ function ServiceBag.SetInitFrameBudget(self: ServiceBag, seconds: number?): ()
 	assert(seconds == nil or (type(seconds) == "number" and seconds > 0), "Bad seconds")
 	assert(not self._initRunAllowed and self._serviceTypesToInitializeSet, "Set the budget before Init")
 
-	if seconds then
-		self._frameBudget = {
-			seconds = seconds,
-			frameStartClockSeconds = 0,
-			initThreadSet = setmetatable({}, { __mode = "k" }),
-			driverThread = nil,
-		}
-	else
-		self._frameBudget = nil
-	end
+	self._frameBudget = if seconds then ServiceBagFrameBudget.new(seconds) else nil
 end
 
 --[=[
@@ -222,7 +212,9 @@ function ServiceBag.Init(self: ServiceBag)
 	assert(not self._initRunAllowed, "Already initializing")
 	assert(self._serviceTypesToInitializeSet, "Already initialized")
 	self._initRunAllowed = true
-	self:_startFrameBudget()
+	if self._frameBudget then
+		self._frameBudget:StartDriving()
+	end
 
 	while next(self._serviceTypesToInitializeSet) do
 		local serviceType = next(self._serviceTypesToInitializeSet)
@@ -234,7 +226,9 @@ function ServiceBag.Init(self: ServiceBag)
 		end
 	end
 
-	self:_stopFrameBudget()
+	if self._frameBudget then
+		self._frameBudget:StopDriving()
+	end
 	self._serviceTypesToInitializeSet = nil
 end
 
@@ -246,10 +240,14 @@ function ServiceBag.Start(self: ServiceBag)
 	assert(not self._serviceTypesToInitializeSet, "Not initialized yet. Call serviceBag:Init() first.")
 
 	self._initRunAllowed = false
-	self:_startFrameBudget()
+	if self._frameBudget then
+		self._frameBudget:StartDriving()
+	end
 
 	while next(self._serviceTypesToStartSet) do
-		self:_pauseIfOverFrameBudget()
+		if self._frameBudget then
+			self._frameBudget:PauseIfSpent()
+		end
 		if self._destructing then
 			return
 		end
@@ -277,7 +275,9 @@ function ServiceBag.Start(self: ServiceBag)
 		end
 	end
 
-	self:_stopFrameBudget()
+	if self._frameBudget then
+		self._frameBudget:StopDriving()
+	end
 	self._serviceTypesToStartSet = nil
 end
 
@@ -365,7 +365,9 @@ function ServiceBag._ensureInitialization<T>(self: ServiceBag, serviceType: T)
 		end
 
 		-- Pause before marking initialized, so GetService can't return it un-initialized
-		self:_pauseIfOverFrameBudget()
+		if self._frameBudget then
+			self._frameBudget:PauseIfSpent()
+		end
 		if self._destructing or self._initializedServiceTypeSet[serviceType] then
 			return
 		end
@@ -387,8 +389,16 @@ function ServiceBag._initService(self: ServiceBag, serviceType)
 	local serviceName = self:_getServiceName(serviceType)
 
 	if service.Init and self._frameBudget then
-		self:_initServiceOverFrames(service, serviceName)
-		if self._destructing then
+		local finished = self._frameBudget:RunInit(serviceName, function()
+			debug.setmemorycategory(serviceName)
+
+			local stopClock = self._serviceInitLogger:StartInitClock(serviceName)
+			service:Init(self)
+			stopClock()
+		end, function()
+			return self._destructing
+		end)
+		if not finished then
 			return
 		end
 	elseif service.Init then
@@ -414,69 +424,6 @@ function ServiceBag._initService(self: ServiceBag, serviceType)
 	-- initializing before it does, via the GetService recursion), so record it for teardown.
 	table.insert(self._initializedServiceTypeList, serviceType)
 	table.insert(self._serviceTypesToStartSet, serviceType)
-end
-
-function ServiceBag._initServiceOverFrames(self: ServiceBag, service: any, serviceName: string): ()
-	local current
-	local resume: () -> any = coroutine.wrap(function()
-		debug.setmemorycategory(serviceName)
-
-		local stopClock = self._serviceInitLogger:StartInitClock(serviceName)
-
-		current = coroutine.running()
-		self._frameBudget.initThreadSet[current] = true
-		service:Init(self)
-		self._frameBudget.initThreadSet[current] = nil
-
-		stopClock()
-
-		return true
-	end)
-
-	local finished = resume()
-	while finished == INIT_FRAME_BUDGET_PAUSE do
-		self:_pauseForFrameBudget()
-		if self._destructing then
-			return
-		end
-
-		finished = resume()
-	end
-
-	if finished ~= true then
-		error(debug.traceback(current, string.format("Initializing service %q yielded", serviceName)))
-	end
-end
-
-function ServiceBag._startFrameBudget(self: ServiceBag): ()
-	if self._frameBudget then
-		self._frameBudget.frameStartClockSeconds = os.clock()
-		self._frameBudget.driverThread = coroutine.running()
-	end
-end
-
-function ServiceBag._stopFrameBudget(self: ServiceBag): ()
-	if self._frameBudget then
-		self._frameBudget.driverThread = nil
-	end
-end
-
-function ServiceBag._pauseIfOverFrameBudget(self: ServiceBag): ()
-	local frameBudget = self._frameBudget
-	if frameBudget and os.clock() - frameBudget.frameStartClockSeconds >= frameBudget.seconds then
-		self:_pauseForFrameBudget()
-	end
-end
-
-function ServiceBag._pauseForFrameBudget(self: ServiceBag): ()
-	local frameBudget = self._frameBudget
-	local thread = coroutine.running()
-	if frameBudget.initThreadSet[thread] then
-		coroutine.yield(INIT_FRAME_BUDGET_PAUSE)
-	elseif thread == frameBudget.driverThread then
-		task.wait()
-		frameBudget.frameStartClockSeconds = os.clock()
-	end
 end
 
 --[=[
