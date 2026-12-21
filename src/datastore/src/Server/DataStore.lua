@@ -537,11 +537,10 @@ function DataStore._syncData(self: DataStore, doMergeNewData: boolean, doCloseSe
 			return self._closeSessionPromise
 		end
 
-		return Promise.rejected()
+		return Promise.rejected("Session is closing")
 	end
 
-	-- Set before the chain is built: with the load done, saving callbacks and the write can
-	-- run synchronously below, and a Save() from one of them must not replace the close.
+	-- Saving callbacks can run synchronously below and call Save()
 	local closePromise: Promise.Promise<()>? = nil
 	if doCloseSession then
 		closePromise = Promise.new()
@@ -555,7 +554,7 @@ function DataStore._syncData(self: DataStore, doMergeNewData: boolean, doCloseSe
 		end)
 		:Then(function(): Promise.Promise<()>?
 			if not doCloseSession and self._closeSessionPromise then
-				return Promise.rejected()
+				return Promise.rejected("Session is closing")
 			end
 
 			if not self:HasWritableData() and not doCloseSession then

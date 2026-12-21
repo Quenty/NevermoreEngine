@@ -398,7 +398,7 @@ function PlayerDataStoreManager._promiseDataStoreByUserId(
 	player: Player?
 ): Promise.Promise<DataStore.DataStore>
 	if player and self:_hasLeft(player) then
-		return Promise.rejected()
+		return Promise.rejected("Player has left")
 	end
 
 	if not self._removing[userId] then
@@ -410,7 +410,7 @@ function PlayerDataStoreManager._promiseDataStoreByUserId(
 
 	return self:_promiseWaitForRemoving(userId):Then(function()
 		if player and self:_hasLeft(player) then
-			return Promise.rejected()
+			return Promise.rejected("Player has left")
 		end
 
 		return self:_promiseDataStoreByUserId(userId, player)

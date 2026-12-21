@@ -125,4 +125,36 @@ describe("queued update transforms", function()
 
 		controller:Destroy()
 	end)
+
+	it("does not fire SessionStolen from the transform of a save queued before Destroy", function()
+		local controller = DataStoreTestUtils.setup()
+
+		local dataStore = controller.newSessionLockedStore()
+		PromiseTestUtils.awaitFulfilled(dataStore:PromiseLoadSuccessful())
+		local stolenList = SignalTestUtils.collectFireList(controller.maid, dataStore.SessionStolen)
+
+		controller.mock:BlockRequests()
+		dataStore:Store("coins", 1)
+		local savePromise = dataStore:Save()
+
+		controller.mock:SetRaw("player_1", {
+			coins = 0,
+			lock = {
+				LastUpdateTime = os.time(),
+				ActiveSession = {
+					SessionId = "thief-session-id",
+					PlaceId = 111222333,
+					JobId = "thief-job-id",
+				},
+			},
+		})
+		dataStore:Destroy()
+		controller.mock:UnblockRequests()
+		PromiseTestUtils.awaitSettled(savePromise, 2)
+
+		expect(#stolenList).toEqual(0)
+		expect(controller.mock:GetRaw("player_1").coins).toEqual(0)
+
+		controller:Destroy()
+	end)
 end)

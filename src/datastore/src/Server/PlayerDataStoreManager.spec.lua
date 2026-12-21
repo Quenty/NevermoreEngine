@@ -350,7 +350,7 @@ describe("PlayerDataStoreManager.PromiseDataStore after a removal", function()
 
 		local second = PromiseTestUtils.awaitFulfilled(controller.manager:PromiseDataStore(player))
 		expect(second).never.toBeNil()
-		expect((second == first)).toEqual(false)
+		expect(second).never.toBe(first)
 
 		controller:Destroy()
 	end)
