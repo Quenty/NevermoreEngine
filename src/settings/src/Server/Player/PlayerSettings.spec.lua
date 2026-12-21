@@ -23,7 +23,7 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local DEFAULT_VOLUME = 0.5
-local DEFAULT_QUALITY = Enum.QualityLevel.Level05
+local DEFAULT_INTERACT_KEY = Enum.KeyCode.F
 local DEFAULT_TITLE = "Guest"
 
 local function setup()
@@ -44,7 +44,7 @@ local function setup()
 
 	local playerSettings = assert(playerSettingsBinder:Bind(folder), "No playerSettings")
 	playerSettings:EnsureInitialized("volume", DEFAULT_VOLUME)
-	playerSettings:EnsureInitialized("quality", DEFAULT_QUALITY)
+	playerSettings:EnsureInitialized("interactKey", DEFAULT_INTERACT_KEY)
 	playerSettings:EnsureInitialized("title", DEFAULT_TITLE)
 
 	local clientRemoting: any = maid:Add(Remoting.new(folder, "PlayerSettings", Remoting.Realms.CLIENT))
@@ -54,8 +54,8 @@ local function setup()
 		getVolume = function(): any
 			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("volume"))
 		end,
-		getQuality = function(): any
-			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("quality"))
+		getInteractKey = function(): any
+			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("interactKey"))
 		end,
 		getTitle = function(): any
 			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("title"))
@@ -138,9 +138,9 @@ describe("PlayerSettings client updates", function()
 	it("refuses a string for an Enum setting", function()
 		local controller = setup()
 
-		controller.requestUpdateSettings({ quality = "loud" })
+		controller.requestUpdateSettings({ interactKey = "loud" })
 
-		expect(controller.getQuality()).toEqual(PlayerSettingsUtils.encodeForAttribute(DEFAULT_QUALITY))
+		expect(controller.getInteractKey()).toEqual(PlayerSettingsUtils.encodeForAttribute(DEFAULT_INTERACT_KEY))
 
 		controller:Destroy()
 	end)
@@ -148,9 +148,9 @@ describe("PlayerSettings client updates", function()
 	it("refuses an item of another Enum for an Enum setting", function()
 		local controller = setup()
 
-		controller.requestUpdateSettings({ quality = PlayerSettingsUtils.encodeForNetwork(Enum.Material.Plastic) })
+		controller.requestUpdateSettings({ interactKey = PlayerSettingsUtils.encodeForNetwork(Enum.Material.Plastic) })
 
-		expect(controller.getQuality()).toEqual(PlayerSettingsUtils.encodeForAttribute(DEFAULT_QUALITY))
+		expect(controller.getInteractKey()).toEqual(PlayerSettingsUtils.encodeForAttribute(DEFAULT_INTERACT_KEY))
 
 		controller:Destroy()
 	end)
@@ -158,9 +158,9 @@ describe("PlayerSettings client updates", function()
 	it("applies an item of the setting's Enum", function()
 		local controller = setup()
 
-		controller.requestUpdateSettings({ quality = PlayerSettingsUtils.encodeForNetwork(Enum.QualityLevel.Level01) })
+		controller.requestUpdateSettings({ interactKey = PlayerSettingsUtils.encodeForNetwork(Enum.KeyCode.G) })
 
-		expect(controller.getQuality()).toEqual(PlayerSettingsUtils.encodeForAttribute(Enum.QualityLevel.Level01))
+		expect(controller.getInteractKey()).toEqual(PlayerSettingsUtils.encodeForAttribute(Enum.KeyCode.G))
 
 		controller:Destroy()
 	end)
@@ -168,7 +168,7 @@ describe("PlayerSettings client updates", function()
 	it("refuses an Enum for a string setting", function()
 		local controller = setup()
 
-		controller.requestUpdateSettings({ title = PlayerSettingsUtils.encodeForNetwork(Enum.QualityLevel.Level01) })
+		controller.requestUpdateSettings({ title = PlayerSettingsUtils.encodeForNetwork(Enum.KeyCode.G) })
 
 		expect(controller.getTitle()).toEqual(DEFAULT_TITLE)
 
