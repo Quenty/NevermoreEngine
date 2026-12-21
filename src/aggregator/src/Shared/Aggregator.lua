@@ -105,7 +105,7 @@ function Aggregator.Promise<T>(self: Aggregator<T>, id: number): Promise.Promise
 		return found
 	end
 
-	local promise = Promise.new()
+	local promise = self._maid:GivePromise(Promise.new())
 
 	self._unsentPromises[id] = promise
 	self._unsentCount = self._unsentCount + 1
@@ -175,9 +175,6 @@ function Aggregator._sendBatchedPromises<T>(self: Aggregator<T>, promiseMap)
 	end)
 end
 
--- The next send waits for this query to settle (a query that retries inside itself would
--- otherwise overlap the next one) and then for the interval, scaled by how full this batch was,
--- so a quiet stream of single ids goes out quickly while full batches stay spaced out.
 function Aggregator._throttleUntilSettled<T>(self: Aggregator<T>, queryPromise: Promise.Promise<any>, idCount: number): ()
 	self._isQueryInFlight = true
 	queryPromise:Finally(function()
@@ -257,13 +254,8 @@ end
 ]=]
 function Aggregator.Destroy<T>(self: Aggregator<T>): ()
 	self._isDestroyed = true
-
-	local unsentPromises = self._unsentPromises
 	self._unsentPromises = {}
 	self._unsentCount = 0
-	for _, promise in unsentPromises do
-		promise:Reject()
-	end
 
 	BaseObject.Destroy(self :: any)
 end
