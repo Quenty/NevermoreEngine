@@ -87,27 +87,31 @@ function RxFriendUtils.observeFriendsInServerAsBrios(player: Player?): Observabl
 				return
 			end
 
-			maid:GivePromise(RxFriendUtils._promiseIsFriendsWith(observedPlayer, otherPlayer))
-				:Then(function(isFriendsWith: boolean)
-					if otherPlayer.Parent == nil then
-						return
-					end
+			local promise = RxFriendUtils._promiseIsFriendsWith(observedPlayer, otherPlayer)
+			maid[promise] = promise
+			promise:Finally(function()
+				maid[promise] = nil
+			end)
 
-					handleFriendState(otherPlayer, isFriendsWith)
-				end, function()
-					if cancelled or otherPlayer.Parent == nil then
-						return
-					end
+			promise:Then(function(isFriendsWith: boolean)
+				if otherPlayer.Parent == nil then
+					return
+				end
 
-					warn(
-						string.format(
-							"[RxFriendUtils.observeFriendsInServerAsBrios] Couldn't get friendship status with %q!",
-							otherPlayer.Name
-						)
+				handleFriendState(otherPlayer, isFriendsWith)
+			end, function(err)
+				if cancelled or otherPlayer.Parent == nil then
+					return
+				end
+
+				warn(
+					string.format(
+						"[RxFriendUtils.observeFriendsInServerAsBrios] Couldn't get friendship status with %q: %s",
+						otherPlayer.Name,
+						tostring(err)
 					)
-
-					handleFriendState(otherPlayer, false)
-				end)
+				)
+			end)
 		end
 
 		local function handlePlayerRemoving(otherPlayer: Player)
