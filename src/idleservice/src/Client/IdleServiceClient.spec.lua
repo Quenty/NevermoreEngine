@@ -33,24 +33,20 @@ local function setup()
 	serviceBag:Init()
 	serviceBag:Start()
 
-	local function spawnCharacter(): BasePart
-		local character = PlayerMock.loadMinimalCharacterAsync(player)
-		local rootPart = character:FindFirstChild("HumanoidRootPart") :: BasePart
-		rootPart.Anchored = false
-		return rootPart
-	end
-
-	local function waitForSample(): ()
-		local steppedSignal = StepUtils.getSteppedSignal()
-		steppedSignal:Wait()
-		steppedSignal:Wait()
-	end
-
 	local controller = {
 		player = player,
 		idleServiceClient = idleServiceClient,
-		spawnCharacter = spawnCharacter,
-		waitForSample = waitForSample,
+		spawnCharacter = function(): BasePart
+			local character = PlayerMock.loadMinimalCharacterAsync(player)
+			local rootPart = character:FindFirstChild("HumanoidRootPart") :: BasePart
+			rootPart.Anchored = false
+			return rootPart
+		end,
+		awaitNextSample = function(): ()
+			local steppedSignal = StepUtils.getSteppedSignal()
+			steppedSignal:Wait()
+			steppedSignal:Wait()
+		end,
 		Destroy = function(_self)
 			maid:DoCleaning()
 		end,
@@ -78,7 +74,7 @@ describe("IdleServiceClient", function()
 		local controller = setup()
 
 		controller.spawnCharacter()
-		controller.waitForSample()
+		controller.awaitNextSample()
 
 		jest.advanceTimersByTime(499)
 		expect(controller.idleServiceClient:IsHumanoidIdle()).toBe(false)
@@ -95,13 +91,13 @@ describe("IdleServiceClient", function()
 
 		local rootPart = controller.spawnCharacter()
 		rootPart.AssemblyLinearVelocity = Vector3.new(16, 0, 0)
-		controller.waitForSample()
+		controller.awaitNextSample()
 
 		jest.advanceTimersByTime(1000)
 		expect(controller.idleServiceClient:IsHumanoidIdle()).toBe(false)
 
 		rootPart.AssemblyLinearVelocity = Vector3.zero
-		controller.waitForSample()
+		controller.awaitNextSample()
 
 		jest.advanceTimersByTime(500)
 		expect(controller.idleServiceClient:IsHumanoidIdle()).toBe(true)
@@ -114,7 +110,7 @@ describe("IdleServiceClient", function()
 		local controller = setup()
 
 		controller.spawnCharacter()
-		controller.waitForSample()
+		controller.awaitNextSample()
 		jest.advanceTimersByTime(500)
 		expect(controller.idleServiceClient:IsHumanoidIdle()).toBe(true)
 

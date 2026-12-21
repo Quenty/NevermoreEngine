@@ -21,6 +21,7 @@ function IdleService.Init(self: IdleService, serviceBag: ServiceBag.ServiceBag):
 	assert(not (self :: any)._serviceBag, "Already initialized")
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 
+	self._serviceBag:GetService(require("RagdollService"))
 	self._serviceBag:GetService(require("HumanoidTrackerService"))
 end
 

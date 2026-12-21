@@ -27,7 +27,7 @@ export type IdleServiceClient = typeof(setmetatable(
 	{} :: {
 		_maid: Maid.Maid,
 		_serviceBag: ServiceBag.ServiceBag,
-		_ragdollBinder: any?,
+		_ragdollBinder: any,
 		_humanoidTracker: any,
 		_disableStack: StateStack.StateStack<boolean>,
 		_enabled: ValueObject.ValueObject<boolean>,
@@ -41,7 +41,7 @@ export type IdleServiceClient = typeof(setmetatable(
 
 local STANDING_TIME_REQUIRED = 0.5
 local MOVE_DISTANCE_REQUIRED = 2.5
-local UPDATE_RATE = 0.1
+local SAMPLE_PERIOD_SECONDS = 0.1
 
 --[=[
 	Initializes the idle service on the client. Should be done via [ServiceBag].
@@ -54,7 +54,10 @@ function IdleServiceClient.Init(self: IdleServiceClient, serviceBag: ServiceBag.
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 
 	-- External
+	self._serviceBag:GetService(require("RagdollServiceClient"))
 	self._serviceBag:GetService(require("HumanoidTrackerService"))
+
+	self._ragdollBinder = self._serviceBag:GetService(RagdollClient)
 
 	-- Configure
 	self._disableStack = self._maid:Add(StateStack.new(false, "boolean"))
@@ -69,12 +72,6 @@ end
 	Starts idle service on the client. Should be done via [ServiceBag].
 ]=]
 function IdleServiceClient.Start(self: IdleServiceClient): ()
-	-- Ragdolls are optional: a game that uses them has added RagdollServiceClient to this bag by
-	-- now, and a ragdolled character then counts as moving.
-	if self._serviceBag:HasService(RagdollClient) then
-		self._ragdollBinder = self._serviceBag:GetService(RagdollClient)
-	end
-
 	self._maid:GiveTask(self._humanoidIdle.Changed:Connect(function()
 		self:_updateShowIdleUI()
 	end))
@@ -217,7 +214,7 @@ end
 
 function IdleServiceClient._observeSampledStep(_self: IdleServiceClient): Observable.Observable<()>
 	return (Rx.fromSignal(StepUtils.getSteppedSignal()) :: any):Pipe({
-		Rx.throttleTime(UPDATE_RATE, { leading = true, trailing = false }),
+		Rx.throttleTime(SAMPLE_PERIOD_SECONDS, { leading = true, trailing = false }),
 		Rx.share() :: any,
 	})
 end
@@ -243,13 +240,11 @@ function IdleServiceClient._observeHumanoidIdle(
 ): Observable.Observable<boolean>
 	return (Rx.combineLatest({
 		enabled = self._enabled:Observe(),
-		isRagdolled = if self._ragdollBinder
-			then self._ragdollBinder:Observe(humanoid):Pipe({
-				Rx.map(function(ragdoll)
-					return ragdoll ~= nil
-				end),
-			})
-			else Rx.of(false),
+		isRagdolled = self._ragdollBinder:Observe(humanoid):Pipe({
+			Rx.map(function(ragdoll)
+				return ragdoll ~= nil
+			end),
+		}),
 		isMoving = (self._sampledStep :: any):Pipe({
 			Rx.map(function()
 				local rootPart = humanoid.RootPart
