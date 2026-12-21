@@ -18,11 +18,11 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 local jest = Jest.Globals.jest
 
-local function setup(options: { isAdmin: boolean })
+local function setup(options: { isAdmin: boolean }?)
 	local maid = Maid.new()
 
 	local isAdminSpy = jest.spyOn(PermissionServiceClient :: any, "PromiseIsAdmin").mockImplementation(function()
-		return Promise.resolved(options.isAdmin)
+		return Promise.resolved(options ~= nil and options.isAdmin)
 	end)
 	maid:GiveTask(function()
 		isAdminSpy.mockRestore()
@@ -61,7 +61,7 @@ describe("CmdrServiceClient.SetAdminOnly", function()
 		controller:Destroy()
 	end)
 
-	it("loads cmdr without checking admin when it is off", function()
+	it("does not check admin status when it is off", function()
 		local controller = setup({ isAdmin = false })
 
 		controller.init()
@@ -72,7 +72,7 @@ describe("CmdrServiceClient.SetAdminOnly", function()
 	end)
 
 	it("throws once cmdr has started loading", function()
-		local controller = setup({ isAdmin = true })
+		local controller = setup()
 
 		controller.init()
 

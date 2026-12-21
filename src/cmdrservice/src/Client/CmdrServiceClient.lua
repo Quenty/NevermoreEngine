@@ -122,6 +122,10 @@ end
 	checks permissions before running any command.
 	:::
 
+	:::caution Broadcasts
+	Players who don't load Cmdr don't receive events Cmdr sends to clients, such as the `announce` command.
+	:::
+
 	Off by default. Call before anything calls [CmdrServiceClient.PromiseCmdr], such as right after
 	getting the service and before the [ServiceBag] initializes.
 
