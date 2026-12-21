@@ -140,14 +140,12 @@ function PlayerSettingsClient.ObserveValue<T>(
 		defaultValue
 	)
 
-	local attributeName = PlayerSettingsUtils.getAttributeName(settingName)
-
 	-- We need to register our own replication checkers...
 	return Observable.new(function(sub)
 		local maid = Maid.new()
 
 		local lastValue = UNSET_VALUE
-		local lastObservedValue = UNSET_VALUE
+		local hasObservedBase = false
 
 		local function set(value)
 			if lastValue ~= value then
@@ -170,13 +168,9 @@ function PlayerSettingsClient.ObserveValue<T>(
 				return
 			end
 
-			-- Otherwise report the base value, read directly since its Changed signal may not have run yet
-			if lastObservedValue ~= UNSET_VALUE then
-				local current = PlayerSettingsUtils.decodeForAttribute(self._obj:GetAttribute(attributeName))
-				if current == nil then
-					current = defaultValue
-				end
-				set(current)
+			-- The attribute's Changed can arrive after the request resolves
+			if hasObservedBase then
+				set((getmetatable(PlayerSettingsClient :: any) :: any).GetValue(self, settingName, defaultValue))
 			end
 		end
 
@@ -196,8 +190,8 @@ function PlayerSettingsClient.ObserveValue<T>(
 			end
 		end)
 
-		maid:GiveTask(baseObservable:Subscribe(function(newValue)
-			lastObservedValue = newValue
+		maid:GiveTask(baseObservable:Subscribe(function()
+			hasObservedBase = true
 			update()
 		end, sub:GetFailComplete()))
 

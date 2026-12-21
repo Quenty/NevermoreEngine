@@ -23,6 +23,8 @@ local expect = Jest.Globals.expect
 local it = Jest.Globals.it
 
 local DEFAULT_VOLUME = 0.5
+local DEFAULT_QUALITY = Enum.QualityLevel.Level05
+local DEFAULT_TITLE = "Guest"
 
 local function setup()
 	local maid = Maid.new()
@@ -42,6 +44,8 @@ local function setup()
 
 	local playerSettings = assert(playerSettingsBinder:Bind(folder), "No playerSettings")
 	playerSettings:EnsureInitialized("volume", DEFAULT_VOLUME)
+	playerSettings:EnsureInitialized("quality", DEFAULT_QUALITY)
+	playerSettings:EnsureInitialized("title", DEFAULT_TITLE)
 
 	local clientRemoting: any = maid:Add(Remoting.new(folder, "PlayerSettings", Remoting.Realms.CLIENT))
 
@@ -49,6 +53,12 @@ local function setup()
 		maid = maid,
 		getVolume = function(): any
 			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("volume"))
+		end,
+		getQuality = function(): any
+			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("quality"))
+		end,
+		getTitle = function(): any
+			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("title"))
 		end,
 		getUnknownSetting = function(): any
 			return folder:GetAttribute(PlayerSettingsUtils.getAttributeName("unknownSetting"))
@@ -114,24 +124,53 @@ describe("PlayerSettings client updates", function()
 		controller:Destroy()
 	end)
 
-	it("resets a cleared setting to its default", function()
+	it("refuses clearing a setting", function()
 		local controller = setup()
 
 		controller.requestUpdateSettings({ volume = 0.75 })
 		controller.requestUpdateSettings({ volume = PlayerSettingsUtils.encodeForNetwork(nil) })
 
-		expect(controller.getVolume()).toEqual(DEFAULT_VOLUME)
+		expect(controller.getVolume()).toEqual(0.75)
 
 		controller:Destroy()
 	end)
 
-	it("refuses clearing a setting that has no default", function()
+	it("refuses a string for an Enum setting", function()
 		local controller = setup()
-		controller.setLoadedSetting(3)
 
-		controller.requestUpdateSettings({ loadedSetting = PlayerSettingsUtils.encodeForNetwork(nil) })
+		controller.requestUpdateSettings({ quality = "loud" })
 
-		expect(controller.getLoadedSetting()).toEqual(3)
+		expect(controller.getQuality()).toEqual(PlayerSettingsUtils.encodeForAttribute(DEFAULT_QUALITY))
+
+		controller:Destroy()
+	end)
+
+	it("refuses an item of another Enum for an Enum setting", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ quality = PlayerSettingsUtils.encodeForNetwork(Enum.Material.Plastic) })
+
+		expect(controller.getQuality()).toEqual(PlayerSettingsUtils.encodeForAttribute(DEFAULT_QUALITY))
+
+		controller:Destroy()
+	end)
+
+	it("applies an item of the setting's Enum", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ quality = PlayerSettingsUtils.encodeForNetwork(Enum.QualityLevel.Level01) })
+
+		expect(controller.getQuality()).toEqual(PlayerSettingsUtils.encodeForAttribute(Enum.QualityLevel.Level01))
+
+		controller:Destroy()
+	end)
+
+	it("refuses an Enum for a string setting", function()
+		local controller = setup()
+
+		controller.requestUpdateSettings({ title = PlayerSettingsUtils.encodeForNetwork(Enum.QualityLevel.Level01) })
+
+		expect(controller.getTitle()).toEqual(DEFAULT_TITLE)
 
 		controller:Destroy()
 	end)

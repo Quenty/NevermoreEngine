@@ -52,8 +52,7 @@ export type PlayerSettings =
 			_serviceBag: ServiceBag.ServiceBag,
 			_remoting: RemotingLike,
 			_settingsDataService: SettingsDataServiceLike,
-			_expectedTypeBySettingName: { [string]: string },
-			_defaultEncodedBySettingName: { [string]: any },
+			_defaultValueBySettingName: { [string]: any },
 		},
 		{} :: typeof({ __index = PlayerSettings })
 	))
@@ -66,8 +65,7 @@ function PlayerSettings.new(folder: Folder, serviceBag: ServiceBag.ServiceBag): 
 
 	self._serviceBag = assert(serviceBag, "No serviceBag")
 	self._settingsDataService = self._serviceBag:GetService(SettingsDataService) :: any
-	self._expectedTypeBySettingName = {}
-	self._defaultEncodedBySettingName = {}
+	self._defaultValueBySettingName = {}
 
 	self:_setupRemoting()
 
@@ -96,11 +94,11 @@ function PlayerSettings.EnsureInitialized<T>(self: PlayerSettings, settingName: 
 		assert(DataStoreStringUtils.isValidUTF8(defaultValue), "Bad UTF8 defaultValue")
 	end
 
-	local encoded = PlayerSettingsUtils.encodeForAttribute(defaultValue)
-	self._expectedTypeBySettingName[settingName] = typeof(encoded)
-	self._defaultEncodedBySettingName[settingName] = encoded
+	self._defaultValueBySettingName[settingName] = defaultValue
 
 	if self._obj:GetAttribute(attributeName) == nil then
+		local encoded = PlayerSettingsUtils.encodeForAttribute(defaultValue)
+
 		-- Paranoid UTF8 check
 		if type(encoded) == "string" then
 			assert(DataStoreStringUtils.isValidUTF8(encoded), "Bad UTF8 defaultValue")
@@ -118,6 +116,18 @@ function PlayerSettings._setupRemoting(self: PlayerSettings): ()
 
 		return self:_setSettingsMap(settingsMap)
 	end))
+end
+
+function PlayerSettings._isSameSettingType(value: any, expected: any): boolean
+	if typeof(value) ~= typeof(expected) then
+		return false
+	end
+
+	if typeof(value) == "EnumItem" then
+		return value.EnumType == expected.EnumType
+	end
+
+	return true
 end
 
 function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: SettingsMap): ()
@@ -151,20 +161,17 @@ function PlayerSettings._setSettingsMap(self: PlayerSettings, settingsMap: Setti
 		end
 
 		local decoded = PlayerSettingsUtils.decodeForNetwork(value)
-		local encodedAttribute = PlayerSettingsUtils.encodeForAttribute(decoded)
-		if encodedAttribute == nil then
-			encodedAttribute = self._defaultEncodedBySettingName[settingName]
-			if encodedAttribute == nil then
-				warn(string.format("[PlayerSettings] - No default to reset %q to. Skipping setting.", settingName))
-				continue
-			end
+		local expected = self._defaultValueBySettingName[settingName]
+		if expected == nil then
+			expected = PlayerSettingsUtils.decodeForAttribute(currentAttribute)
 		end
 
-		local expectedType = self._expectedTypeBySettingName[settingName] or typeof(currentAttribute)
-		if typeof(encodedAttribute) ~= expectedType then
+		if not PlayerSettings._isSameSettingType(decoded, expected) then
 			warn(string.format("[PlayerSettings] - Wrong value type for %q. Skipping setting.", settingName))
 			continue
 		end
+
+		local encodedAttribute = PlayerSettingsUtils.encodeForAttribute(decoded)
 
 		-- selene: allow(incorrect_standard_library_use)
 		if type(encodedAttribute) == "number" and not math.isfinite(encodedAttribute) then
