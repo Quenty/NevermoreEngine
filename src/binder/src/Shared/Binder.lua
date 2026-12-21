@@ -73,6 +73,8 @@ export type Binder<T> = typeof(setmetatable(
 		_classAddedSignal: Signal.Signal<T, Instance>?,
 		_classRemovingSignal: Signal.Signal<T, Instance>?,
 		_classRemovedSignal: Signal.Signal<T, Instance>?,
+		_addFrameBudgetSeconds: number?,
+		_addQueue: any,
 	},
 	{} :: typeof({ __index = Binder })
 ))
@@ -214,15 +216,47 @@ function Binder.Start<T>(self: Binder<T>)
 	self._started = true
 
 	for _, inst in CollectionService:GetTagged(self._tagName) do
-		task.spawn(self._add, self, inst)
+		if self._addFrameBudgetSeconds then
+			self:_queueAdd(inst)
+		else
+			task.spawn(self._add, self, inst)
+		end
 	end
 
 	self._maid:GiveTask(CollectionService:GetInstanceAddedSignal(self._tagName):Connect(function(inst)
-		self:_add(inst)
+		if self._addFrameBudgetSeconds then
+			self:_queueAdd(inst)
+		else
+			self:_add(inst)
+		end
 	end))
 	self._maid:GiveTask(CollectionService:GetInstanceRemovedSignal(self._tagName):Connect(function(inst)
 		self:_remove(inst)
 	end))
+end
+
+--[=[
+	Builds bound objects a few at a time instead of all at once: instances tagged before or after
+	[Binder.Start] are queued and built for at most `seconds` per frame, starting the frame after
+	they're tagged. Call before [Binder.Start].
+
+	```lua
+	local binder = Binder.new("Bird", require("Bird"))
+	binder:SetAddFrameBudget(0.003)
+	```
+
+	:::caution Built later
+	[Binder.Get] and [Binder.Bind] return `nil` for an instance until its turn comes. Use
+	[Binder.Promise] or [Binder.Observe] to wait for it.
+	:::
+
+	@param seconds number? -- Work allowed per frame. `nil` (the default) builds everything at once.
+]=]
+function Binder.SetAddFrameBudget<T>(self: Binder<T>, seconds: number?): ()
+	assert(seconds == nil or (type(seconds) == "number" and seconds > 0), "Bad seconds")
+	assert(not self._started, "Set before Start")
+
+	self._addFrameBudgetSeconds = seconds
 end
 
 --[=[
@@ -729,8 +763,51 @@ function Binder._add<T>(self: Binder<T>, inst: Instance)
 	end
 end
 
+function Binder._queueAdd<T>(self: Binder<T>, inst: Instance): ()
+	if self._instToClass[inst] or (self._addQueue and self._addQueue.instSet[inst]) then
+		return
+	end
+
+	local queue = self._addQueue
+	if queue then
+		queue.instSet[inst] = true
+		table.insert(queue.instList, inst)
+		return
+	end
+
+	queue = { instList = { inst }, instSet = { [inst] = true }, nextIndex = 1 }
+	self._addQueue = queue
+	self._maid._buildQueuedAddsThread = task.spawn(self._buildQueuedAdds, self, queue)
+end
+
+function Binder._buildQueuedAdds<T>(self: Binder<T>, queue: any): ()
+	local budgetSeconds = assert(self._addFrameBudgetSeconds, "No budget")
+
+	while queue.nextIndex <= #queue.instList do
+		task.wait()
+
+		local deadline = os.clock() + budgetSeconds
+		repeat
+			local inst = queue.instList[queue.nextIndex]
+			queue.nextIndex += 1
+
+			if queue.instSet[inst] then
+				queue.instSet[inst] = nil
+				task.spawn(self._add, self, inst)
+			end
+		until queue.nextIndex > #queue.instList or os.clock() >= deadline
+	end
+
+	if self._addQueue == queue then
+		self._addQueue = nil
+	end
+end
+
 function Binder._remove<T>(self: Binder<T>, inst: Instance)
 	self._pendingInstSet[inst] = nil
+	if self._addQueue then
+		self._addQueue.instSet[inst] = nil
+	end
 
 	local class = self._instToClass[inst]
 	if class == nil then
