@@ -30,6 +30,7 @@ local require = require(script.Parent.loader).load(script)
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 
+local BinderAddQueue = require("BinderAddQueue")
 local Brio = require("Brio")
 local CancelToken = require("CancelToken")
 local Maid = require("Maid")
@@ -73,6 +74,7 @@ export type Binder<T> = typeof(setmetatable(
 		_classAddedSignal: Signal.Signal<T, Instance>?,
 		_classRemovingSignal: Signal.Signal<T, Instance>?,
 		_classRemovedSignal: Signal.Signal<T, Instance>?,
+		_addQueue: any,
 	},
 	{} :: typeof({ __index = Binder })
 ))
@@ -213,16 +215,55 @@ function Binder.Start<T>(self: Binder<T>)
 	self._maid._warning = nil
 	self._started = true
 
+	if self._addQueue then
+		self._maid:GiveTask(self._addQueue)
+		self._addQueue:Start(function(inst)
+			task.spawn(self._add, self, inst)
+		end)
+	end
+
 	for _, inst in CollectionService:GetTagged(self._tagName) do
-		task.spawn(self._add, self, inst)
+		if self._addQueue then
+			self._addQueue:Add(inst)
+		else
+			task.spawn(self._add, self, inst)
+		end
 	end
 
 	self._maid:GiveTask(CollectionService:GetInstanceAddedSignal(self._tagName):Connect(function(inst)
-		self:_add(inst)
+		if self._addQueue then
+			self._addQueue:Add(inst)
+		else
+			self:_add(inst)
+		end
 	end))
 	self._maid:GiveTask(CollectionService:GetInstanceRemovedSignal(self._tagName):Connect(function(inst)
 		self:_remove(inst)
 	end))
+end
+
+--[=[
+	Builds bound objects a few at a time instead of all at once: instances tagged before or after
+	[Binder.Start] are queued and built for at most `seconds` per frame, starting the frame after
+	they're tagged. Call before [Binder.Start].
+
+	```lua
+	local binder = Binder.new("Bird", require("Bird"))
+	binder:SetAddFrameBudget(0.003)
+	```
+
+	:::caution Built later
+	[Binder.Get] and [Binder.Bind] return `nil` for an instance until its turn comes. Use
+	[Binder.Promise] or [Binder.Observe] to wait for it.
+	:::
+
+	@param seconds number? -- Work allowed per frame. `nil` (the default) builds everything at once.
+]=]
+function Binder.SetAddFrameBudget<T>(self: Binder<T>, seconds: number?): ()
+	assert(seconds == nil or (type(seconds) == "number" and seconds > 0), "Bad seconds")
+	assert(not self._started, "Set before Start")
+
+	self._addQueue = if seconds then BinderAddQueue.new(seconds) else nil
 end
 
 --[=[
@@ -731,6 +772,9 @@ end
 
 function Binder._remove<T>(self: Binder<T>, inst: Instance)
 	self._pendingInstSet[inst] = nil
+	if self._addQueue then
+		self._addQueue:Remove(inst)
+	end
 
 	local class = self._instToClass[inst]
 	if class == nil then

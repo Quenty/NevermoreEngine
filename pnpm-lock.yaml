@@ -754,6 +754,9 @@ importers:
       '@quenty/signal':
         specifier: workspace:*
         version: link:../signal
+      '@quenty/steputils':
+        specifier: workspace:*
+        version: link:../steputils
       '@quenty/table':
         specifier: workspace:*
         version: link:../table
