@@ -19,7 +19,9 @@ export type TransparencyType = "Transparency" | "LocalTransparencyModifier"
 export type TransparencyService = typeof(setmetatable(
 	{} :: {
 		_properties: {
-			[TransparencyType]: { [Instance]: { original: number, values: { [any]: number? } } },
+			[TransparencyType]: {
+				[Instance]: { original: number, values: { [any]: number? }, destroying: RBXScriptConnection },
+			},
 		}?,
 	},
 	{} :: typeof({ __index = TransparencyService })
@@ -32,8 +34,8 @@ function TransparencyService.Init(self: TransparencyService)
 	assert(not self._properties, "Already initialized")
 
 	self._properties = {
-		Transparency = setmetatable({}, { __mode = "k" }),
-		LocalTransparencyModifier = setmetatable({}, { __mode = "k" }),
+		Transparency = {},
+		LocalTransparencyModifier = {},
 	}
 end
 
@@ -49,6 +51,7 @@ function TransparencyService.Destroy(self: TransparencyService)
 
 	for propertyName, storage in self._properties do
 		for part, data in storage do
+			data.destroying:Disconnect();
 			(part :: any)[propertyName] = data.original
 		end
 	end
@@ -113,6 +116,13 @@ function TransparencyService._set(
 		storage[part] = {
 			values = {},
 			original = (part :: any)[property],
+			destroying = part.Destroying:Connect(function()
+				local data = storage[part]
+				if data then
+					data.destroying:Disconnect()
+					storage[part] = nil
+				end
+			end),
 		}
 		partData = storage[part]
 	end
@@ -140,6 +150,7 @@ function TransparencyService._set(
 
 	if not valueToSet then
 		-- Reset
+		partData.destroying:Disconnect()
 		storage[part] = nil
 		(part :: any)[property] = partData.original
 		return
