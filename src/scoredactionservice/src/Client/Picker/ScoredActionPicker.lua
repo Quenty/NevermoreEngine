@@ -21,7 +21,7 @@ export type ScoredActionPicker =
 		{} :: {
 			_actionSet: { [ScoredAction.ScoredAction]: boolean },
 			_currentPreferred: ValueObject.ValueObject<ScoredAction.ScoredAction?>,
-			_wasListLarge: boolean,
+			_isOverActionListWarnLimit: boolean,
 		},
 		{} :: typeof({ __index = ScoredActionPicker })
 	))
@@ -32,7 +32,7 @@ function ScoredActionPicker.new()
 
 	self._actionSet = {}
 	self._currentPreferred = self._maid:Add(ValueObject.new())
-	self._wasListLarge = false
+	self._isOverActionListWarnLimit = false
 
 	self._maid:GiveTask(self._currentPreferred.Changed:Connect(function(new, _)
 		local maid = Maid.new()
@@ -69,17 +69,11 @@ function ScoredActionPicker.Update(self: ScoredActionPicker): ()
 		end
 	end)
 
-	local isLarge = #actionList > MAX_ACTION_LIST_SIZE_BEFORE_WARN
-	if isLarge and not self._wasListLarge then
-		warn(
-			string.format(
-				"[ScoredActionPicker.Update] - Action list has size of %d/%d",
-				#actionList,
-				MAX_ACTION_LIST_SIZE_BEFORE_WARN
-			)
-		)
+	local isOverLimit = #actionList > MAX_ACTION_LIST_SIZE_BEFORE_WARN
+	if isOverLimit and not self._isOverActionListWarnLimit then
+		self:_warnActionListSize(#actionList)
 	end
-	self._wasListLarge = isLarge
+	self._isOverActionListWarnLimit = isOverLimit
 
 	local preferred: ScoredAction.ScoredAction? = nil
 	for _, action: any in actionList do
@@ -90,6 +84,16 @@ function ScoredActionPicker.Update(self: ScoredActionPicker): ()
 	end
 
 	self._currentPreferred.Value = preferred
+end
+
+function ScoredActionPicker._warnActionListSize(_self: ScoredActionPicker, size: number): ()
+	warn(
+		string.format(
+			"[ScoredActionPicker.Update] - Action list has size of %d/%d",
+			size,
+			MAX_ACTION_LIST_SIZE_BEFORE_WARN
+		)
+	)
 end
 
 function ScoredActionPicker._tryGetValidPreferredAction(

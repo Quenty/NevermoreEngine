@@ -14,6 +14,7 @@ local ScoredActionPicker = require("ScoredActionPicker")
 local describe = Jest.Globals.describe
 local expect = Jest.Globals.expect
 local it = Jest.Globals.it
+local jest = Jest.Globals.jest
 
 local function setup(): any
 	local maid = Maid.new()
@@ -38,6 +39,23 @@ local function setup(): any
 		end,
 
 		newLooseAction = makeAction,
+
+		newPickerWithWarnSpy = function()
+			local picker = maid:Add(ScoredActionPicker.new()) :: any
+			local warnSpy = jest.fn()
+			picker._warnActionListSize = warnSpy
+			return picker, warnSpy
+		end,
+
+		addActions = function(picker: any, count: number): { ScoredAction.ScoredAction }
+			local actions = {}
+			for index = 1, count do
+				local action = maid:Add(makeAction(index))
+				picker:AddAction(action)
+				table.insert(actions, action)
+			end
+			return actions
+		end,
 
 		Destroy = function(_self)
 			maid:DoCleaning()
@@ -213,6 +231,52 @@ describe("ScoredActionPicker.Update", function()
 		expect(function()
 			picker:Update()
 		end).never.toThrow()
+
+		controller:Destroy()
+	end)
+end)
+
+describe("ScoredActionPicker.Update action list warning", function()
+	it("warns once while the action list stays over the limit", function()
+		local controller = setup()
+		local picker, warnSpy = controller.newPickerWithWarnSpy()
+
+		controller.addActions(picker, 26)
+		picker:Update()
+		picker:Update()
+		picker:Update()
+
+		expect(warnSpy).toHaveBeenCalledTimes(1)
+
+		controller:Destroy()
+	end)
+
+	it("warns again after the list drops under the limit and grows past it", function()
+		local controller = setup()
+		local picker, warnSpy = controller.newPickerWithWarnSpy()
+
+		local actions = controller.addActions(picker, 26)
+		picker:Update()
+
+		picker:RemoveAction(actions[1])
+		picker:Update()
+
+		picker:AddAction(actions[1])
+		picker:Update()
+
+		expect(warnSpy).toHaveBeenCalledTimes(2)
+
+		controller:Destroy()
+	end)
+
+	it("does not warn at the limit", function()
+		local controller = setup()
+		local picker, warnSpy = controller.newPickerWithWarnSpy()
+
+		controller.addActions(picker, 25)
+		picker:Update()
+
+		expect(warnSpy).never.toHaveBeenCalled()
 
 		controller:Destroy()
 	end)
