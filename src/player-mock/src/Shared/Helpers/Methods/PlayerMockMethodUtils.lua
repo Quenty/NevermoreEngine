@@ -342,7 +342,7 @@ function PlayerMockMethodUtils.call(
 	if binding ~= nil then
 		return PlayerMockMethodUtils._assertReturnValues(
 			domainPath,
-			BindableEncodingUtils.invokeEncodedBindableFunction(binding, player, ...)
+			PlayerMockMethodUtils._invokeBinding(binding, player, ...)
 		)
 	end
 
@@ -614,10 +614,22 @@ function PlayerMockMethodUtils._bind(
 
 	local bindableFunction = Instance.new("BindableFunction")
 	bindableFunction.Name = PlayerMockMethodUtils._getMethodBindingName(domainPath, ...)
-	bindableFunction.OnInvoke = BindableEncodingUtils.encodeCallback(callback)
+	bindableFunction.OnInvoke = BindableEncodingUtils.encodeCallback(function(...)
+		-- The engine logs an error thrown inside OnInvoke even when the invoker catches it.
+		return pcall(callback, ...)
+	end)
 	bindableFunction.Parent = player :: Instance
 
 	return bindableFunction
+end
+
+function PlayerMockMethodUtils._invokeBinding(binding: BindableFunction, player: Player, ...: any): ...any
+	local results = table.pack(BindableEncodingUtils.invokeEncodedBindableFunction(binding, player, ...))
+	if not results[1] then
+		error(results[2], 0)
+	end
+
+	return table.unpack(results, 2, results.n)
 end
 
 function PlayerMockMethodUtils._findMethodBinding(player: Player, domainPath: string, ...: any): BindableFunction?
