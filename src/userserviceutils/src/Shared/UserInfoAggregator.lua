@@ -31,7 +31,11 @@ export type UserInfoAggregator =
 function UserInfoAggregator.new(): UserInfoAggregator
 	local self: UserInfoAggregator = setmetatable(BaseObject.new() :: any, UserInfoAggregator)
 
-	self._aggregator = self._maid:Add(Aggregator.new("UserServiceUtils.promiseUserInfosByUserIds", function(userIdList)
+	self._aggregator = self._maid:Add(Aggregator.new({
+		debugName = "UserServiceUtils.promiseUserInfosByUserIds",
+		batchDelaySeconds = 1,
+		minSendIntervalSeconds = 30,
+	}, function(userIdList)
 		return PromiseRetryUtils.retry(function()
 			return UserServiceUtils.promiseUserInfosByUserIds(userIdList)
 		end, {

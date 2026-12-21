@@ -16,6 +16,9 @@
       },
       "aggregator": {
         "$path": ".."
+      },
+      "Script": {
+        "$path": "scripts/Server"
       }
     }
   }

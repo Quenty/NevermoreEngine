@@ -29,12 +29,16 @@
   ],
   "dependencies": {
     "@quenty/baseobject": "workspace:*",
+    "@quenty/jestutils": "workspace:*",
     "@quenty/loader": "workspace:*",
     "@quenty/lrucache": "workspace:*",
+    "@quenty/maid": "workspace:*",
+    "@quenty/nevermore-test-runner": "workspace:*",
     "@quenty/promise": "workspace:*",
     "@quenty/queue": "workspace:*",
     "@quenty/rx": "workspace:*",
-    "@quenty/tuple": "workspace:*"
+    "@quenty/tuple": "workspace:*",
+    "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },
   "publishConfig": {
     "access": "public"
