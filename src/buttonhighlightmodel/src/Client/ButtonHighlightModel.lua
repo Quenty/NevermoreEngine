@@ -227,9 +227,8 @@ function ButtonHighlightModel.SetButton(self: ButtonHighlightModel, button: GuiO
 
 		maid:GiveTask(button.InputBegan:Connect(function(inputObject)
 			if inputObject.UserInputType == Enum.UserInputType.MouseMovement then
-				self._isMouseOverBasedUponMouseMovement.Value = true
-				self._isMouseOverScrollingCheck.Value = true
 				self._lastMousePositionForScrollingCheck.Value = inputObject.Position
+				self._isMouseOverBasedUponMouseMovement.Value = true
 			end
 
 			if inputObject.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -289,6 +288,7 @@ function ButtonHighlightModel._trackIfButtonMovedOutFromMouse(
 		mousePosition = self._lastMousePositionForScrollingCheck:Observe(),
 		absolutePosition = RxInstanceUtils.observeProperty(button, "AbsolutePosition"),
 		absoluteSize = RxInstanceUtils.observeProperty(button, "AbsoluteSize"),
+		-- Hover state ignores GUI drawn over the button, so check again while the mouse is still
 		coveredCheck = Rx.interval(COVERED_CHECK_INTERVAL_SECONDS),
 	})
 		:Pipe({
@@ -305,9 +305,8 @@ function ButtonHighlightModel._trackIfButtonMovedOutFromMouse(
 					return false
 				end
 
-				return ButtonHighlightModel._isTopmostAt(button, position)
+				return self:_isTopmostAt(button, position)
 			end) :: any,
-			Rx.distinct() :: any,
 		})
 		:Subscribe(function(state)
 			self._isMouseOverScrollingCheck.Value = state
@@ -319,8 +318,7 @@ function ButtonHighlightModel._trackIfButtonMovedOutFromMouse(
 	end)
 end
 
--- Hover state ignores GUI drawn over the button, so a cover that appears while the mouse is still doesn't end it
-function ButtonHighlightModel._isTopmostAt(button: GuiObject, position: Vector2): boolean
+function ButtonHighlightModel._isTopmostAt(_self: ButtonHighlightModel, button: GuiObject, position: Vector2): boolean
 	local playerGui = button:FindFirstAncestorWhichIsA("BasePlayerGui")
 	if not playerGui then
 		return true
@@ -329,7 +327,7 @@ function ButtonHighlightModel._isTopmostAt(button: GuiObject, position: Vector2)
 	for _, guiObject in playerGui:GetGuiObjectsAtPosition(position.X, position.Y) do
 		if guiObject == button or guiObject:IsDescendantOf(button) then
 			return true
-		elseif guiObject.Active then
+		elseif guiObject.Active and not button:IsDescendantOf(guiObject) then
 			return false
 		end
 	end
