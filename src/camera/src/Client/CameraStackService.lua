@@ -78,23 +78,7 @@ function CameraStackService.Start(self: CameraStackService): ()
 
 	RunService:BindToRenderStep("CameraStackUpdateInternal" .. self._key, self:GetRenderPriority(), function()
 		debug.profilebegin("camerastackservice")
-
-		local isIdle = not self._doNotUseDefaultCamera
-			and not self._cameraStack:IsDisabled()
-			and self._cameraStack:GetTopCamera() == self._defaultCamera
-			and self._impulseCamera:IsIdle()
-
-		if not (isIdle and self._rawDefaultCamera:MarkPassthrough()) then
-			local state = self:GetTopState()
-
-			if state then
-				self._rawDefaultCamera:SetLastSetCameraFrame(state.CameraFrame)
-				state:Set(Workspace.CurrentCamera)
-			else
-				self._rawDefaultCamera:ClearPassthrough()
-			end
-		end
-
+		self:_update()
 		debug.profileend()
 	end)
 
@@ -286,6 +270,28 @@ end
 
 function CameraStackService.Destroy(self: CameraStackService)
 	self._maid:DoCleaning()
+end
+
+function CameraStackService._update(self: CameraStackService): ()
+	if self:_isIdle() and not self._rawDefaultCamera:HasRobloxOverride() then
+		self._rawDefaultCamera:SetPassthrough(true)
+		return
+	end
+
+	local state = self:GetTopState()
+	if state then
+		self._rawDefaultCamera:SetLastSetCameraFrame(state.CameraFrame)
+		state:Set(Workspace.CurrentCamera)
+	else
+		self._rawDefaultCamera:SetPassthrough(false)
+	end
+end
+
+function CameraStackService._isIdle(self: CameraStackService): boolean
+	return not self._doNotUseDefaultCamera
+		and not self._cameraStack:IsDisabled()
+		and self._cameraStack:GetTopCamera() == self._defaultCamera
+		and self._impulseCamera:IsIdle()
 end
 
 return CameraStackService

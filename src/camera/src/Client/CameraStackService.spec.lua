@@ -44,6 +44,16 @@ local function setup(options: { start: boolean? }?): CameraStackService.CameraSt
 	return service
 end
 
+local function setupWithCamera(): (CameraStackService.CameraStackService, Camera)
+	local camera = assert(Workspace.CurrentCamera, "No camera")
+	local originalCFrame = camera.CFrame
+	JestUtils.afterThis(function()
+		camera.CFrame = originalCFrame
+	end)
+
+	return setup(), camera
+end
+
 local function makeEffect(): (CustomCameraEffect.CustomCameraEffect, CameraState.CameraState)
 	local state = CameraState.new()
 	local effect = CustomCameraEffect.new(function()
@@ -191,47 +201,64 @@ describe("CameraStackService idle fast path", function()
 		expect(impulseCamera:IsIdle()).toBe(false)
 	end)
 
-	it("keeps the CFrame set while passing through", function()
-		local service = setup()
-		local defaultCamera = service:GetRawDefaultCamera()
-		local cframe = CFrame.new(1, 2, 3)
+	it("leaves Roblox's camera alone while only the default camera is on the stack", function()
+		local service, camera = setupWithCamera()
+		local cframe = CFrame.new(10, 20, 30)
+		camera.CFrame = cframe
 
-		defaultCamera:MarkPassthrough()
+		service:_update()
+
+		expect(camera.CFrame).toEqual(cframe)
+	end)
+
+	it("writes a camera pushed on top", function()
+		local service, camera = setupWithCamera()
+		local effect, state = makeEffect()
+		state.CFrame = CFrame.new(1, 2, 3)
+		service:Add(effect)
+
+		service:_update()
+
+		expect(camera.CFrame).toEqual(state.CFrame)
+	end)
+
+	it("writes while an impulse plays", function()
+		local service, camera = setupWithCamera()
+		local cframe = CFrame.new(10, 20, 30)
+		camera.CFrame = cframe
+		service:GetImpulseCamera():Impulse(Vector3.new(1, 0, 0))
+
+		service:_update()
+
+		expect(camera.CFrame).never.toEqual(cframe)
+	end)
+
+	it("writes a SetRobloxCFrame on the next update, then leaves the camera alone again", function()
+		local service, camera = setupWithCamera()
+		local defaultCamera = service:GetRawDefaultCamera()
+		service:_update()
+
+		local cframe = CFrame.new(4, 5, 6)
 		defaultCamera:SetRobloxCFrame(cframe)
+		service:_update()
+		expect(camera.CFrame).toEqual(cframe)
 
-		expect(defaultCamera:GetRobloxCameraState().CFrame).toEqual(cframe)
+		local movedCFrame = CFrame.new(7, 8, 9)
+		camera.CFrame = movedCFrame
+		service:_update()
+		expect(camera.CFrame).toEqual(movedCFrame)
 	end)
 
-	it("keeps the field of view set while passing through", function()
-		local service = setup()
+	it("does not pass through while the stack is disabled", function()
+		local service = setupWithCamera()
 		local defaultCamera = service:GetRawDefaultCamera()
+		service:_update()
+		expect(defaultCamera:IsPassthrough()).toBe(true)
 
-		defaultCamera:MarkPassthrough()
-		defaultCamera:SetRobloxFieldOfView(50)
+		service:PushDisable()
+		service:_update()
 
-		expect(defaultCamera:GetRobloxCameraState().FieldOfView).toEqual(50)
-		expect(defaultCamera.CameraState.FieldOfView).toEqual(50)
-	end)
-
-	it("keeps the camera state set while passing through", function()
-		local service = setup()
-		local defaultCamera = service:GetRawDefaultCamera()
-		local cameraState = CameraState.new()
-
-		defaultCamera:MarkPassthrough()
-		defaultCamera:SetRobloxCameraState(cameraState)
-
-		expect(defaultCamera:GetRobloxCameraState()).toBe(cameraState)
-	end)
-
-	it("refuses to pass through right after a Roblox camera override", function()
-		local service = setup()
-		local defaultCamera = service:GetRawDefaultCamera()
-
-		defaultCamera:SetRobloxFieldOfView(50)
-
-		expect(defaultCamera:MarkPassthrough()).toBe(false)
-		expect(defaultCamera:MarkPassthrough()).toBe(true)
+		expect(defaultCamera:IsPassthrough()).toBe(false)
 	end)
 
 	it("reports whether the stack is disabled", function()

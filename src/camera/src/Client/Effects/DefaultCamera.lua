@@ -36,7 +36,6 @@ export type DefaultCamera =
 			_maid: Maid.Maid,
 			_isFirstPerson: ValueObject.ValueObject<boolean>,
 			_cameraState: CameraState.CameraState,
-			_cameraStateDirty: boolean,
 			_passthrough: boolean,
 			_robloxOverridden: boolean,
 			_lastCameraFrame: CameraFrame.CameraFrame?,
@@ -56,7 +55,6 @@ function DefaultCamera.new(): DefaultCamera
 	self._key = HttpService:GenerateGUID(false)
 	self._maid = Maid.new()
 	self._cameraState = CameraState.new(Workspace.CurrentCamera)
-	self._cameraStateDirty = false
 	self._passthrough = false
 	self._robloxOverridden = false
 
@@ -74,10 +72,8 @@ end
 	@param fieldOfView number
 ]=]
 function DefaultCamera.SetRobloxFieldOfView(self: DefaultCamera, fieldOfView: number)
-	self:_resolveCameraState()
 	self._cameraState.FieldOfView = fieldOfView
-	self._passthrough = false
-	self._robloxOverridden = true
+	self:_markRobloxOverridden()
 end
 
 -- Back compat
@@ -90,9 +86,7 @@ DefaultCamera.OverrideGlobalFieldOfView = DefaultCamera.SetRobloxFieldOfView
 ]=]
 function DefaultCamera.SetRobloxCameraState(self: DefaultCamera, cameraState: CameraState.CameraState)
 	self._cameraState = cameraState or error("No CameraState")
-	self._cameraStateDirty = false
-	self._passthrough = false
-	self._robloxOverridden = true
+	self:_markRobloxOverridden()
 end
 
 -- Back compat
@@ -104,10 +98,8 @@ DefaultCamera.OverrideCameraState = DefaultCamera.SetRobloxCameraState
 	@param cframe CFrame
 ]=]
 function DefaultCamera.SetRobloxCFrame(self: DefaultCamera, cframe: CFrame)
-	self:_resolveCameraState()
 	self._cameraState.CFrame = cframe
-	self._passthrough = false
-	self._robloxOverridden = true
+	self:_markRobloxOverridden()
 
 	if self._lastCameraFrame then
 		self._lastCameraFrame.CFrame = cframe
@@ -120,7 +112,6 @@ end
 	@return CameraState
 ]=]
 function DefaultCamera.GetRobloxCameraState(self: DefaultCamera): CameraState.CameraState
-	self:_resolveCameraState()
 	return self._cameraState
 end
 
@@ -130,47 +121,47 @@ end
 	@param cameraFrame CameraState | nil
 ]=]
 function DefaultCamera.SetLastSetCameraFrame(self: DefaultCamera, cameraFrame: CameraFrame.CameraFrame)
-	self:_resolveCameraState()
 	self._lastCameraFrame = CameraFrame.new(cameraFrame.QFrame, cameraFrame.FieldOfView)
 	self._passthrough = false
 	self._robloxOverridden = false
 end
 
 --[=[
-	Marks that nothing changed the Roblox camera this frame, so the next update leaves Roblox's camera
-	as it is instead of restoring the captured state. The next `SetRoblox*` call or
-	[DefaultCamera.SetLastSetCameraFrame] clears it.
+	Returns true if a `SetRoblox*` call hasn't been written to the camera yet.
 
-	Refuses when a `SetRoblox*` call happened since the last time this was asked, since that change
-	still has to be written to the camera.
-
-	@return boolean -- True if marked
+	@return boolean
 ]=]
-function DefaultCamera.MarkPassthrough(self: DefaultCamera): boolean
-	if self._robloxOverridden then
-		self._robloxOverridden = false
-		return false
-	end
-
-	self._lastCameraFrame = nil
-	self._passthrough = true
-	return true
+function DefaultCamera.HasRobloxOverride(self: DefaultCamera): boolean
+	return self._robloxOverridden
 end
 
 --[=[
-	Stops passing Roblox's camera through, so the next update restores the captured state again.
-	Used while nothing on the stack writes the camera, such as while it is disabled.
+	Returns true if the default camera is leaving Roblox's camera as it is each frame.
+
+	@return boolean
 ]=]
-function DefaultCamera.ClearPassthrough(self: DefaultCamera)
-	self:_resolveCameraState()
-	self._passthrough = false
+function DefaultCamera.IsPassthrough(self: DefaultCamera): boolean
+	return self._passthrough
 end
 
-function DefaultCamera._resolveCameraState(self: DefaultCamera)
-	if self._cameraStateDirty then
-		self._cameraStateDirty = false
-		self._cameraState = CameraState.new(Workspace.CurrentCamera)
+--[=[
+	Sets whether the default camera leaves Roblox's camera as it is each frame instead of restoring
+	its captured state. Use while nothing else writes the camera.
+
+	@param isPassthrough boolean
+]=]
+function DefaultCamera.SetPassthrough(self: DefaultCamera, isPassthrough: boolean): ()
+	assert(type(isPassthrough) == "boolean", "Bad isPassthrough")
+
+	if isPassthrough then
+		self._lastCameraFrame = nil
 	end
+	self._passthrough = isPassthrough
+end
+
+function DefaultCamera._markRobloxOverridden(self: DefaultCamera): ()
+	self._passthrough = false
+	self._robloxOverridden = true
 end
 
 --[=[
@@ -210,12 +201,11 @@ function DefaultCamera.BindToRenderStep(self: DefaultCamera): Maid.Maid
 	local maid = Maid.new()
 
 	RunService:BindToRenderStep("DefaultCamera_Preupdate" .. self._key, Enum.RenderPriority.Camera.Value - 2, function()
-		local camera = Workspace.CurrentCamera
-
 		if self._passthrough then
 			return
 		end
-		self:_resolveCameraState()
+
+		local camera = Workspace.CurrentCamera
 
 		if self._lastCameraFrame then
 			-- Assume something wrote these values and so we should
@@ -246,12 +236,8 @@ function DefaultCamera.BindToRenderStep(self: DefaultCamera): Maid.Maid
 			local distance = (camera.CFrame.Position - camera.Focus.Position).magnitude
 			self._isFirstPerson.Value = distance <= 0.75
 
-			if self._passthrough then
-				self._cameraStateDirty = true
-			else
-				self._cameraState = CameraState.new(camera)
-				self._cameraStateDirty = false
-			end
+			-- Capture
+			self._cameraState = CameraState.new(camera)
 		end
 	)
 
@@ -290,7 +276,6 @@ end
 ]=]
 function DefaultCamera.__index(self: DefaultCamera, index)
 	if index == "CameraState" then
-		DefaultCamera._resolveCameraState(self)
 		return rawget(self, "_cameraState")
 	elseif index == "_maid" or index == "_lastCameraFrame" or index == "_key" then
 		return rawget(self, index)
