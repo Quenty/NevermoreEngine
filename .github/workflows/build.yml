@@ -69,7 +69,18 @@ jobs:
 
       # No npm token: lerna exchanges this job's OIDC token per package.
       - name: Create Release
+        id: release
         env:
           GITHUB_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.NEVERMORE_CI_PAT || secrets.GITHUB_TOKEN }}
         run: npx auto shipit
+
+      # Omit tags so reruns still pick up unpublished packages.
+      - name: Push release commit on failure
+        if: failure() && steps.release.outcome == 'failure' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.NEVERMORE_CI_PAT }}
+        run: |
+          if [ -n "$(git tag --points-at HEAD --list '*@*')" ]; then
+            git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
+          fi
 
