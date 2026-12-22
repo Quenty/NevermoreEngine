@@ -106,7 +106,8 @@ export type ReceiptProcessor = (
 
 --[=[
 	Registers a new receipt processor. This works exactly like a normal receipt processor except it will also
-	take a Promise as a result (of which an error).
+	take a Promise as a result. If the promise rejects, later processors still run, but the receipt is left as
+	NotProcessedYet unless one of them returns a decision.
 
 	@param processor (receiptInfo) -> ProductPurchaseDecision | Promise<ProductPurchaseDecision> | nil
 	@param priority number?
@@ -158,6 +159,8 @@ function ReceiptProcessingService:_handleProcessReceiptAsync(receiptInfo: Receip
 
 	self.ReceiptCreated:Fire(receiptInfo)
 
+	local hasRejected = false
+
 	-- Chain of command this thing
 	for _, data in self._processors do
 		local result = data.processor(receiptInfo)
@@ -173,6 +176,8 @@ function ReceiptProcessingService:_handleProcessReceiptAsync(receiptInfo: Receip
 						data.traceback
 					)
 				)
+
+				hasRejected = true
 				continue
 			end
 
@@ -195,9 +200,9 @@ function ReceiptProcessingService:_handleProcessReceiptAsync(receiptInfo: Receip
 		end
 	end
 
-	-- Retry in the future
-	self:_fireProcessed(receiptInfo, self._defaultDecision.Value)
-	return self._defaultDecision.Value
+	local decision = if hasRejected then Enum.ProductPurchaseDecision.NotProcessedYet else self._defaultDecision.Value
+	self:_fireProcessed(receiptInfo, decision)
+	return decision
 end
 
 function ReceiptProcessingService:_fireProcessed(
