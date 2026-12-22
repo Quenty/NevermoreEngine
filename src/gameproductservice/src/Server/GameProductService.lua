@@ -166,6 +166,9 @@ end
 --[=[
 	Prompts the user to purchase the asset, and returns true if purchased
 
+	Resolves false for a developer product whose receipt isn't granted. If a retry grants it later,
+	`ProductPurchased` fires.
+
 	@param player Player
 	@param assetType GameConfigAssetType
 	@param idOrKey string | number

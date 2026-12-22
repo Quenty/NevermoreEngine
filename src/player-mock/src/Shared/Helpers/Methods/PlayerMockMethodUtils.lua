@@ -117,6 +117,15 @@ local METHODS: { [string]: MethodSpec } = {
 			return false
 		end,
 	},
+	-- MarketplaceService:PromptProductPurchase(player, productId) -> whether the mock "user" accepts the
+	-- prompt. The purchase itself still needs a receipt.
+	["MarketplaceService.PromptProductPurchase"] = {
+		validateArguments = t.tuple(t.integer),
+		validateReturnValue = t.boolean,
+		implementation = function(): boolean
+			return false
+		end,
+	},
 	-- StarterGui:SetCoreGuiEnabled(coreGuiType, enabled). Effect-recording: production writes it on
 	-- the mock local player and the test reads it back. CoreGui starts enabled on a real client.
 	["StarterGui.SetCoreGuiEnabled"] = {
