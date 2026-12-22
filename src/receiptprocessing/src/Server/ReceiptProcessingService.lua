@@ -159,7 +159,7 @@ function ReceiptProcessingService:_handleProcessReceiptAsync(receiptInfo: Receip
 
 	self.ReceiptCreated:Fire(receiptInfo)
 
-	local decision = self._defaultDecision.Value
+	local hasRejected = false
 
 	-- Chain of command this thing
 	for _, data in self._processors do
@@ -177,8 +177,7 @@ function ReceiptProcessingService:_handleProcessReceiptAsync(receiptInfo: Receip
 					)
 				)
 
-				-- This may have been the processor that grants the product, so never fall back to granting it
-				decision = Enum.ProductPurchaseDecision.NotProcessedYet
+				hasRejected = true
 				continue
 			end
 
@@ -201,6 +200,7 @@ function ReceiptProcessingService:_handleProcessReceiptAsync(receiptInfo: Receip
 		end
 	end
 
+	local decision = if hasRejected then Enum.ProductPurchaseDecision.NotProcessedYet else self._defaultDecision.Value
 	self:_fireProcessed(receiptInfo, decision)
 	return decision
 end
