@@ -240,9 +240,9 @@ function PlayerProductManagerClient._setupProductTracker(self: any): ()
 		end)
 	)
 
-	self._maid:GiveTask(self._remoting.DeveloperProductPurchased:Connect(function(productId)
+	self._maid:GiveTask(self._remoting.ProductReceiptProcessed:Connect(function(productId, isPurchased)
 		local assetTracker = self:GetAssetTrackerOrError(GameConfigAssetTypes.PRODUCT)
-		assetTracker:HandlePurchaseEvent(productId, true)
+		assetTracker:HandlePurchaseEvent(productId, isPurchased)
 	end))
 end
 

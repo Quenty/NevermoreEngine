@@ -29,6 +29,7 @@ local JestUtils = require("JestUtils")
 local Maid = require("Maid")
 local PermissionProviderUtils = require("PermissionProviderUtils")
 local PlayerMock = require("PlayerMock")
+local Promise = require("Promise")
 local PromiseTestUtils = require("PromiseTestUtils")
 local ServiceBag = require("ServiceBag")
 local SignalTestUtils = require("SignalTestUtils")
@@ -41,6 +42,7 @@ local it = Jest.Globals.it
 local MOCK_USER_ID = 55234567
 local GAME_PASS_ID = 111222333
 local OTHER_GAME_PASS_ID = 444555666
+local PRODUCT_ID = 777888999
 
 local remoteNameCounter = 0
 
@@ -51,6 +53,7 @@ local function setup()
 	serverBag:GetService(require("TieRealmService") :: any):SetTieRealm(require("TieRealms").SERVER)
 
 	local gameProductService: any = serverBag:GetService(GameProductService)
+	local receiptProcessingService: any = serverBag:GetService(require("ReceiptProcessingService") :: any)
 	local gameConfigService = serverBag:GetService(require("GameConfigService") :: any)
 	local playerMockService = serverBag:GetService(require("PlayerMockService") :: any)
 	local permissionService = serverBag:GetService(require("PermissionService") :: any)
@@ -80,7 +83,26 @@ local function setup()
 		gameProductService = gameProductService,
 		gameProductServiceClient = gameProductServiceClient,
 		gameConfigService = gameConfigService,
+		receiptProcessingService = receiptProcessingService,
 		playerMock = playerMock,
+		processReceipt = function(): Enum.ProductPurchaseDecision
+			return receiptProcessingService:_handleProcessReceiptAsync({
+				PurchaseId = 1,
+				PlayerId = MOCK_USER_ID,
+				ProductId = PRODUCT_ID,
+				PlaceIdWherePurchased = 1,
+				CurrencySpent = 100,
+				CurrencyType = Enum.CurrencyType.Robux,
+				ProductPurchaseChannel = Enum.ProductPurchaseChannel.InExperience,
+			})
+		end,
+		addPendingProductPurchase = function(bag: any, binderName: string): any
+			local manager: any = bag:GetService((require :: any)(binderName)):Get(playerMock)
+			local tracker = manager:GetAssetTrackerOrError(GameConfigAssetTypes.PRODUCT)
+			local promise = maid:Add(Promise.new())
+			tracker._pendingPurchasePromises[PRODUCT_ID] = promise
+			return promise
+		end,
 		Destroy = function(_self)
 			clientBag:Destroy()
 			serverBag:Destroy()
@@ -582,6 +604,65 @@ describe("server-initiated gamepass prompt", function()
 				)
 			)
 		).toEqual(false)
+
+		controller:Destroy()
+	end)
+end)
+
+describe("developer product receipts", function()
+	it("reports a granted receipt as purchased on both realms", function()
+		local controller = setup()
+
+		local serverFired =
+			SignalTestUtils.collectFireListTuples(controller.maid, controller.gameProductService.ProductPurchased)
+		local serverPurchase = controller.addPendingProductPurchase(controller.serverBag, "PlayerProductManager")
+		local clientPurchase = controller.addPendingProductPurchase(controller.clientBag, "PlayerProductManagerClient")
+
+		expect(controller.processReceipt()).toEqual(Enum.ProductPurchaseDecision.PurchaseGranted)
+
+		expect(PromiseTestUtils.awaitFulfilled(serverPurchase)).toEqual(true)
+		expect(PromiseTestUtils.awaitFulfilled(clientPurchase)).toEqual(true)
+		expect(#serverFired).toEqual(1)
+		expect(serverFired[1][2]).toEqual(PRODUCT_ID)
+
+		controller:Destroy()
+	end)
+
+	it("reports a receipt that was not granted as not purchased on both realms", function()
+		local controller = setup()
+		controller.receiptProcessingService:SetDefaultPurchaseDecision(Enum.ProductPurchaseDecision.NotProcessedYet)
+
+		local serverFired = SignalTestUtils.countFires(controller.maid, controller.gameProductService.ProductPurchased)
+		local serverPurchase = controller.addPendingProductPurchase(controller.serverBag, "PlayerProductManager")
+		local clientPurchase = controller.addPendingProductPurchase(controller.clientBag, "PlayerProductManagerClient")
+
+		controller.processReceipt()
+
+		expect(PromiseTestUtils.awaitFulfilled(serverPurchase)).toEqual(false)
+		expect(PromiseTestUtils.awaitFulfilled(clientPurchase)).toEqual(false)
+		expect(serverFired()).toEqual(0)
+		expect(
+			controller.gameProductService:HasPlayerPurchasedThisSession(
+				controller.playerMock,
+				GameConfigAssetTypes.PRODUCT,
+				PRODUCT_ID
+			)
+		).toEqual(false)
+
+		controller:Destroy()
+	end)
+
+	it("reports the purchase once a retried receipt is granted", function()
+		local controller = setup()
+		controller.receiptProcessingService:SetDefaultPurchaseDecision(Enum.ProductPurchaseDecision.NotProcessedYet)
+
+		local serverFired = SignalTestUtils.countFires(controller.maid, controller.gameProductService.ProductPurchased)
+
+		controller.processReceipt()
+		controller.receiptProcessingService:SetDefaultPurchaseDecision(Enum.ProductPurchaseDecision.PurchaseGranted)
+		controller.processReceipt()
+
+		expect(serverFired()).toEqual(1)
 
 		controller:Destroy()
 	end)
