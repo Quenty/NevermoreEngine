@@ -116,6 +116,15 @@ function PlayerProductManagerBase.new(player: Player, serviceBag: ServiceBag.Ser
 		MarketplaceService:PromptGamePassPurchase(self._player, gamePassId)
 	end))
 	self._maid:GiveTask(product.ShowPromptRequested:Connect(function(productId)
+		if PlayerMock.isMock(self._player) then
+			local isPurchased =
+				PlayerMock.callMethod(self._player, "MarketplaceService.PromptProductPurchase", productId)
+			self._maid:GiveTask(task.defer(function()
+				(self :: any):_handleProductPromptFinished(productId, isPurchased)
+			end))
+			return
+		end
+
 		MarketplaceService:PromptProductPurchase(self._player, productId)
 	end))
 	self._maid:GiveTask(subscription.ShowPromptRequested:Connect(function(subscriptionId)
@@ -250,6 +259,27 @@ function PlayerProductManagerBase._handleGamePassPromptFinished(
 	local tracker = self:GetAssetTrackerOrError(GameConfigAssetTypes.PASS) :: any
 	tracker:HandlePromptClosedEvent(gamePassId)
 	tracker:HandlePurchaseEvent(gamePassId, isPurchased)
+end
+
+--[=[
+	Applies a developer product prompt result to this realm's tracker. An accepted prompt only closes here,
+	since the purchase is reported from the receipt. [PlayerProductManagerClient] overrides this to also
+	forward the result to the server.
+
+	@param productId number
+	@param isPurchased boolean
+]=]
+function PlayerProductManagerBase._handleProductPromptFinished(
+	self: PlayerProductManagerBase,
+	productId: number,
+	isPurchased: boolean
+)
+	local tracker = self:GetAssetTrackerOrError(GameConfigAssetTypes.PRODUCT) :: any
+	tracker:HandlePromptClosedEvent(productId)
+
+	if not isPurchased then
+		tracker:HandlePurchaseEvent(productId, false)
+	end
 end
 
 function PlayerProductManagerBase.ExportMarketTrackers(self: PlayerProductManagerBase, parent)

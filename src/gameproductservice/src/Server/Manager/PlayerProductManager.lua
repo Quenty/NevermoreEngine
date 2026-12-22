@@ -104,7 +104,7 @@ function PlayerProductManager._setupProductTracker(self: PlayerProductManager): 
 	local tracker = self:GetAssetTrackerOrError(GameConfigAssetTypes.PRODUCT) :: any
 
 	-- Source of truth for purchase is here
-	self._remoting.DeveloperProductPurchased:DeclareEvent()
+	self._remoting.ProductReceiptProcessed:DeclareEvent()
 
 	self._maid:GiveTask(self._remoting.PromptProductPurchaseFinished:Connect(function(player, productId, isPurchased)
 		assert(self._obj == player, "Bad player")
@@ -124,9 +124,10 @@ function PlayerProductManager._setupProductTracker(self: PlayerProductManager): 
 				assert(EnumUtils.isOfType(Enum.ProductPurchaseDecision, productPurchaseDecision), "Bad decision")
 
 				local productId = receiptInfo.ProductId
-				tracker:HandlePurchaseEvent(productId, true)
+				local isPurchased = productPurchaseDecision == Enum.ProductPurchaseDecision.PurchaseGranted
+				tracker:HandlePurchaseEvent(productId, isPurchased)
 
-				self._remoting.DeveloperProductPurchased:FireClient(self._obj, productId)
+				self._remoting.ProductReceiptProcessed:FireClient(self._obj, productId, isPurchased)
 			end
 		)
 	)

@@ -228,22 +228,24 @@ function PlayerProductManagerClient._setupProductTracker(self: any): ()
 	self._maid:GiveTask(
 		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, productId, isPurchased)
 			if self._obj.UserId == userId then
-				tracker:HandlePromptClosedEvent(productId)
-
-				-- We only read from the server purchase event
-				if not isPurchased then
-					tracker:HandlePurchaseEvent(productId, isPurchased)
-				end
-
-				self._remoting.PromptProductPurchaseFinished:FireServer(productId, isPurchased)
+				self:_handleProductPromptFinished(productId, isPurchased)
 			end
 		end)
 	)
 
-	self._maid:GiveTask(self._remoting.DeveloperProductPurchased:Connect(function(productId)
-		local assetTracker = self:GetAssetTrackerOrError(GameConfigAssetTypes.PRODUCT)
-		assetTracker:HandlePurchaseEvent(productId, true)
+	self._maid:GiveTask(self._remoting.ProductReceiptProcessed:Connect(function(productId, isPurchased)
+		tracker:HandlePurchaseEvent(productId, isPurchased)
 	end))
+end
+
+function PlayerProductManagerClient._handleProductPromptFinished(self: any, productId: number, isPurchased: boolean): ()
+	PlayerProductManagerBase._handleProductPromptFinished(self, productId, isPurchased)
+
+	if not self._remoting.Destroy then
+		return
+	end
+
+	self._remoting.PromptProductPurchaseFinished:FireServer(productId, isPurchased)
 end
 
 function PlayerProductManagerClient._connectGamePassTracker(self: any): ()
