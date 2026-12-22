@@ -11,6 +11,7 @@ local require = require(script.Parent.loader).load(script)
 local Jest = require("Jest")
 local JestUtils = require("JestUtils")
 local Maid = require("Maid")
+local Promise = require("Promise")
 local ReceiptProcessingService = require("ReceiptProcessingService")
 local ServiceBag = require("ServiceBag")
 
@@ -117,5 +118,57 @@ describe("ReceiptProcessingService.RegisterReceiptProcessor", function()
 		expect(function()
 			unregister()
 		end).never.toThrow()
+	end)
+end)
+
+describe("ReceiptProcessingService default decision", function()
+	it("grants a receipt no processor claims", function()
+		local context = setup()
+
+		context.service:RegisterReceiptProcessor(function()
+			return nil
+		end)
+
+		expect(context.service:_handleProcessReceiptAsync(receiptInfo(11))).toBe(
+			Enum.ProductPurchaseDecision.PurchaseGranted
+		)
+
+		context.maid:DoCleaning()
+	end)
+
+	it("does not grant a receipt whose processor rejected", function()
+		local context = setup()
+
+		local processed = {}
+		context.maid:GiveTask(context.service.ReceiptProcessed:Connect(function(_info, decision)
+			table.insert(processed, decision)
+		end))
+		context.service:RegisterReceiptProcessor(function()
+			return Promise.rejected("DataStore is down") :: any
+		end)
+
+		expect(context.service:_handleProcessReceiptAsync(receiptInfo(11))).toBe(
+			Enum.ProductPurchaseDecision.NotProcessedYet
+		)
+		expect(processed).toEqual({ Enum.ProductPurchaseDecision.NotProcessedYet })
+
+		context.maid:DoCleaning()
+	end)
+
+	it("still lets a later processor decide after one rejected", function()
+		local context = setup()
+
+		context.service:RegisterReceiptProcessor(function()
+			return Promise.rejected("DataStore is down") :: any
+		end, 1)
+		context.service:RegisterReceiptProcessor(function()
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end)
+
+		expect(context.service:_handleProcessReceiptAsync(receiptInfo(11))).toBe(
+			Enum.ProductPurchaseDecision.PurchaseGranted
+		)
+
+		context.maid:DoCleaning()
 	end)
 end)
