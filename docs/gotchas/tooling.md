@@ -48,6 +48,12 @@ When a section grows to 10+ items, graduate it to its own doc.
 
 - **`process.exit()` straight after a `fetch` aborts Node on Windows**: on Node 24, exiting while fetch's sockets are still closing trips a libuv assertion — `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c` — and the process dies with exit code 127 instead of the one you asked for. Still non-zero, so CI reads it as a failure either way, but a script checking for exactly `1` does not, and the assertion is the last line the user sees. Set `process.exitCode = 1` and return instead, which lets the loop drain and exits with the right code (`deploy asset upload` does this). Most other handlers still call `process.exit(1)` after network calls and have the same flaw.
 
+## pnpm in games
+
+- **pnpm 11 and later ignore `shamefully-hoist` in `.npmrc`**: the install still succeeds without a warning, but dependencies of dependencies are no longer at the top of `node_modules`, so the loader can't find them and the game fails at runtime. Set `shamefullyHoist: true` in `pnpm-workspace.yaml` instead, which pnpm 10 reads too.
+- **Reinstall after switching to a branch with other package versions or patches**: `node_modules/.pnpm` can keep the previous branch's copies, and a build may load those. Stop Rojo first, because it locks files in `node_modules`, then delete `node_modules` and run `pnpm install`.
+- **Don't run stylua over files opened with `pnpm patch`**: published files aren't always formatted the way your `stylua.toml` wants, so the patch fills up with formatting changes and stops applying on the next update. Format only the lines you changed.
+
 ## Claude Code hooks
 
 Committed Claude Code hooks live in `.claude/settings.json`, backed by scripts in `.claude/hooks/`. They run only for contributors using Claude Code — not for manual `git` usage or CI.
