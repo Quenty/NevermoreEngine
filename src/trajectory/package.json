@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@quenty/draw": "workspace:*",
-    "@quenty/loader": "workspace:*"
+    "@quenty/loader": "workspace:*",
+    "@quenty/maid": "workspace:*"
   }
 }

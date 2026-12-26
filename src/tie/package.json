@@ -42,6 +42,7 @@
     "@quenty/loader": "workspace:*",
     "@quenty/maid": "workspace:*",
     "@quenty/nevermore-test-runner": "workspace:*",
+    "@quenty/promise": "workspace:*",
     "@quenty/rx": "workspace:*",
     "@quenty/rxsignal": "workspace:*",
     "@quenty/servicebag": "workspace:*",
@@ -55,7 +56,6 @@
     "@quentystudios/jest-lua": "3.10.0-quenty.3"
   },
   "devDependencies": {
-    "@quenty/promise": "workspace:*",
     "@quenty/signal": "workspace:*"
   },
   "publishConfig": {
