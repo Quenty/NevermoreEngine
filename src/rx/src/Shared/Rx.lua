@@ -1563,6 +1563,11 @@ function Rx.combineLatest<K, V>(observables: Map<K, Observable.Observable<V> | V
 			end
 
 			maid:GiveTask(observer:Subscribe(function(value)
+				-- An earlier observable failed while we were still subscribing
+				if latest == nil then
+					return
+				end
+
 				if latest[key] == UNSET_VALUE then
 					unset -= 1
 				end
@@ -1641,6 +1646,11 @@ function Rx.combineLatestDefer(observables)
 			end
 
 			maid:GiveTask(observer:Subscribe(function(value)
+				-- An earlier observable failed while we were still subscribing
+				if latest == nil then
+					return
+				end
+
 				if latest[key] == UNSET_VALUE then
 					unset -= 1
 				end

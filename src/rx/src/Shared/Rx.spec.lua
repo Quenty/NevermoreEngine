@@ -220,3 +220,33 @@ describe("Rx.onlyAfterDefer", function()
 		expect(controller.emitted).toEqual({ 1 })
 	end)
 end)
+
+describe("Rx.combineLatest with an observable that fails while subscribing", function()
+	it("should fail once without erroring for combineLatest", function()
+		local fired, failed = 0, 0
+		local sub = Rx.combineLatest({ Rx.failed("Failed"), Rx.of(1) }):Subscribe(function()
+			fired += 1
+		end, function()
+			failed += 1
+		end)
+
+		expect(fired).toEqual(0)
+		expect(failed).toEqual(1)
+
+		sub:Destroy()
+	end)
+
+	it("should fail once without erroring for combineLatestDefer", function()
+		local fired, failed = 0, 0
+		local sub = Rx.combineLatestDefer({ Rx.failed("Failed"), Rx.of(1) }):Subscribe(function()
+			fired += 1
+		end, function()
+			failed += 1
+		end)
+
+		expect(fired).toEqual(0)
+		expect(failed).toEqual(1)
+
+		sub:Destroy()
+	end)
+end)
