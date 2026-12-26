@@ -206,6 +206,190 @@ LOCALE_INFO_BY_LOCALE["ar"] = {
 	{ 1e9, " مليار" },
 }
 
+LOCALE_INFO_BY_LOCALE["bg-bg"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " хил." },
+	{ 1e6, " млн." },
+	{ 1e9, " млрд." },
+}
+
+LOCALE_INFO_BY_LOCALE["bn-bd"] = {
+	decimalSeparator = ".",
+	groupDelimiter = ",",
+	{ 1, "" },
+	{ 1e3, " হা" },
+	{ 1e5, " লা" },
+	{ 1e7, " কো" },
+}
+
+LOCALE_INFO_BY_LOCALE["cs-cz"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " tis." },
+	{ 1e6, " mil." },
+	{ 1e9, " mld." },
+}
+
+LOCALE_INFO_BY_LOCALE["el-gr"] = {
+	decimalSeparator = ",",
+	groupDelimiter = ".",
+	{ 1, "" },
+	{ 1e3, " χιλ." },
+	{ 1e6, " εκ." },
+	{ 1e9, " δισ." },
+}
+
+LOCALE_INFO_BY_LOCALE["fi-fi"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " t." },
+	{ 1e6, " milj." },
+	{ 1e9, " mrd." },
+}
+
+LOCALE_INFO_BY_LOCALE["fil-ph"] = {
+	decimalSeparator = ".",
+	groupDelimiter = ",",
+	{ 1, "" },
+	{ 1e3, "K" },
+	{ 1e6, "M" },
+	{ 1e9, "B" },
+}
+
+LOCALE_INFO_BY_LOCALE["hi-in"] = {
+	decimalSeparator = ".",
+	groupDelimiter = ",",
+	{ 1, "" },
+	{ 1e3, " हज़ार" },
+	{ 1e5, " लाख" },
+	{ 1e7, " क॰" },
+	{ 1e9, " अ॰" },
+	{ 1e11, " ख॰" },
+}
+
+LOCALE_INFO_BY_LOCALE["hu-hu"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " E" },
+	{ 1e6, " M" },
+	{ 1e9, " Mrd" },
+}
+
+LOCALE_INFO_BY_LOCALE["kk-kz"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " мың" },
+	{ 1e6, " млн" },
+	{ 1e9, " млрд" },
+}
+
+LOCALE_INFO_BY_LOCALE["km-kh"] = {
+	decimalSeparator = ".",
+	groupDelimiter = ",",
+	{ 1, "" },
+	{ 1e3, "ពាន់" },
+	{ 1e6, " លាន" },
+	{ 1e9, " ប៊ីលាន" },
+}
+
+LOCALE_INFO_BY_LOCALE["lv-lv"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " tūkst." },
+	{ 1e6, " milj." },
+	{ 1e9, " mljrd." },
+}
+
+LOCALE_INFO_BY_LOCALE["ms-my"] = {
+	decimalSeparator = ".",
+	groupDelimiter = ",",
+	{ 1, "" },
+	{ 1e3, "K" },
+	{ 1e6, "J" },
+	{ 1e9, "B" },
+}
+
+LOCALE_INFO_BY_LOCALE["my-mm"] = {
+	decimalSeparator = ".",
+	groupDelimiter = ",",
+	{ 1, "" },
+	{ 1e3, " ထောင်" },
+	{ 1e4, " သောင်း" },
+	{ 1e5, " သိန်း" },
+	{ 1e6, " သန်း" },
+	{ 1e7, " ကုဋေ" },
+}
+
+LOCALE_INFO_BY_LOCALE["nb-no"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, "k" },
+	{ 1e6, " mill." },
+	{ 1e9, " mrd." },
+}
+
+LOCALE_INFO_BY_LOCALE["nl-nl"] = {
+	decimalSeparator = ",",
+	groupDelimiter = ".",
+	{ 1, "" },
+	{ 1e3, "K" },
+	{ 1e6, " mln." },
+	{ 1e9, " mld." },
+}
+
+LOCALE_INFO_BY_LOCALE["ro-ro"] = {
+	decimalSeparator = ",",
+	groupDelimiter = ".",
+	{ 1, "" },
+	{ 1e3, " K" },
+	{ 1e6, " mil." },
+	{ 1e9, " mld." },
+}
+
+LOCALE_INFO_BY_LOCALE["sk-sk"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " tis." },
+	{ 1e6, " mil." },
+	{ 1e9, " mld." },
+}
+
+LOCALE_INFO_BY_LOCALE["sq-al"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " mijë" },
+	{ 1e6, " mln" },
+	{ 1e9, " mld" },
+}
+
+LOCALE_INFO_BY_LOCALE["sv-se"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " tn" },
+	{ 1e6, " mn" },
+	{ 1e9, " md" },
+}
+
+LOCALE_INFO_BY_LOCALE["uk-ua"] = {
+	decimalSeparator = ",",
+	groupDelimiter = " ",
+	{ 1, "" },
+	{ 1e3, " тис." },
+	{ 1e6, " млн" },
+	{ 1e9, " млрд" },
+}
+
 local NumberLocalizationUtils = {}
 
 --[=[
@@ -222,11 +406,18 @@ function NumberLocalizationUtils.localize(number: number, locale: string): strin
 
 	local localeInfo = NumberLocalizationUtils._resolveLocaleInfoOrDefault(locale)
 
+	local matchedInteger, fractionPart = string.match(tostring(number), "^(%-?%d+)%.(%d+)$")
+	local integerPart: string = matchedInteger or tostring(number)
+
 	if localeInfo.groupDelimiter then
-		return NumberLocalizationUtils._addGroupDelimiters(tostring(number), localeInfo.groupDelimiter)
+		integerPart = NumberLocalizationUtils._addGroupDelimiters(integerPart, localeInfo.groupDelimiter)
 	end
 
-	return tostring(number)
+	if fractionPart then
+		return integerPart .. localeInfo.decimalSeparator .. fractionPart
+	end
+
+	return integerPart
 end
 
 --[=[

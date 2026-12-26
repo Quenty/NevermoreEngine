@@ -87,6 +87,12 @@ describe("NumberLocalizationUtils.localize", function()
 		})
 	end)
 
+	it("should localize newly added languages", function()
+		checkLocale("uk-ua", { [7857000] = "7 857 000" })
+		checkLocale("nl-nl", { [7857000] = "7.857.000" })
+		checkLocale("hi-in", { [7857000] = "7,857,000" })
+	end)
+
 	it("should fall back a regional variant to its closest same-language entry", function()
 		checkLocale("es-mx", { [7857000] = "7.857.000" }) -- -> es-es (group ".")
 		checkLocale("es-419", { [7857000] = "7.857.000" }) -- -> es-es
@@ -95,6 +101,12 @@ describe("NumberLocalizationUtils.localize", function()
 		checkLocale("de-at", { [7857000] = "7 857 000" }) -- -> de-de (group " ")
 		checkLocale("en-gb", { [7857000] = "7,857,000" }) -- -> en-us (group ",")
 		checkLocale("ar-sa", { [7857000] = "7,857,000" }) -- -> ar (group ",")
+	end)
+
+	it("should use the locale's decimal separator", function()
+		checkLocale("es-es", { [1234.5] = "1.234,5", [-12.25] = "-12,25" })
+		checkLocale("pl-pl", { [1234.5] = "1 234,5" })
+		checkLocale("en-us", { [1234.5] = "1,234.5" })
 	end)
 end)
 
@@ -160,6 +172,26 @@ describe("NumberLocalizationUtils.abbreviate", function()
 			[2500000] = "2.5 مليون",
 			[1e9] = "1 مليار",
 		})
+	end)
+
+	it("should abbreviate with the suffixes of a newly added language (uk-ua)", function()
+		checkAbbrev("uk-ua", {
+			[1500] = "1,5 тис.",
+			[2500000] = "2,5 млн",
+			[1e9] = "1 млрд",
+		})
+	end)
+
+	it("should abbreviate with lakh and crore (hi-in)", function()
+		checkAbbrev("hi-in", {
+			[1500] = "1.5 हज़ार",
+			[250000] = "2.5 लाख",
+			[25000000] = "2.5 क॰",
+		})
+	end)
+
+	it("should abbreviate without a space where the language has none (ms-my)", function()
+		checkAbbrev("ms-my", { [1500] = "1.5K", [2500000] = "2.5J", [1e9] = "1B" })
 	end)
 
 	it("should choose Chinese Simplified vs Traditional by script/region subtag", function()
