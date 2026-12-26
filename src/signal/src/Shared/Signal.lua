@@ -41,7 +41,7 @@
 	stravant - July 31st, 2021 - Created the file.
 	Quenty - August 21st, 2023 - Modified to fit Nevermore contract, with Moonwave docs
 
-	@class GoodSignal
+	@class Signal
 ]=]
 
 local require = require(script.Parent.loader).load(script)
