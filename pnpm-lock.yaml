@@ -4414,6 +4414,9 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
       '@quenty/promise':
         specifier: workspace:*
         version: link:../promise
