@@ -87,16 +87,15 @@ function PromptQueue.Queue(self: PromptQueue, transitionModel: TransitionModel.T
 					promise:Resolve()
 				end)
 				:Catch(function(...)
-					if promise:IsPending() then
+					if isCancelling or not promise:IsPending() then
 						return
 					end
 
-					if isCancelling then
-						return
+					if select("#", ...) > 0 then
+						warn(string.format("[PromptQueue] - Failed to execute due to %q", tostring(... or nil)))
 					end
 
-					warn(string.format("[PromptQueue] - Failed to execute due to %q", tostring(... or nil)))
-					return  Promise.rejected(...)
+					promise:Reject(...)
 				end)
 		end,
 		cancel = function(doNotAnimate)
