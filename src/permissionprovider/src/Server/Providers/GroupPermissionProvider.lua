@@ -174,8 +174,15 @@ function GroupPermissionProvider._promiseRankInGroup(
 		return self._promiseRankPromisesCache[userId]
 	end
 
-	self._promiseRankPromisesCache[userId] = GroupUtils.promiseRankInGroup(player, self._config.groupId)
-	return self._promiseRankPromisesCache[userId]
+	local promise = GroupUtils.promiseRankInGroup(player, self._config.groupId)
+	self._promiseRankPromisesCache[userId] = promise
+	promise:Catch(function()
+		if self._promiseRankPromisesCache[userId] == promise then
+			self._promiseRankPromisesCache[userId] = nil
+		end
+	end)
+
+	return promise
 end
 
 return GroupPermissionProvider
