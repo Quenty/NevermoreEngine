@@ -28,7 +28,7 @@
 	fired through the BindableEvent.
 	:::
 
-	@class Signal
+	@class OldSignal
 ]=]
 
 local USE_GOOD_SIGNAL_ONLY = true
@@ -36,7 +36,7 @@ local USE_GOOD_SIGNAL_ONLY = true
 if USE_GOOD_SIGNAL_ONLY then
 	local require = require(script.Parent.loader).load(script)
 
-	return require("GoodSignal")
+	return require("Signal")
 end
 
 local HttpService = game:GetService("HttpService")
@@ -51,6 +51,7 @@ Signal.ClassName = "Signal"
 	Returns whether a class is a signal
 	@param value any
 	@return boolean
+	@within OldSignal
 ]=]
 function Signal.isSignal(value)
 	return type(value) == "table" and getmetatable(value) == Signal
@@ -59,6 +60,7 @@ end
 --[=[
 	Constructs a new signal.
 	@return Signal<T>
+	@within OldSignal
 ]=]
 function Signal.new()
 	local self = setmetatable({}, Signal)
@@ -87,6 +89,7 @@ end
 --[=[
 	Fire the event with the given arguments. All handlers will be invoked. Handlers follow
 	@param ... T -- Variable arguments to pass to handler
+	@within OldSignal
 ]=]
 function Signal:Fire(...)
 	if not self._bindableEvent then
@@ -108,6 +111,7 @@ end
 	Connect a new handler to the event. Returns a connection object that can be disconnected.
 	@param handler (... T) -> () -- Function handler called when `:Fire(...)` is called
 	@return RBXScriptConnection
+	@within OldSignal
 ]=]
 function Signal:Connect(handler)
 	if not (type(handler) == "function") then
@@ -131,6 +135,7 @@ end
 	Connect a new, one-time handler to the event. Returns a connection object that can be disconnected.
 	@param handler (... T) -> () -- One-time function handler called when `:Fire(...)` is called
 	@return RBXScriptConnection
+	@within OldSignal
 ]=]
 function Signal:Once(handler)
 	if not (type(handler) == "function") then
@@ -151,6 +156,7 @@ end
 	Wait for fire to be called, and return the arguments it was given.
 	@yields
 	@return T
+	@within OldSignal
 ]=]
 function Signal:Wait()
 	local key = self._bindableEvent.Event:Wait()
@@ -166,6 +172,7 @@ end
 --[=[
 	Disconnects all connected events to the signal. Voids the signal as unusable.
 	Sets the metatable to nil.
+	@within OldSignal
 ]=]
 function Signal:Destroy()
 	if self._bindableEvent then
