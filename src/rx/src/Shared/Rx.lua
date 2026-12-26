@@ -33,6 +33,60 @@ local function identity(...)
 	return ...
 end
 
+local pendingDeferOrders: { [thread]: number } = {}
+local lastDeferOrder = 0
+local lastSweptOrder = 0
+local isSweepScheduled = false
+
+local function sweepRefusedDefers()
+	isSweepScheduled = false
+
+	local refused: { thread } = {}
+	local orders = table.clone(pendingDeferOrders)
+	for thread, order in orders do
+		if coroutine.status(thread) ~= "suspended" then
+			pendingDeferOrders[thread] = nil
+		elseif order <= lastSweptOrder then
+			pendingDeferOrders[thread] = nil
+			table.insert(refused, thread)
+		end
+	end
+	lastSweptOrder = lastDeferOrder
+
+	if next(pendingDeferOrders) ~= nil then
+		isSweepScheduled = true
+		task.delay(0, sweepRefusedDefers)
+	end
+
+	table.sort(refused, function(a, b)
+		return orders[a] < orders[b]
+	end)
+	for _, thread in refused do
+		if coroutine.status(thread) == "suspended" then
+			task.spawn(thread)
+		end
+	end
+end
+
+-- Past its re-entrancy limit, task.defer logs an error and returns a thread that never runs
+local function deferWithRecovery(callback: () -> ()): thread
+	local thread: thread
+	thread = task.defer(function()
+		pendingDeferOrders[thread] = nil
+		callback()
+	end)
+
+	lastDeferOrder += 1
+	pendingDeferOrders[thread] = lastDeferOrder
+
+	if not isSweepScheduled then
+		isSweepScheduled = true
+		task.delay(0, sweepRefusedDefers)
+	end
+
+	return thread
+end
+
 --[=[
 	An empty observable that completes immediately
 	@prop EMPTY Observable<()>
@@ -1594,7 +1648,7 @@ function Rx.combineLatestDefer(observables)
 				latest[key] = value
 
 				if unset == 0 and not queueThread then
-					queueThread = task.defer(function()
+					queueThread = deferWithRecovery(function()
 						queueThread = nil
 						sub:Fire(table.freeze(table.clone(latest)))
 					end)
@@ -1936,7 +1990,7 @@ function Rx.onlyAfterDefer()
 	return function(observable)
 		return Observable.new(function(sub)
 			local isReady = false
-			task.defer(function()
+			deferWithRecovery(function()
 				isReady = true
 			end)
 
@@ -1976,7 +2030,7 @@ function Rx.throttleDefer<T...>(): Observable.Transformer<T..., T...>
 				lastResult = table.pack(...)
 
 				-- Queue up our result
-				currentQueue = task.defer(function()
+				currentQueue = deferWithRecovery(function()
 					local current = lastResult
 					lastResult = nil
 					currentQueue = nil
