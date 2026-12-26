@@ -52,7 +52,7 @@ function CFrameUtils.cframeFromTo(a: Vector3, b: Vector3): CFrame
 		local r2 = r * r
 		local min = math.min(r2.X, r2.Y, r2.Z)
 		if min == r2.X and min == r2.Y then
-			return CFrame.new(0, 0, 0, 0, 0, r.Z, 0)
+			return CFrame.new(0, 0, 0, r.Z, 0, 0, 0)
 		elseif min == r2.Y and min == r2.Z then
 			return CFrame.new(0, 0, 0, 0, r.X, 0, 0)
 		elseif min == r2.X and min == r2.Z then
