@@ -191,7 +191,7 @@ function Kinematics:__newindex(index: string, value)
 		rawset(self, "_position0", position)
 		rawset(self, "_velocity0", velocity)
 		rawset(self, "_clock", value)
-		rawset(self, "_time0", value())
+		now = value()
 	else
 		error(string.format("%q is not a valid member of Kinematics", tostring(index)), 2)
 	end
