@@ -1138,6 +1138,9 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
       '@quenty/math':
         specifier: workspace:*
         version: link:../math
@@ -2693,6 +2696,9 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
       '@quenty/rx':
         specifier: workspace:*
         version: link:../rx
@@ -3373,6 +3379,9 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
       '@quenty/nevermore-test-runner':
         specifier: workspace:*
         version: link:../nevermore-test-runner
@@ -6493,6 +6502,9 @@ importers:
       '@quenty/nevermore-test-runner':
         specifier: workspace:*
         version: link:../nevermore-test-runner
+      '@quenty/promise':
+        specifier: workspace:*
+        version: link:../promise
       '@quenty/rx':
         specifier: workspace:*
         version: link:../rx
@@ -6527,9 +6539,6 @@ importers:
         specifier: 3.10.0-quenty.3
         version: 3.10.0-quenty.3
     devDependencies:
-      '@quenty/promise':
-        specifier: workspace:*
-        version: link:../promise
       '@quenty/signal':
         specifier: workspace:*
         version: link:../signal
@@ -6652,6 +6661,9 @@ importers:
       '@quenty/loader':
         specifier: workspace:*
         version: link:../loader
+      '@quenty/maid':
+        specifier: workspace:*
+        version: link:../maid
 
   src/transitionmodel:
     dependencies:
