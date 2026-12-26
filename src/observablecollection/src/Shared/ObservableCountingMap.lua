@@ -304,14 +304,7 @@ end
 	@return callback
 ]=]
 function ObservableCountingMap.Set<T>(self: ObservableCountingMap<T>, key: T, amount: number): () -> ()
-	local current = self:Get(key)
-	if current < amount then
-		return self:Add(key, -(amount - current))
-	elseif current > amount then
-		return self:Add(key, current - amount)
-	else
-		return function() end
-	end
+	return self:Add(key, amount - self:Get(key))
 end
 
 --[=[
