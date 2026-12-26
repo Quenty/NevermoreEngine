@@ -48,9 +48,9 @@ function PagesProxy.AdvanceToNextPageAsync(self: PagesProxy): ()
 		error("Already finished, cannot increment more")
 	end
 
-	self._currentPageIndex += 1
-
-	return self._database:IncrementToPageIdAsync(self._currentPageIndex)
+	local nextPageIndex = self._currentPageIndex + 1
+	self._database:IncrementToPageIdAsync(nextPageIndex)
+	self._currentPageIndex = nextPageIndex
 end
 
 function PagesProxy.GetCurrentPage(self: PagesProxy): Pages

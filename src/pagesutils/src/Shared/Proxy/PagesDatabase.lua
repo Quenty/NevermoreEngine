@@ -82,7 +82,14 @@ function PagesDatabase.IncrementToPageIdAsync(self: PagesDatabase, pageId: numbe
 		local pages = assert(self._pages, "Cannot advance a static PagesDatabase past its stored pages")
 
 		self._lastIncrementedIndex += 1
-		pages:AdvanceToNextPageAsync()
+		local ok, err = pcall(function()
+			pages:AdvanceToNextPageAsync()
+		end)
+		if not ok then
+			self._lastIncrementedIndex -= 1
+			error(err, 0)
+		end
+
 		self:_storeState()
 	end
 end
