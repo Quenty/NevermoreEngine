@@ -13,6 +13,7 @@ local MessagingServiceUtils = require("MessagingServiceUtils")
 local Observable = require("Observable")
 local ObservableSubscriptionTable = require("ObservableSubscriptionTable")
 local Promise = require("Promise")
+local PromiseRetryUtils = require("PromiseRetryUtils")
 local ServiceBag = require("ServiceBag")
 local StateStack = require("StateStack")
 
@@ -90,13 +91,28 @@ function PlaceMessagingService.Start(self: PlaceMessagingService): ()
 				print(`[PlaceMessagingService] - Subscribing to global topic {topic}`)
 			end
 
-			maid:GiveTask(
-				MessagingServiceUtils.promiseSubscribe(topic, function(data: MessagingServiceUtils.SubscriptionData)
-					self:_handleIncomingPacket(data)
-				end, self._robloxMessagingService):Then(function(connection: RBXScriptConnection)
-					maid:GiveTask(connection)
-				end)
-			)
+			maid:GiveTask(PromiseRetryUtils.retry(function()
+				return MessagingServiceUtils.promiseSubscribe(
+					topic,
+					function(data: MessagingServiceUtils.SubscriptionData)
+						self:_handleIncomingPacket(data)
+					end,
+					self._robloxMessagingService
+				)
+					:Then(function(connection: RBXScriptConnection)
+						-- The last listener can leave while we're still subscribing
+						if brio:IsDead() then
+							connection:Disconnect()
+							return
+						end
+
+						maid:GiveTask(connection)
+					end)
+			end, {
+				initialWaitTime = 1,
+				maxAttempts = 10,
+				printWarning = true,
+			}))
 		end))
 end
 
