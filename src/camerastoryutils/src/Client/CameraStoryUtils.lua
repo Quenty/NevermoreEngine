@@ -194,10 +194,10 @@ function CameraStoryUtils.getInterpolationFactory(
 
 				if label then
 					local camera = viewportFrame.CurrentCamera
-					local pos = camera:WorldToViewportPoint(cframe.p)
+					local pos = camera and camera:WorldToViewportPoint(cframe.p)
 					local viewportSize = viewportFrame.AbsoluteSize
 					local aspectRatio = viewportSize.X / viewportSize.Y
-					if pos.Z > 0 then
+					if pos and pos.Z > 0 then
 						label.Position =
 							UDim2.new((pos.X - 0.5) / aspectRatio + 0.5, labelOffset.X, pos.Y, 0 + labelOffset.Y)
 						label.Visible = true
