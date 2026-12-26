@@ -53,7 +53,7 @@ function TupleLookup.ToTuple<T...>(self: TupleLookup, ...): Tuple.Tuple<T...>
 		end
 	end
 
-	if n == 1 then
+	if n == 1 and (...) ~= nil then
 		self._singleArgTuples[...] = created
 	end
 	self._tuples[created] = true
