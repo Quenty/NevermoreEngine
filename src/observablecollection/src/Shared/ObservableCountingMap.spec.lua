@@ -68,6 +68,34 @@ describe("ObservableCountingMap.new()", function()
 		expect(observableCountingMap:GetTotalKeyCount()).toEqual(1)
 	end)
 
+	it("should allow you to set a value", function()
+		local map = ObservableCountingMap.new()
+
+		map:Set("a", 5)
+		expect(map:Get("a")).toEqual(5)
+		map:Set("a", 2)
+		expect(map:Get("a")).toEqual(2)
+		map:Set("a", 2)
+		expect(map:Get("a")).toEqual(2)
+		map:Set("a", 0)
+		expect(map:Get("a")).toEqual(0)
+		expect(map:GetTotalKeyCount()).toEqual(0)
+
+		map:Destroy()
+	end)
+
+	it("should undo a set when its callback is called", function()
+		local map = ObservableCountingMap.new()
+		map:Add("a", 3)
+
+		local undo = map:Set("a", 5)
+		expect(map:Get("a")).toEqual(5)
+		undo()
+		expect(map:Get("a")).toEqual(3)
+
+		map:Destroy()
+	end)
+
 	it("should clean up", function()
 		observableCountingMap:Destroy()
 	end)
