@@ -121,6 +121,26 @@ describe("GroupPermissionProvider.PromiseIsPermissionLevel", function()
 		controller:Destroy()
 	end)
 
+	it("should look up the rank again after a failed lookup", function()
+		local controller = setup({ minAdminRequiredRank = 100, minCreatorRequiredRank = 200 })
+		local player = controller.fakePlayer(111)
+		local unbindRoles = PlayerMock.bindMethod(player, "GroupService.GetRolesInGroupAsync", function()
+			error("HTTP 500")
+		end)
+		local unbindGroups = PlayerMock.bindMethod(player, "GroupService.GetGroupsAsync", function()
+			error("HTTP 500")
+		end)
+		PromiseTestUtils.awaitRejected(controller.provider:PromiseIsAdmin(player))
+
+		unbindRoles()
+		unbindGroups()
+		GroupTestUtils.assignGroupInfo(player, 12345, { rank = 150, role = "Admin" })
+
+		expect(PromiseTestUtils.awaitFulfilled(controller.provider:PromiseIsAdmin(player))).toEqual(true)
+
+		controller:Destroy()
+	end)
+
 	it("should ignore a rank injected for a different group", function()
 		local controller = setup({ minAdminRequiredRank = 100, minCreatorRequiredRank = 200 })
 		local player = controller.fakePlayer(111)
