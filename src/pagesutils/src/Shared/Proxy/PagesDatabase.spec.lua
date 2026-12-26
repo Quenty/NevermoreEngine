@@ -73,6 +73,41 @@ describe("PagesProxy over a static database", function()
 		end).toThrow()
 	end)
 
+	it("should load the same page again after a failed advance", function()
+		local pageIndex = 1
+		local shouldFail = true
+		local pages = {
+			IsFinished = false,
+			GetCurrentPage = function(_self)
+				return { pageIndex }
+			end,
+		}
+
+		function pages.AdvanceToNextPageAsync(_self)
+			if shouldFail then
+				error("HTTP 429")
+			end
+
+			pageIndex += 1
+			pages.IsFinished = pageIndex == 3
+		end
+
+		local proxy = PagesProxy.new(PagesDatabase.new(pages :: any))
+
+		expect(function()
+			proxy:AdvanceToNextPageAsync()
+		end).toThrow("HTTP 429")
+		expect(proxy:GetCurrentPage()).toEqual({ 1 })
+
+		shouldFail = false
+		proxy:AdvanceToNextPageAsync()
+		expect(proxy:GetCurrentPage()).toEqual({ 2 })
+
+		proxy:AdvanceToNextPageAsync()
+		expect(proxy:GetCurrentPage()).toEqual({ 3 })
+		expect((proxy :: any).IsFinished).toBe(true)
+	end)
+
 	it("should clone without sharing advancement state", function()
 		local proxy = PagesProxy.new(PagesDatabase.fromPageData({ { "a" }, { "b" } }))
 		local clone = proxy:Clone()
