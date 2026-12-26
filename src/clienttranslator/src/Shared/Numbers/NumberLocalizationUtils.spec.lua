@@ -102,6 +102,12 @@ describe("NumberLocalizationUtils.localize", function()
 		checkLocale("en-gb", { [7857000] = "7,857,000" }) -- -> en-us (group ",")
 		checkLocale("ar-sa", { [7857000] = "7,857,000" }) -- -> ar (group ",")
 	end)
+
+	it("should use the locale's decimal separator", function()
+		checkLocale("es-es", { [1234.5] = "1.234,5", [-12.25] = "-12,25" })
+		checkLocale("pl-pl", { [1234.5] = "1 234,5" })
+		checkLocale("en-us", { [1234.5] = "1,234.5" })
+	end)
 end)
 
 describe("NumberLocalizationUtils.abbreviate", function()

@@ -413,7 +413,6 @@ function MetricUnitFormatUtils.getDecimalSeparator(locale: string): string
 	return separator
 end
 
--- NumberLocalizationUtils.localize always writes "." as the decimal mark; abbreviate writes the locale's
 function MetricUnitFormatUtils._readDecimalSeparatorFromAbbreviate(locale: string): string
 	local probe = NumberLocalizationUtils.abbreviate(DECIMAL_SEPARATOR_PROBE, locale, nil, 1)
 	return string.match(probe, "^0(.-)5$") or "."

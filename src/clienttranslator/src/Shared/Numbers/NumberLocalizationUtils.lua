@@ -406,11 +406,20 @@ function NumberLocalizationUtils.localize(number: number, locale: string): strin
 
 	local localeInfo = NumberLocalizationUtils._resolveLocaleInfoOrDefault(locale)
 
-	if localeInfo.groupDelimiter then
-		return NumberLocalizationUtils._addGroupDelimiters(tostring(number), localeInfo.groupDelimiter)
+	local integerPart, fractionPart = string.match(tostring(number), "^(%-?%d+)%.(%d+)$")
+	if not integerPart then
+		integerPart = tostring(number)
 	end
 
-	return tostring(number)
+	if localeInfo.groupDelimiter then
+		integerPart = NumberLocalizationUtils._addGroupDelimiters(integerPart, localeInfo.groupDelimiter)
+	end
+
+	if fractionPart then
+		return integerPart .. localeInfo.decimalSeparator .. fractionPart
+	end
+
+	return integerPart
 end
 
 --[=[
