@@ -14,7 +14,7 @@ import TOCInline from '@theme/TOCInline';
 You don't have to install anything to use it once — `npx` fetches and runs the latest version:
 
 ```bash
-npx nevermore init
+npx @quenty/nevermore-cli init
 ```
 
 For day-to-day work, install it globally so `nevermore` is always on your `PATH`:
