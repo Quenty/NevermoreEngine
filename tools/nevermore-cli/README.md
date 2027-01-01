@@ -8,7 +8,7 @@ In the command line or terminal:
 
 ```bash
 npm install -g @quenty/nevermore-cli
-nevermore-init
+nevermore init
 ```
 
 ### Testing a published version from a linked repo

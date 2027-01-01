@@ -65,7 +65,7 @@ consumer-facing page has a matching package doc, link to it so readers can find 
 | Doc | Description |
 |-----|-------------|
 | [intro.md](intro.md) | Getting started with Nevermore, why use it, key packages |
-| [install.md](install.md) | Installation methods: NPM + CLI, existing Rojo projects, plugins |
+| [install.md](install.md) | Installation methods: scoped npm CLI package, existing Rojo projects, plugins |
 | [cli.md](cli.md) | `nevermore` CLI command reference: every command and flag (`init`, `install`, `login`, `test`, `deploy`, `batch`, `tools`), global options, command tree |
 | [deploy.md](deploy.md) | `nevermore deploy`: login, `deploy init`, `deploy run`, config schema, base place version pinning, `deploy.nevermore.lock.json`, watches / base place hot reload, target selectors, `deploy asset upload` (images/models/audio), flag reference, common workflows |
 | [architecture/](architecture/index.md) | Architecture: workspace layout, design philosophy, ServiceBag, dependency injection |
