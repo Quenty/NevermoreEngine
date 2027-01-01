@@ -25,3 +25,14 @@ npm install @quenty/maid --save
 * Handles reentrance correctly
 * Can give tasks or promises
 * Supports promise library
+
+## Promise cleanup
+
+Use `maid:GivePromise(sharedPromise)` to listen to a shared promise for the
+lifetime of a maid. If the promise is still pending, this returns a wrapper.
+Cleaning the maid rejects the wrapper and leaves the original promise running
+for its other consumers.
+
+Use `maid:GiveTask(promise)` when the maid owns the pending promise. Cleanup
+calls `Destroy()` on that promise, so any cleanup registered with its `Finally`
+handler runs.
