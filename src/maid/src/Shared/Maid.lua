@@ -208,7 +208,8 @@ function Maid.GiveTask(self: Maid, task: MaidTask): number
 end
 
 --[[
-	Gives a promise to the maid for clean.
+	Tracks a wrapper for a pending promise. Cleaning the maid rejects the wrapper and leaves the source promise running.
+	Use `GiveTask` to clean up the source promise itself.
 
 	@ignore
 	@param promise Promise<T>
