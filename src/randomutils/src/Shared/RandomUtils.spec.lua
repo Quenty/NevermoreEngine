@@ -40,4 +40,5 @@ it("returns a random unit Vector3", function()
 	local randomUnitVector = RandomUtils.randomUnitVector3(Random.new())
 
 	expect(randomUnitVector).toEqual(expect.any("Vector3"))
+	expect(math.abs(randomUnitVector.Magnitude - 1)).toBeLessThan(1e-4)
 end)
