@@ -25,7 +25,7 @@ We can then use the npm command line to generate a working directory.
 
 1. Open a terminal, like Command Prompt, PowerShell, or [Windows Terminal](https://www.microsoft.com/en-us/p/windows-terminal/9n0dx20hk701) (recommended).
 2. Change directory to the location you would like to initialize and create files. You can do this by typing `mkdir MyGame` and then `cd MyGame`. You can use `dir` or `ls` to list out the current directory.
-2. Run the command `npx nevermore init` to generate a new game.
+2. Run the command `npx @quenty/nevermore-cli init` to generate a new game.
 3. Run the command `npm install @quenty/maid` or whatever package you want.
 
 :::tip
@@ -205,5 +205,5 @@ Ensure that you have [Node.js](https://nodejs.org/en/download/) v14+ installed o
 Ensure that you have [rojo](https://rojo.space/docs/v7/getting-started/installation/) v7+ installed on your computer.
 
 ```bash
-npx nevermore init plugin
+npx @quenty/nevermore-cli init plugin
 ```
