@@ -194,7 +194,7 @@ function RandomUtils.randomUnitVector3(random: Random?): Vector3
 		RandomUtils.gaussianRandom(random),
 		RandomUtils.gaussianRandom(random),
 		RandomUtils.gaussianRandom(random)
-	)
+	).Unit
 end
 
 return RandomUtils
